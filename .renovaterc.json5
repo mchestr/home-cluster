@@ -67,6 +67,12 @@
       allowedVersions: "<18",
     },
     {
+      // 0.37.2 operator adds -prefix=/host but mounts no /host/dev, so the GPU plugin finds no devices.
+      matchDatasources: ["docker"],
+      matchPackageNames: ["/intel-device-plugins-(gpu|operator)/"],
+      allowedVersions: "<=0.37.1",
+    },
+    {
       // redhat versioning (CloudnativePG custom manager) cannot parse the -system-trixie suffix.
       matchDatasources: ["docker"],
       matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"],
