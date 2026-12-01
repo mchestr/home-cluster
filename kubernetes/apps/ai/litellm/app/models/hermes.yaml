@@ -1,13 +1,13 @@
 ---
 # Models for the Hermes agent (ai/hermes). Hermes has cluster-admin, so it uses
 # strong models with tool use. Both cost the same on OpenRouter. Swap in Hermes
-# with `/model hermes-sonnet` or `/model hermes-sol`.
+# with `/model claude-sonnet-5.5` or `/model gpt-6.2-sol`.
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMModel
 metadata:
-  name: hermes-sonnet
+  name: claude-sonnet-5-5
 spec:
-  modelName: hermes-sonnet
+  modelName: claude-sonnet-5.5
   params:
     model: openrouter/anthropic/claude-sonnet-5.5
     apiBase: https://openrouter.ai/api/v1
@@ -18,9 +18,9 @@ spec:
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMModel
 metadata:
-  name: hermes-sol
+  name: gpt-6-2-sol
 spec:
-  modelName: hermes-sol
+  modelName: gpt-6.2-sol
   params:
     model: openrouter/openai/gpt-6.2-sol
     apiBase: https://openrouter.ai/api/v1
