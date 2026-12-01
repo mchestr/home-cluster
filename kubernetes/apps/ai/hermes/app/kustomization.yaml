@@ -1,6 +1,21 @@
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+configMapGenerator:
+  - files:
+      - ./resources/SOUL.md
+      - ./resources/bootstrap.sh
+      - ./resources/config-managed.yaml
+      - ./resources/install-tools.sh
+      - ./resources/kubeconfig.yaml
+      - ./resources/tools.env
+    name: hermes-scripts
+generatorOptions:
+  # Shell scripts and ${VAR} text: no postBuild substitution.
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+  disableNameSuffixHash: true
 resources:
   - ./externalsecret.yaml
+  - ./rbac.yaml
   - ./helmrelease.yaml
