@@ -5,7 +5,6 @@ set -euo pipefail
 DATA=/opt/data
 BIN=$DATA/.local/bin
 REPO=$DATA/home-cluster
-KB=$DATA/knowledgebase
 export PATH="$BIN:$PATH"
 . /scripts/tools.env
 
@@ -24,9 +23,7 @@ GITCONFIG
 export GIT_CONFIG_GLOBAL="$DATA/home/.gitconfig"
 
 [ -d "$REPO/.git" ] || git clone https://github.com/mchestr/home-cluster.git "$REPO"
-[ -d "$KB/.git" ] || git clone https://github.com/mchestr/knowledgebase.git "$KB" || true
 git -C "$REPO" pull --ff-only -q || true
-git -C "$KB" pull --ff-only -q || true
 
 # Merge the Git-owned keys over config.yaml and keep the rest.
 touch "$DATA/config.yaml"
