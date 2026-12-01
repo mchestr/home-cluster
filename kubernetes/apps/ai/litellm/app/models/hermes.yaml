@@ -1,0 +1,15 @@
+---
+# Model for the Hermes agent (ai/hermes). Hermes has cluster-admin, so it uses a
+# strong model with tool use.
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: hermes
+spec:
+  modelName: hermes
+  params:
+    model: openrouter/openai/gpt-6.2-astra
+    apiBase: https://openrouter.ai/api/v1
+    apiKeyRef:
+      name: litellm-secret
+      key: OPENROUTER_API_KEY
