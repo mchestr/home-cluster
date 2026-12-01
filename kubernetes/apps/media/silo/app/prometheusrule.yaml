@@ -46,11 +46,25 @@ spec:
 
         - alert: SiloQueueAgeHigh
           expr: |
-            (time() - silo:queue_oldest_requested_timestamp_seconds:min{state="queued"}) > 1800
+            (time() - silo:queue_oldest_requested_timestamp_seconds:min{state="queued", queue!~"images|matching_movies"}) > 1800
           for: 10m
           annotations:
             summary: >-
               The Silo {{ $labels.queue }} queue has had queued work for more than 30 minutes
+          labels:
+            severity: warning
+
+        # These two queues keep items that Silo retries on its own schedule: an image the provider
+        # refuses (HTTP 403, retried about weekly) and a movie with tied provider matches (parked
+        # until someone picks one). Silo still counts them as queued with their first request time, so an
+        # age limit fires for weeks. The item count shows a real backlog: it sat at 2 for a week and peaked at 20.
+        - alert: SiloBackoffQueueBacklog
+          expr: |
+            silo:queue_items:max{state="queued", queue=~"images|matching_movies"} > 50
+          for: 1h
+          annotations:
+            summary: >-
+              The Silo {{ $labels.queue }} queue has more than 50 queued items for 1 hour
           labels:
             severity: warning
 
