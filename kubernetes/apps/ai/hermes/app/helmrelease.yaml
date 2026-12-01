@@ -10,12 +10,39 @@ spec:
     name: app-template
   maxHistory: 2
   values:
+    serviceAccount:
+      hermes: {}
     controllers:
       hermes:
         # The state directory has one writer (SQLite), so never run two pods.
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
+        serviceAccount:
+          identifier: hermes
+        initContainers:
+          install-tools:
+            image:
+              repository: docker.io/library/busybox
+              tag: "1.38"
+            command: ["sh", "/scripts/install-tools.sh"]
+            securityContext: &initSecurityContext
+              runAsUser: 10000
+              runAsGroup: 10000
+              runAsNonRoot: true
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+          bootstrap:
+            image:
+              repository: docker.io/nousresearch/hermes-agent
+              tag: stable@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
+            # Replaces the s6 entrypoint, which this one-shot step does not need.
+            command: ["bash", "/scripts/bootstrap.sh"]
+            envFrom:
+              - secretRef:
+                  name: hermes-secret
+            securityContext: *initSecurityContext
         containers:
           app:
             image:
@@ -27,6 +54,10 @@ spec:
               TZ: America/Vancouver
               HERMES_DASHBOARD: "1"
               HERMES_DASHBOARD_PORT: &port 9119
+              # Where bootstrap.sh puts them; the pod ServiceAccount is the login.
+              KUBECONFIG: /opt/data/home/.kube/config
+              TALOSCONFIG: /etc/talos/config
+              GIT_CONFIG_GLOBAL: /opt/data/home/.gitconfig
             envFrom:
               - secretRef:
                   name: hermes-secret
@@ -64,6 +95,7 @@ spec:
                 memory: 4Gi
 
     defaultPodOptions:
+      automountServiceAccountToken: true
       securityContext:
         fsGroup: 10000
         fsGroupChangePolicy: OnRootMismatch
@@ -103,3 +135,22 @@ spec:
         sizeLimit: 1Gi
         globalMounts:
           - path: /dev/shm
+      scripts:
+        type: configMap
+        name: hermes-scripts
+        globalMounts:
+          - path: /scripts
+            readOnly: true
+      talosconfig:
+        type: secret
+        name: hermes-secret
+        advancedMounts:
+          hermes:
+            app:
+              - path: /etc/talos/config
+                subPath: talosconfig
+                readOnly: true
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
