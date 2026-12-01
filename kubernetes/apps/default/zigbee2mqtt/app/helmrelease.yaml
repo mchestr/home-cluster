@@ -19,7 +19,7 @@ spec:
           app:
             image:
               repository: ghcr.io/koenkk/zigbee2mqtt
-              tag: 2.14.3
+              tag: 2.14.4
             env:
               # Node 24 embeds tz 2025b, which still has DST for Vancouver. Whitehorse is UTC-7 all year.
               TZ: America/Whitehorse
