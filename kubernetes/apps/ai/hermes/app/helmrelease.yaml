@@ -33,7 +33,9 @@ spec:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
-          bootstrap:
+          # app-template starts init containers in name order, so this name must
+          # sort after install-tools.
+          setup:
             image:
               repository: docker.io/nousresearch/hermes-agent
               tag: stable@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
