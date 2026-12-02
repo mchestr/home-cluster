@@ -133,7 +133,7 @@ jobs:
           # Without this line, Claude can follow the skill's interactive step 0 and stop at the blocked gh pr commands
           prompt="This is the CI run, not an interactive session. Skip step 0, and do not run gh pr commands: the change is checked out at HEAD, and its flate results are at the end of this prompt.
 
-          $(awk 'f >= 2; /^---$/ { f++ }' .claude/skills/renovate-review/SKILL.md)
+          $(awk 'f >= 2; /^---$/ { f++ }' .agents/skills/renovate-review/SKILL.md)
 
           ## flate results for this branch
 

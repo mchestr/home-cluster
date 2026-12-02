@@ -44,7 +44,7 @@ jobs:
               - .github/workflows/ci.yaml
               - .github/workflows/renovate-risk.yaml
               - .github/renovate-risk/**
-              - .claude/skills/renovate-review/**
+              - .agents/skills/renovate-review/**
               - bootstrap/**
               - kubernetes/**
               - talos/**

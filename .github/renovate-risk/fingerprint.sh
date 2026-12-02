@@ -18,7 +18,7 @@ inputs=$(
     echo "flate test: ${flate_result}"
     echo "model: ${CLAUDE_MODEL:-}"
     # The review instructions, prompt additions, output schema and report
-    for path in .claude/skills/renovate-review .github/renovate-risk; do
+    for path in .agents/skills/renovate-review .github/renovate-risk; do
         echo "${path} $(git rev-parse --verify "HEAD:${path}")"
     done
     # The change, whichever commit of main it sits on
