@@ -18,14 +18,15 @@ generatorOptions:
     kustomize.toolkit.fluxcd.io/substitute: disabled
   disableNameSuffixHash: true
 patches:
+  # Keep backups on the live claim until the restored claim is ready.
   - patch: |-
-      $patch: delete
       apiVersion: volsync.backube/v1alpha1
-      kind: ReplicationDestination
+      kind: ReplicationSource
       metadata:
-        name: ${APP}-bootstrap
+        name: ${APP}
+      spec:
+        sourcePVC: codex
 resources:
-  - ../../../../components/volsync/r2
   - ./externalsecret.yaml
   - ./pvc.yaml
   - ./rbac.yaml
