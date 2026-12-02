@@ -59,7 +59,7 @@ Until `~/.codex/auth.json` exists, the pod only sleeps and prints `codex: not lo
 
 ## Notes
 
-- `~/.codex` lives on the `codex` PVC. VolSync uses Restic to encrypt the backup in Cloudflare R2. The backup includes the ChatGPT login.
+- `~/.codex` lives on the `codex-restored` PVC. The original `codex` PVC is available for rollback. VolSync uses Restic to encrypt the backup in Cloudflare R2. The backup includes the ChatGPT login.
 - `~/.codex` can grow to hundreds of megabytes of session data. The PVC is 5Gi.
 - Pairings that you do not use for a long time expire. Run step 6 and step 7 again.
 - If the login expires, run `codex login --device-auth` again.
