@@ -1,0 +1,13 @@
+---
+# Not backed up, so the login never leaves the cluster.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: codex
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: ceph-block

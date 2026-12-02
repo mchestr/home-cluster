@@ -10,4 +10,5 @@ resources:
   - ./text-embeddings/ks.yaml
   - ./memini/ks.yaml
   - ./claude-code/ks.yaml
+  - ./codex/ks.yaml
   - ./hermes/ks.yaml
