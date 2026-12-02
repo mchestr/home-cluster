@@ -17,8 +17,6 @@ spec:
       namespace: external-secrets
     - name: volsync
       namespace: volsync-system
-    - name: text-embeddings
-      namespace: *namespace
   interval: 30m
   path: ./kubernetes/apps/ai/memini/app
   postBuild:
