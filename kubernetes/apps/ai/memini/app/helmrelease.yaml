@@ -37,9 +37,7 @@ spec:
               # promotion, /v1/answer, and rerank. Calls the OpenAI API.
               MEMINI_LLM_BASE_URL: "https://api.openai.com/v1"
               MEMINI_LLM_API: openai
-              MEMINI_LLM_MODEL: gpt-6-luna
-              # Memini sets temperature and uses function calling.
-              MEMINI_LLM_EXTRA_BODY: '{"reasoning_effort":"none"}'
+              MEMINI_LLM_MODEL: gpt-4.1-mini
               MEMINI_LLM_API_KEY:
                 valueFrom:
                   secretKeyRef:
