@@ -6,5 +6,4 @@ components:
   - ../../components/common
 resources:
   - ./memini/ks.yaml
-  - ./claude-code/ks.yaml
   - ./codex/ks.yaml
