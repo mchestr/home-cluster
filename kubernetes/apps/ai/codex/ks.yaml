@@ -10,7 +10,7 @@ spec:
     labels:
       app.kubernetes.io/name: *app
   components:
-    - ../../../../components/volsync
+    - ../../../../components/volsync/r2
   dependsOn:
     - name: onepassword-store
       namespace: external-secrets
@@ -23,7 +23,6 @@ spec:
   postBuild:
     substitute:
       APP: *app
-      VOLSYNC_CLAIM: codex-restored
   prune: true
   retryInterval: 1m
   sourceRef:
