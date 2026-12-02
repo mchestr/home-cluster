@@ -1,5 +1,4 @@
 ---
-# Not backed up, so the login never leaves the cluster.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
