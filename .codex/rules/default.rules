@@ -1,54 +1,115 @@
-# Read-only commands that run without a prompt. Mirrors the allowlist of .claude/settings.json.
-# A prefix rule cannot use wildcards, so `kubectl get` is allowed only for the resources named here.
-# Everything else, including `kubectl get secret`, waits for approval in the ChatGPT app.
+# Codex runs without a sandbox (the pod is the sandbox), so a command asks for approval
+# only when one of these rules matches. Anything not listed here runs without a prompt.
+# A prefix rule has no wildcards, so it cannot see a flag in the middle of a command.
+# Codex starts tools by their full path, so each rule names both forms.
+
+BIN = "/home/codex/.local/bin/"
+
+def tool(name):
+    return [name, BIN + name]
 
 prefix_rule(
-    pattern = ["kubectl", "get", ["pods", "pod", "nodes", "node", "namespaces", "ns", "events", "deployments", "deploy", "statefulsets", "daemonsets", "services", "svc", "pvc", "pv", "httproutes", "helmreleases", "hr", "kustomizations", "ks", "gitrepositories", "ocirepositories", "externalsecrets", "cronjobs", "jobs"]],
-    decision = "allow",
-    justification = "Read-only listing of non-secret resources",
-    match = ["kubectl get pods", "kubectl get hr"],
-    not_match = ["kubectl get secrets", "kubectl get secret foo"],
+    pattern = [tool("kubectl"), ["delete", "apply", "patch", "scale", "replace", "edit", "drain", "cordon", "uncordon", "exec", "create", "annotate", "label", "rollout", "taint", "debug", "run", "cp", "set"]],
+    decision = "prompt",
+    justification = "Changes the cluster",
+    match = ["kubectl delete pod x", "/home/codex/.local/bin/kubectl apply -f x.yaml"],
+    not_match = ["kubectl get pods", "kubectl logs deploy/x"],
 )
 
 prefix_rule(
-    pattern = ["kubectl", "get", ["secret", "secrets"]],
+    pattern = [tool("kubectl"), "get", ["secret", "secrets"]],
     decision = "prompt",
     justification = "Secrets hold credentials",
-    match = ["kubectl get secrets", "kubectl get secret foo"],
+    match = ["kubectl get secrets -A", "/home/codex/.local/bin/kubectl get secret foo"],
 )
 
 prefix_rule(
-    pattern = [["kubectl"], ["logs", "describe", "top", "api-resources", "explain"]],
-    decision = "allow",
-    justification = "Read-only inspection",
-    match = ["kubectl logs deploy/foo", "kubectl top pods"],
-    not_match = ["kubectl delete pod foo"],
+    pattern = [tool("flux"), ["suspend", "resume", "delete", "create", "bootstrap", "uninstall", "push"]],
+    decision = "prompt",
+    justification = "Changes Flux",
+    match = ["flux suspend ks x"],
+    not_match = ["flux get hr"],
 )
 
 prefix_rule(
-    pattern = ["flux", "get"],
-    decision = "allow",
-    justification = "Read-only Flux status",
-    match = ["flux get hr -A"],
+    pattern = [tool("helm"), ["install", "upgrade", "uninstall", "rollback", "delete"]],
+    decision = "prompt",
+    justification = "Changes a Helm release",
+    match = ["helm upgrade x y"],
+    not_match = ["helm template x y"],
 )
 
 prefix_rule(
-    pattern = ["kustomize", "build"],
-    decision = "allow",
-    justification = "Local render",
-    match = ["kustomize build kubernetes/apps/ai/codex/app"],
+    pattern = [tool("talosctl"), ["apply-config", "apply", "patch", "edit", "reboot", "reset", "shutdown", "upgrade", "upgrade-k8s", "bootstrap", "rollback", "wipe"]],
+    decision = "prompt",
+    justification = "Changes a node",
+    match = ["talosctl reboot"],
 )
 
 prefix_rule(
-    pattern = ["flate", ["get", "test", "build", "diff"]],
-    decision = "allow",
-    justification = "Local checks",
-    match = ["flate test all"],
+    pattern = [tool("terraform"), ["apply", "destroy", "import", "state"]],
+    decision = "prompt",
+    justification = "Changes real infrastructure",
+    match = ["terraform apply"],
+    not_match = ["terraform plan"],
 )
 
 prefix_rule(
-    pattern = ["helm", "show"],
-    decision = "allow",
-    justification = "Read-only chart info",
-    match = ["helm show values foo/bar"],
+    pattern = [tool("task")],
+    decision = "prompt",
+    justification = "Tasks can restore, reboot or apply",
+    match = ["task talos:apply-node"],
+)
+
+prefix_rule(
+    pattern = [["git", "/usr/bin/git"], "push"],
+    decision = "prompt",
+    justification = "A push to main deploys to the cluster",
+    match = ["git push origin main"],
+)
+
+prefix_rule(
+    pattern = [["git", "/usr/bin/git"], "reset", "--hard"],
+    decision = "prompt",
+    justification = "Discards local work",
+    match = ["git reset --hard"],
+    not_match = ["git status", "git diff"],
+)
+
+prefix_rule(
+    pattern = [tool("gh"), "pr", "merge"],
+    decision = "prompt",
+    justification = "A merge deploys to the cluster",
+    match = ["gh pr merge 5"],
+    not_match = ["gh pr view 5"],
+)
+
+prefix_rule(
+    pattern = [tool("gh"), "api"],
+    decision = "prompt",
+    justification = "gh api can write anything",
+    match = ["gh api -X DELETE /x"],
+)
+
+prefix_rule(
+    pattern = [["rm", "/usr/bin/rm", "/bin/rm"], ["-r", "-rf", "-fr", "-R"]],
+    decision = "prompt",
+    justification = "Deletes a tree",
+    match = ["rm -rf /tmp/x"],
+    not_match = ["rm /tmp/x"],
+)
+
+# These show credentials. A rule cannot stop `head` or `sed` on the same files.
+prefix_rule(
+    pattern = [["printenv", "env", "/usr/bin/printenv", "/usr/bin/env"]],
+    decision = "prompt",
+    justification = "Shows the tokens in the environment",
+    match = ["printenv"],
+)
+
+prefix_rule(
+    pattern = [["cat", "/usr/bin/cat", "/bin/cat"], ["/etc/talos/config", "/home/codex/.codex/auth.json"]],
+    decision = "prompt",
+    justification = "Shows the Talos config or the ChatGPT login",
+    match = ["cat /etc/talos/config"],
 )

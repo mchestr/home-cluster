@@ -1,7 +1,9 @@
 # Git owns this file. entrypoint.sh copies it to ~/.codex/config.toml at every start.
-# Every write waits for the owner to approve it in the ChatGPT app.
+# The pod is the sandbox: Talos blocks the user namespaces that the Codex sandbox needs,
+# so every sandboxed command failed and asked for approval. The guard is the prompt rules
+# in .codex/rules/default.rules.
 approval_policy = "on-request"
-sandbox_mode = "read-only"
+sandbox_mode = "danger-full-access"
 
 # Loads .codex/rules, .codex/agents and .agents/skills from the repository.
 [projects."/home/codex/home-cluster"]

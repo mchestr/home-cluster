@@ -42,4 +42,5 @@ git pull --ff-only -q || true
 rm -f "$REPO/.codex/config.toml"
 
 # Tool calls that are not allowed by .codex/rules wait for approval in the ChatGPT app.
+# A command that matches a prompt rule in .codex/rules waits for approval in the ChatGPT app.
 exec codex remote-control --no-daemon
