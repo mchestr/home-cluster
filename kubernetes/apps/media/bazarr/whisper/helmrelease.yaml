@@ -27,7 +27,7 @@ spec:
           app:
             image:
               repository: onerahmet/openai-whisper-asr-webservice
-              tag: v2.0.0@sha256:f68b19f7a3e1ef156dd1a8ca8b4029f4614cd6a7bb8f199362bdf6dd5db99b03
+              tag: v2.0.1@sha256:fd36d1c44e4509720b0c4c578e62b62d72b76be194a79a680958b2a548d4070b
             env:
               TZ: America/Vancouver
               ASR_MODEL: small # tiny, base, small, medium, large, large-v1, large-v2, large-v3, and turbo
