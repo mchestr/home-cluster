@@ -8,6 +8,7 @@ KB="$HOME/knowledgebase"
 
 install -D -m 600 /scripts/kubeconfig.yaml "$HOME/.kube/config"
 install -D -m 644 /scripts/AGENTS.md "$HOME/.codex/AGENTS.md"
+install -D -m 644 /scripts/kubernetes-mcp-server.toml "$HOME/.config/kubernetes-mcp-server/conf.d/10-read-only.toml"
 
 git config --global user.name "Mike Chester"
 git config --global user.email "mike@chester.io"
@@ -37,6 +38,8 @@ fi
 git -C "$KB" pull --ff-only -q || true
 cd "$REPO"
 git pull --ff-only -q || true
+# A project config could weaken the approval policy. The tracked files in .codex stay.
+rm -f "$REPO/.codex/config.toml"
 
 # Tool calls that are not allowed by .codex/rules wait for approval in the ChatGPT app.
 exec codex remote-control --no-daemon

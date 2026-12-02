@@ -116,6 +116,15 @@ spec:
         globalMounts:
           - path: /scripts
             readOnly: true
+      requirements:
+        type: configMap
+        name: codex-scripts
+        advancedMounts:
+          codex:
+            app:
+              - path: /etc/codex/requirements.toml
+                subPath: requirements.toml
+                readOnly: true
       talosconfig:
         type: secret
         name: codex-secret
