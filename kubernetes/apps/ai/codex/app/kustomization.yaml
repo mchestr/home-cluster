@@ -17,18 +17,8 @@ generatorOptions:
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled
   disableNameSuffixHash: true
-patches:
-  # Keep backups on the live claim until the restored claim is ready.
-  - patch: |-
-      apiVersion: volsync.backube/v1alpha1
-      kind: ReplicationSource
-      metadata:
-        name: ${APP}
-      spec:
-        sourcePVC: codex
 resources:
   - ./externalsecret.yaml
-  - ./pvc.yaml
   - ./rbac.yaml
   - ./networkpolicy.yaml
   - ./helmrelease.yaml
