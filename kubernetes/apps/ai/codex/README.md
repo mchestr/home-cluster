@@ -6,7 +6,7 @@ It has the same reach as `claude-code`: `cluster-admin`, `talosctl`, `gh` with p
 The pod is the sandbox, so Codex runs with `sandbox_mode = "danger-full-access"` and `approval_policy = "on-request"`.
 The Codex sandbox cannot start on Talos: the kernel sets `user.max_user_namespaces` to 0, and the default seccomp filter probably blocks new namespaces too.
 Before this change every sandboxed command failed and then asked for approval, so most commands asked.
-`/etc/codex/requirements.toml` (from `resources/requirements.toml`) allows only these two values, so a client or a project config cannot change them.
+`/etc/codex/requirements.toml` (from `resources/requirements.toml`) allows `on-request` approvals and the sandbox modes `danger-full-access` and `read-only`. Codex does not start unless `read-only` is in the list. A client or a project config cannot choose a mode that is not listed.
 
 The guard is the list of `prompt` rules in `.codex/rules/default.rules`.
 A command asks for approval in the app only when a rule matches it or when the model chooses to ask.

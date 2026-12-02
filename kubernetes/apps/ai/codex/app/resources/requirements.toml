@@ -1,5 +1,7 @@
 # Managed requirements. Codex enforces these over config.toml, a project config or a
 # client request, so the pod cannot run with a weaker approval policy.
 # The pod is the sandbox. The Codex sandbox cannot start on Talos (README).
+# Codex refuses to start unless read-only is in the list, so keep it. config.toml selects
+# danger-full-access, and no client can pick a mode that is not listed.
 allowed_approval_policies = ["on-request"]
-allowed_sandbox_modes = ["danger-full-access"]
+allowed_sandbox_modes = ["read-only", "danger-full-access"]
