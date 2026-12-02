@@ -1,0 +1,27 @@
+# Git owns this file. entrypoint.sh copies it to ~/.codex/config.toml at every start.
+# Every write waits for the owner to approve it in the ChatGPT app.
+approval_policy = "on-request"
+sandbox_mode = "read-only"
+
+# Loads .codex/rules, .codex/agents and .agents/skills from the repository.
+[projects."/home/codex/home-cluster"]
+trust_level = "trusted"
+
+[mcp_servers.kubernetes]
+command = "npx"
+args = ["-y", "kubernetes-mcp-server@${KUBERNETES_MCP_SERVER_VERSION}"]
+env_vars = ["KUBECONFIG"]
+
+[mcp_servers.flux-operator]
+command = "flux-operator-mcp"
+args = ["serve"]
+env_vars = ["KUBECONFIG"]
+
+[mcp_servers.memini]
+url = "http://memini.ai.svc.cluster.local:8080/mcp"
+bearer_token_env_var = "MEMINI_API_KEY"
+
+# Keep this table last: entrypoint.sh removes everything from here when HASS_TOKEN is empty.
+[mcp_servers.home-assistant]
+url = "http://home-assistant.default.svc.cluster.local:8123/api/mcp/assist"
+bearer_token_env_var = "HASS_TOKEN"
