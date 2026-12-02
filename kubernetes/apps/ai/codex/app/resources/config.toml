@@ -7,21 +7,28 @@ sandbox_mode = "read-only"
 [projects."/home/codex/home-cluster"]
 trust_level = "trusted"
 
+# The MCP servers start read-only and ask before every tool call, until you have
+# proved on the phone that an MCP write waits for approval (README). To allow
+# writes, remove the read-only arguments.
 [mcp_servers.kubernetes]
 command = "npx"
-args = ["-y", "kubernetes-mcp-server@${KUBERNETES_MCP_SERVER_VERSION}"]
+args = ["-y", "kubernetes-mcp-server@${KUBERNETES_MCP_SERVER_VERSION}", "--config-dir", "/home/codex/.config/kubernetes-mcp-server/conf.d"]
 env_vars = ["KUBECONFIG"]
+default_tools_approval_mode = "prompt"
 
 [mcp_servers.flux-operator]
 command = "flux-operator-mcp"
-args = ["serve"]
+args = ["serve", "--read-only"]
 env_vars = ["KUBECONFIG"]
+default_tools_approval_mode = "prompt"
 
 [mcp_servers.memini]
 url = "http://memini.ai.svc.cluster.local:8080/mcp"
 bearer_token_env_var = "MEMINI_API_KEY"
+default_tools_approval_mode = "prompt"
 
 # Keep this table last: entrypoint.sh removes everything from here when HASS_TOKEN is empty.
 [mcp_servers.home-assistant]
 url = "http://home-assistant.default.svc.cluster.local:8123/api/mcp/assist"
 bearer_token_env_var = "HASS_TOKEN"
+default_tools_approval_mode = "prompt"

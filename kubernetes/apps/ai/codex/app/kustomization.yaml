@@ -7,6 +7,8 @@ configMapGenerator:
       - ./resources/entrypoint.sh
       - ./resources/install-tools.sh
       - ./resources/kubeconfig.yaml
+      - ./resources/kubernetes-mcp-server.toml
+      - ./resources/requirements.toml
       - ./resources/config.toml
       - ./resources/tools.env
     name: codex-scripts

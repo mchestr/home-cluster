@@ -1,0 +1,2 @@
+# Read by kubernetes-mcp-server through --config-dir. It removes the write and delete tools.
+read_only = true
