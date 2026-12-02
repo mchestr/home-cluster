@@ -29,11 +29,12 @@ spec:
                     name: memini-secret
                     key: MEMINI_API_KEY
               # Opt-in LLM pipeline: dedup/consolidation, episodic->semantic
-              # promotion, /v1/answer, and rerank. Routed through litellm
-              # (ai namespace) to a hosted OpenAI-compatible provider.
-              MEMINI_LLM_BASE_URL: "http://litellm.ai.svc.cluster.local:4000/v1"
+              # promotion, /v1/answer, and rerank. Calls the OpenAI API.
+              MEMINI_LLM_BASE_URL: "https://api.openai.com/v1"
               MEMINI_LLM_API: openai
-              MEMINI_LLM_MODEL: memini-chat
+              MEMINI_LLM_MODEL: gpt-6-luna
+              # Memini sets temperature and uses function calling.
+              MEMINI_LLM_EXTRA_BODY: '{"reasoning_effort":"none"}'
               MEMINI_LLM_API_KEY:
                 valueFrom:
                   secretKeyRef:
