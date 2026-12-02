@@ -107,7 +107,7 @@ spec:
                 memory: 8Gi
     persistence:
       home:
-        existingClaim: *app
+        existingClaim: ${VOLSYNC_CLAIM}
         globalMounts:
           - path: /home/codex
       scripts:
