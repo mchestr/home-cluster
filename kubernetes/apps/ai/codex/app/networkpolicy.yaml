@@ -1,0 +1,13 @@
+---
+# Remote Control is outbound-only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: codex-deny-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: codex
+      app.kubernetes.io/name: codex
+  policyTypes:
+    - Ingress

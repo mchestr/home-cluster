@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - files:
+      - ./resources/AGENTS.md
+      - ./resources/entrypoint.sh
+      - ./resources/install-tools.sh
+      - ./resources/kubeconfig.yaml
+      - ./resources/config.toml
+      - ./resources/tools.env
+    name: codex-scripts
+generatorOptions:
+  # Shell scripts: no postBuild substitution.
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+  disableNameSuffixHash: true
+resources:
+  - ./externalsecret.yaml
+  - ./pvc.yaml
+  - ./rbac.yaml
+  - ./networkpolicy.yaml
+  - ./helmrelease.yaml
