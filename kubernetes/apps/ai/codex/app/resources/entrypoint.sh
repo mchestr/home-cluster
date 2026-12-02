@@ -41,5 +41,4 @@ git pull --ff-only -q || true
 # A project config could weaken the approval policy. The tracked files in .codex stay.
 rm -f "$REPO/.codex/config.toml"
 
-# Tool calls that are not allowed by .codex/rules wait for approval in the ChatGPT app.
 exec codex remote-control --no-daemon

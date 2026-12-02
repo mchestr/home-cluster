@@ -1,15 +1,15 @@
 # Git owns this file. entrypoint.sh copies it to ~/.codex/config.toml at every start.
-# Every write waits for the owner to approve it in the ChatGPT app.
+# Send eligible approval requests to automatic review.
 approval_policy = "on-request"
-sandbox_mode = "read-only"
+approvals_reviewer = "auto_review"
+sandbox_mode = "workspace-write"
 
 # Loads .codex/rules, .codex/agents and .agents/skills from the repository.
 [projects."/home/codex/home-cluster"]
 trust_level = "trusted"
 
-# The MCP servers start read-only and ask before every tool call, until you have
-# proved on the phone that an MCP write waits for approval (README). To allow
-# writes, remove the read-only arguments.
+# Kubernetes and Flux MCP servers run read-only.
+# Follow the README before you enable MCP writes.
 [mcp_servers.kubernetes]
 command = "npx"
 args = ["-y", "kubernetes-mcp-server@${KUBERNETES_MCP_SERVER_VERSION}", "--config-dir", "/home/codex/.config/kubernetes-mcp-server/conf.d"]
