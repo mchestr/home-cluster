@@ -15,38 +15,50 @@ permissions:
   contents: read
 
 jobs:
-  codex-review:
-    name: Wait for Codex review
+  kritika-review:
+    name: Wait for Kritika review
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'renovate/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
-      pull-requests: read
+      statuses: read
     steps:
       - name: Wait for the review of this commit
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          comments="repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100"
+          statuses="repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/statuses?per_page=100"
           for attempt in {1..60}; do
-            # 199175422 is the GitHub account ID of chatgpt-codex-connector[bot].
-            if gh api --paginate "${comments}" | jq --slurp --exit-status --arg sha "${HEAD_SHA}" '
-              [.[][] | select(.user.id == 199175422 and (.body | startswith("<!-- codex-pull-request-review-summary -->")))]
-              | last | (.body // "") | split("\n")[]
-              | select(startswith("<!-- codex-review-state:v1 "))
-              | ltrimstr("<!-- codex-review-state:v1 ") | rtrimstr("\r") | rtrimstr(" -->")
-              | fromjson? | .code_review
-              | .commit_sha == $sha and .status == "completed"
-            ' > /dev/null; then
-              echo "Codex completed the review for ${HEAD_SHA}."
-              exit 0
+            # 105906096 is the GitHub account ID of mchesterbot[bot].
+            # GitHub returns commit statuses newest first.
+            if status=$(timeout 20s gh api --paginate "$statuses" | jq -cs '
+              [.[][] | select(.context == "Kritika / Review" and .creator.id == 105906096)]
+              | first // empty
+            ') && [[ -n "$status" ]]; then
+              case "$(jq -r '.state' <<< "$status")" in
+                success)
+                  # Kritika can report success when a review was skipped or capped.
+                  # Accept a carried score only when it verified an unchanged patch.
+                  if jq -e '
+                    .description | test("^kritika: confidence [45]/5, (no findings|[0-9]+ finding\\(s\\)|((low|medium|high|critical) risk, )?skipped \\(patch unchanged since the last review\\))$")
+                  ' <<< "$status" >/dev/null; then
+                    echo "Kritika accepted the review for ${HEAD_SHA}."
+                    exit 0
+                  fi
+                  echo "::error::Kritika did not publish a passing review for ${HEAD_SHA}. Check the commit status for details."
+                  exit 1
+                  ;;
+                failure|error)
+                  echo "::error::Kritika rejected the review or could not complete it for ${HEAD_SHA}. Check the commit status for details."
+                  exit 1
+                  ;;
+              esac
             fi
             if (( attempt < 60 )); then sleep 30; fi
           done
-          echo "::error::Missing completed Codex review for ${HEAD_SHA}. Request @codex review on the PR, then rerun the failed job."
+          echo "::error::Missing Kritika review for ${HEAD_SHA}. Request @mchesterbot review on the PR, then rerun the failed job."
           exit 1
 
   changes:
@@ -375,7 +387,7 @@ jobs:
     name: CI Success
     if: ${{ !cancelled() }}
     needs:
-      - codex-review
+      - kritika-review
       - changes
       - flate
       - flux-diff
