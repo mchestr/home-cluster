@@ -601,8 +601,6 @@ html.rust .sidebar {
     list-style: none;
 }
 
-.diagram-lanes .system-flow + .system-flow { margin-block-start: 1.5rem; }
-
 .system-flow li {
     position: relative;
     display: grid;
@@ -644,7 +642,7 @@ html.rust .sidebar {
 }
 
 .content .nav-wrapper:not(:has(a)),
-.page .nav-wide-wrapper { display: none; }
+.page-wrapper > .nav-wide-wrapper { display: none; }
 
 .content .nav-wrapper > div { display: none; }
 
@@ -682,11 +680,6 @@ html.rust .sidebar {
     .content .nav-wrapper { flex-wrap: wrap; gap: 0.75rem; }
     .runbook-index, .chapter-outline ul, .system-flow { grid-template-columns: 1fr; }
     .system-flow { gap: 2.4rem; }
-    .diagram-lanes .system-flow + .system-flow {
-        margin-block-start: 1.3rem;
-        padding-block-start: 1.3rem;
-        border-block-start: 1px solid var(--rule);
-    }
     .system-flow li + li::before {
         content: "↓" / "";
         inset: -2.7rem auto auto 1.3rem;
