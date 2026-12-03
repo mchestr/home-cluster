@@ -8,6 +8,7 @@
     "updates",
     "breaking_changes",
     "deprecations",
+    "ruled_out",
     "new_features",
     "required_actions",
     "fix_applied",

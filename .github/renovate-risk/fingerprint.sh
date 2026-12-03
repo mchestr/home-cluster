@@ -16,9 +16,10 @@ base=$(git merge-base origin/main HEAD)
 
 inputs=$(
     echo "flate test: ${flate_result}"
-    echo "model: ${CLAUDE_MODEL:-}"
+    echo "Codex version: ${CODEX_VERSION:-}"
+    echo "model: ${CODEX_MODEL:-}"
     # The review instructions, prompt additions, output schema and report
-    for path in .agents/skills/renovate-review .github/renovate-risk; do
+    for path in .agents/skills/renovate-review .github/renovate-risk .github/workflows/renovate-risk.yaml; do
         echo "${path} $(git rev-parse --verify "HEAD:${path}")"
     done
     # The change, whichever commit of main it sits on

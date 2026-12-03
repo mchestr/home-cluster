@@ -276,9 +276,10 @@
       minimumReleaseAge: "2 days",
     },
     {
-      description: "Auto merge Claude Code, which the risk assessment workflow installs from npm",
+      description: "Auto merge Codex, which the risk assessment workflow installs from npm",
       matchDatasources: ["npm"],
-      matchPackageNames: ["@anthropic-ai/claude-code"],
+      matchPackageNames: ["@openai/codex"],
+      matchFileNames: [".github/workflows/renovate-risk.yaml"],
       matchUpdateTypes: ["minor", "patch"],
       automerge: true,
       automergeType: "branch",

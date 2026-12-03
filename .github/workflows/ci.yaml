@@ -149,7 +149,7 @@ jobs:
   risk:
     name: Risk Assessment
     needs: ["flate"]
-    # Also runs when the test fails, so Claude can explain and fix the breakage.
+    # Also runs when the test fails, so Codex can explain and fix the breakage.
     # Skips fork PRs (no secrets) and drafts (reviewed once marked ready).
     if: >-
       ${{
