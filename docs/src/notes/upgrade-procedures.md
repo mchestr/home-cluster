@@ -73,7 +73,7 @@ Major updates, `0.x` minor updates, core infrastructure and apps with risky data
 Renovate major updates and Grafana dashboard revisions can automerge. The package rules in `.renovaterc.json5` define the exceptions.
 
 On Renovate pull requests, CI waits for Codex to finish reviewing the current commit. A rebase starts a new check.
-The check passes when the review finishes, including reviews with findings.
+The check passes when the review finishes, including reviews with findings. See [AI Operations](ai-operations.md#review-and-approval-gates) for how the review fits into CI and Renovate's merge policy.
 
 ### Retry a Codex review after a timeout
 

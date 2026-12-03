@@ -147,6 +147,7 @@ Talos and Kubernetes upgrades are driven by [tuppr](https://github.com/home-oper
 
 ### AI Stack (`ai` namespace)
 
+- `codex`: in-cluster Remote Control server using the owner's ChatGPT sign-in. See [AI Operations](docs/src/notes/ai-operations.md) and the [Codex setup](kubernetes/apps/ai/codex/README.md) for repository skills, tool approvals, and the review workflow.
 - `memini`: persistent agent memory at `memini.chestr.dev`. It uses the OpenAI API for embeddings and chat. Its `/v1` and `/mcp` paths bypass Authelia because they are protected by memini's own API key.
 
 ### Observability
@@ -164,7 +165,7 @@ A `# yaml-language-server: $schema=` header is optional: it only helps editors, 
 
 ## Knowledge Base
 
-Common issues, SOPs and incident history live in [mchestr/knowledgebase](https://github.com/mchestr/knowledgebase), an LLM-maintained wiki. The in-cluster Claude Code has a clone at `~/knowledgebase`; elsewhere, clone it or read it on GitHub.
+Common issues, SOPs and incident history live in [mchestr/knowledgebase](https://github.com/mchestr/knowledgebase), an LLM-maintained wiki. The in-cluster Codex server has a clone at `~/knowledgebase`. Elsewhere, clone it or read it on GitHub.
 
 1. Before you troubleshoot, read `wiki/index.md`. Then read the matching pages in `wiki/issues/` and `wiki/sops/`.
 2. Follow an SOP when one exists for the task.
