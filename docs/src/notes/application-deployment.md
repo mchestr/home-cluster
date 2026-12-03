@@ -231,7 +231,10 @@ git commit -m "feat(<app>): add <app>"
 git push
 ```
 
-Open a pull request: CI builds every Kustomization with flate, renders the Helm diff and posts a risk assessment. Flux picks the change up when it lands on `main` (`task kubernetes:reconcile` to hurry it along).
+1. Open a pull request.
+2. Check the Flate Test result, the rendered Helm diff and any Codex findings.
+
+Flux applies the change after merge. The `task kubernetes:reconcile` command starts reconciliation immediately.
 
 ## Choosing a gateway
 
@@ -272,4 +275,4 @@ flux resume hr -n <namespace> <app>
 
 ## Renovate
 
-Renovate automerges minor, patch and digest updates once the risk assessment passes and, where the registry gives a release date, once they are 2 days old; majors, `0.x` minors, core infrastructure and apps with database migrations get a pull request to review. See [upgrade procedures](upgrade-procedures.md).
+Renovate opens a pull request for each dependency update. Eligible updates automerge after CI passes and the configured minimum release age expires. [Upgrade procedures](upgrade-procedures.md#flux-and-helm-charts)
