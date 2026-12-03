@@ -167,6 +167,13 @@ body { line-height: 1.65; }
     border-inline-end: 1px solid var(--rule);
 }
 
+html.rust .sidebar {
+    --fg: var(--sidebar-fg);
+    --ink-muted: color-mix(in srgb, var(--sidebar-fg) 85%, var(--sidebar-bg));
+    --accent: var(--sidebar-active);
+    --accent-wash: var(--sidebar-spacer);
+}
+
 .sidebar .sidebar-scrollbox { padding: 2.8rem 1.65rem; }
 
 .sidebar .chapter {
