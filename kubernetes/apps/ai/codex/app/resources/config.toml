@@ -21,8 +21,7 @@ default_tools_approval_mode = "prompt"
 command = "flux-operator-mcp"
 args = ["serve", "--read-only"]
 env_vars = ["KUBECONFIG"]
-# Skip approval for tools that declare read-only access.
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "prompt"
 
 [mcp_servers.memini]
 url = "http://memini.ai.svc.cluster.local:8080/mcp"
