@@ -1,13 +1,29 @@
 # Home Network Setup
 
-Some notes on my current home network setup.
+Trace how traffic reaches the cluster through Cilium, the two Envoy gateways, and the Cloudflare tunnel. The physical topology also shows how the three Talos nodes reach storage.
 
 ## Network Diagram
 
+<figure class="diagram">
+  <ol class="system-flow">
+    <li><strong>UniFi router</strong><span>Connects the WAN, home LAN, and IoT VLAN.</span></li>
+    <li><strong>Aggregation switch</strong><span>Links the router, servers, and access switches.</span></li>
+    <li><strong>Talos nodes</strong><span>Run Kubernetes and share a Thunderbolt link for Ceph.</span></li>
+  </ol>
+</figure>
+
+<details class="diagram-details">
+<summary>Full topology and device addresses</summary>
+
+<figure class="diagram">
+<div class="diagram-scroll diagram-scroll--wide diagram-scroll--detailed" role="region" aria-label="Physical and logical network topology" tabindex="0">
+
 ```mermaid
 flowchart TB
+    accTitle: Physical and logical network topology
+    accDescr: The UniFi router connects the internet, home and IoT networks, and the aggregation switch. Three Talos nodes share a Thunderbolt ring for Ceph replication.
     subgraph Internet
-        WAN[("🌐 Internet")]
+        WAN[("Internet")]
         CF[Cloudflare Tunnel]
     end
 
@@ -80,24 +96,15 @@ flowchart TB
     UPS --> PDU
     PDU --> Servers
 
-    classDef router fill:#e74c3c,color:white
-    classDef switch fill:#3498db,color:white
-    classDef server fill:#2ecc71,color:white
-    classDef storage fill:#f39c12,color:white
-    classDef iot fill:#9b59b6,color:white
-    classDef service fill:#1abc9c,color:white
-    classDef tbring fill:#e67e22,color:white
-    classDef homelan fill:#95a5a6,color:white
 
-    class UDM router
-    class AGG,POE,AP switch
-    class M0,M1,M2 server
-    class NAS storage
-    class CEPH tbring
-    class HA,Frigate,ESPHome,Zigbee,ZWave iot
-    class MQTT,Plex,QBT,Frigate2,PG,Envoy service
     class Devices homelan
+    class M0,M1,M2,CEPH path-highlight
 ```
+
+</div>
+<figcaption>The Talos nodes share a separate Thunderbolt path for Ceph. The subnet table below identifies the other network boundaries.</figcaption>
+</figure>
+</details>
 
 ## Subnets
 
@@ -113,8 +120,29 @@ I use [Cilium](https://docs.cilium.io/en/stable/network/lb-ipam/) to support Loa
 
 ## Ingress Architecture
 
+<figure class="diagram diagram-lanes">
+  <ol class="system-flow" aria-label="Private ingress">
+    <li><strong>LAN or WireGuard</strong><span>Resolves the app through local DNS.</span></li>
+    <li><strong>Internal Envoy</strong><span>Checks the request with Authelia.</span></li>
+    <li><strong>Internal app</strong><span>Receives the authorized request.</span></li>
+  </ol>
+  <ol class="system-flow" aria-label="Public ingress">
+    <li><strong>Internet</strong><span>Resolves the app through Cloudflare.</span></li>
+    <li><strong>External Envoy</strong><span>Receives traffic from the Cloudflare tunnel.</span></li>
+    <li><strong>Public app</strong><span>Handles its own login.</span></li>
+  </ol>
+</figure>
+
+<details class="diagram-details">
+<summary>Full ingress diagram and DNS routes</summary>
+
+<figure class="diagram">
+<div class="diagram-scroll diagram-scroll--wide diagram-scroll--detailed" role="region" aria-label="Routes through the two Envoy gateways" tabindex="0">
+
 ```mermaid
 flowchart LR
+    accTitle: Routes through the two Envoy gateways
+    accDescr: Public clients use Cloudflare and the tunnel to reach the external gateway. LAN clients reach the gateways through the UniFi router. The internal gateway checks access with Authelia.
     subgraph Internet
         Users["External Users"]
         ExtDNS["External DNS<br/>(Cloudflare)"]
@@ -162,18 +190,15 @@ flowchart LR
 
     Nodes <-->|"BGP<br/>ASN 64514"| UDM
 
-    classDef cloudflare fill:#f38020,color:white
-    classDef gateway fill:#1abc9c,color:white
-    classDef extapps fill:#3498db,color:white
-    classDef intapps fill:#9b59b6,color:white
-    classDef router fill:#e74c3c,color:white
 
-    class CFEdge,CFTunnel,ExtDNS cloudflare
-    class ExtGW,IntGW,Authelia gateway
-    class ExtApps extapps
-    class IntApps intapps
     class UDM router
+    class ExtGW,IntGW path-highlight
 ```
+
+</div>
+<figcaption>Cloudflare serves the public path. The internal gateway uses Authelia for authorization, while public apps handle their own authentication.</figcaption>
+</figure>
+</details>
 
 ### Traffic Flows
 
@@ -218,7 +243,10 @@ Which gateway an app's `HTTPRoute` uses decides who can reach it and what protec
 
 `169.254.255.0/24` is used for the ring network. Each node is connected to the other 2 nodes using the 2 thunderbolt ports on each computer.
 
-![thunderbolt connection](../assets/thunderbolt.png)
+<figure class="article-photo">
+  <img src="../assets/thunderbolt.png" width="521" height="281" loading="lazy" alt="Three cluster nodes connected in a Thunderbolt ring">
+  <figcaption>The dedicated Thunderbolt ring carries Ceph traffic between the three nodes.</figcaption>
+</figure>
 
 ### Validating Configuration
 
