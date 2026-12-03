@@ -14,7 +14,7 @@
   ignorePaths: ["**/.archive/**"],
   dependencyDashboard: { title: "Renovate Dashboard" },
   suppressNotifications: ["prIgnoreNotification", "prEditedNotification"],
-  // Override the shared preset so Codex can review every update on a pull request.
+  // Override the shared preset so Kritika can review each Renovate pull request.
   automergeType: "pr",
   // Let Renovate wait for CI before it merges eligible pull requests.
   platformAutomerge: false,
