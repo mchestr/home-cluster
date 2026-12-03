@@ -190,7 +190,7 @@ Major bumps and `0.x` minor bumps use the `!` suffix (e.g. `feat(container)!:`).
 
 - Renovate opens pull requests for updates. It automerges eligible minor, patch and digest updates after two days, or three days for GitHub Actions. Images and OCI charts outside Docker Hub have no minimum age. Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations need a manual merge. Renovate major updates can automerge. The package rules in `.renovaterc.json5` define the exceptions.
 - Renovate runs in the cluster: `renovate-operator` (`renovate` namespace) starts a Renovate Job every hour for each repo listed in `discoveryFilters` of `renovatejob.yaml`, authenticated as the `mchesterbot` GitHub App. Its UI at `renovate.chestr.dev` shows runs and logs and can start a run now.
-- `.github/workflows/ci.yaml` reports the `CI Success` status. Its jobs cover Flate Test, Flux Diff, image pre-pulls, actionlint, zizmor and Renovate configuration validation. Flate Test builds Kustomizations and renders HelmReleases. Flux Diff posts rendered changes on the pull request. Hosted Codex posts review findings separately from `CI Success`.
+- `.github/workflows/ci.yaml` reports the `CI Success` status. Its jobs cover Flate Test, Flux Diff, image pre-pulls, actionlint, zizmor and Renovate configuration validation. Flate Test builds Kustomizations and renders HelmReleases. Flux Diff posts rendered changes on the pull request. On Renovate pull requests, CI waits for hosted Codex to finish reviewing the current commit. Findings remain advisory.
 
 ## Code Review Rules
 

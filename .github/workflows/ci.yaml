@@ -15,6 +15,40 @@ permissions:
   contents: read
 
 jobs:
+  codex-review:
+    name: Wait for Codex review
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'renovate/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Wait for the review of this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          comments="repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100"
+          for attempt in {1..60}; do
+            # 199175422 is the GitHub account ID of chatgpt-codex-connector[bot].
+            if gh api --paginate "${comments}" | jq --slurp --exit-status --arg sha "${HEAD_SHA}" '
+              [.[][] | select(.user.id == 199175422 and (.body | startswith("<!-- codex-pull-request-review-summary -->")))]
+              | last | (.body // "") | split("\n")[]
+              | select(startswith("<!-- codex-review-state:v1 "))
+              | ltrimstr("<!-- codex-review-state:v1 ") | rtrimstr("\r") | rtrimstr(" -->")
+              | fromjson? | .code_review
+              | .commit_sha == $sha and .status == "completed"
+            ' > /dev/null; then
+              echo "Codex completed the review for ${HEAD_SHA}."
+              exit 0
+            fi
+            if (( attempt < 60 )); then sleep 30; fi
+          done
+          echo "::error::Missing completed Codex review for ${HEAD_SHA}. Request @codex review on the PR, then rerun the failed job."
+          exit 1
+
   changes:
     name: Changed Files
     runs-on: ubuntu-latest
@@ -323,6 +357,7 @@ jobs:
     name: CI Success
     if: ${{ !cancelled() }}
     needs:
+      - codex-review
       - changes
       - flate
       - flux-diff
