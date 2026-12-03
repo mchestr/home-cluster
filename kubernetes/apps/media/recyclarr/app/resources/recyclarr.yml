@@ -1,5 +1,5 @@
 ---
-# yaml-language-server: $schema=https://schemas.recyclarr.dev/v8/config-schema.json
+# yaml-language-server: $schema=https://schemas.recyclarr.dev/v9/config-schema.json
 sonarr:
   sonarr:
     base_url: http://sonarr.media.svc.cluster.local:8989
