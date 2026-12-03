@@ -72,7 +72,13 @@ Images and OCI charts outside Docker Hub have no minimum age.
 Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations usually require a manual merge.
 Renovate major updates and Grafana dashboard revisions can automerge. The package rules in `.renovaterc.json5` define the exceptions.
 
-Codex posts its findings on the pull request. Renovate can merge once CI passes, even if a Codex review is pending or has findings.
+On Renovate pull requests, CI waits for Codex to finish reviewing the current commit. A rebase starts a new check.
+The check passes when the review finishes, including reviews with findings.
+
+### Retry a Codex review after a timeout
+
+1. Comment `@codex review` on the pull request to request a review of the current commit.
+2. Rerun the failed CI jobs after Codex finishes.
 
 To force a reconcile after merging:
 
