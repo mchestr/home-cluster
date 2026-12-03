@@ -4,7 +4,7 @@
     <p>Architecture and runbooks for my home Kubernetes cluster, running on Talos Linux and managed with Flux.</p>
     <div class="hero-actions">
       <a class="primary-action" href="notes/workstation-setup.html">Get started <span aria-hidden="true">→</span></a>
-      <a class="text-action" href="notes/networking.html">Explore the architecture <span aria-hidden="true">→</span></a>
+      <a class="text-action" href="#overview">Explore the architecture <span aria-hidden="true">→</span></a>
     </div>
   </div>
   <figure class="rack-figure">
@@ -18,6 +18,44 @@
   <div><dt>Memory per node</dt><dd>96 GB</dd></div>
   <div><dt>Ceph disk per node</dt><dd>2 TB</dd></div>
 </dl>
+
+<section id="overview" class="landing-section" aria-labelledby="how-the-cluster-fits-together">
+
+## How the cluster fits together
+
+<figure class="schematic schematic--cluster" aria-labelledby="gitops-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="gitops-diagram">From commit to cluster</strong>
+    <button type="button" class="schematic-play" data-diagram-play hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a change</button>
+  </figcaption>
+  <ol class="schematic-flow" role="list" aria-label="GitOps reconciliation">
+    <li class="schematic-node">
+      <i class="schematic-icon fa fa-code-fork" aria-hidden="true"></i>
+      <div><strong>Git repository</strong><span>Desired state in <code>kubernetes/</code></span></div>
+      <span class="schematic-wire" aria-hidden="true"></span>
+    </li>
+    <li class="schematic-node">
+      <i class="schematic-icon fa fa-refresh" aria-hidden="true"></i>
+      <div><strong>Flux CD</strong><span>Reconciles the manifests</span></div>
+      <span class="schematic-wire" aria-hidden="true"></span>
+    </li>
+    <li class="schematic-node schematic-node--rack">
+      <div><strong>Kubernetes</strong><span>Talos control plane</span></div>
+      <ul class="schematic-bays" role="list" aria-label="Control-plane nodes">
+        <li>m0</li><li>m1</li><li>m2</li>
+      </ul>
+    </li>
+  </ol>
+  <p class="schematic-note"><a href="notes/application-deployment.html">Follow an app deployment</a> to see what Flux applies along the way.</p>
+</figure>
+
+<ul class="section-links">
+  <li><a href="notes/networking.html">Networking</a></li>
+  <li><a href="notes/storage-operations.html">Storage</a></li>
+  <li><a href="notes/observability.html">Observability</a></li>
+  <li><a id="hardware" href="notes/hardware.html">Hardware and services</a></li>
+</ul>
+</section>
 
 <section class="landing-section" aria-labelledby="runbooks">
   <h2 id="runbooks">Find a runbook</h2>
@@ -43,27 +81,4 @@
       <dd>Run the cluster from my phone with Codex, repository skills, and the knowledge base.</dd>
     </div>
   </dl>
-</section>
-
-<section id="overview" class="landing-section" aria-labelledby="how-the-cluster-fits-together">
-
-## How the cluster fits together
-
-Changes start in Git. Flux watches the manifests and reconciles workloads across three Talos nodes. The networking, storage, and monitoring guides explain what happens once those workloads are running.
-
-<figure class="diagram">
-  <ol class="system-flow">
-    <li><strong>Git</strong><span>Manifests in <code>kubernetes/</code></span></li>
-    <li><strong>Flux</strong><span>Reconciles cluster state</span></li>
-    <li><strong>Kubernetes</strong><span>Runs on Talos Linux</span></li>
-  </ol>
-  <figcaption>The desired state moves from the repository to the cluster. See <a href="notes/application-deployment.html">Application Deployment</a> for the full reconciliation path.</figcaption>
-</figure>
-
-<ul class="section-links">
-  <li><a href="notes/networking.html">Networking</a></li>
-  <li><a href="notes/storage-operations.html">Storage</a></li>
-  <li><a href="notes/observability.html">Observability</a></li>
-  <li><a id="hardware" href="notes/hardware.html">Hardware and services</a></li>
-</ul>
 </section>
