@@ -1,6 +1,15 @@
 # Cluster Bootstrap
 
-The process should be mostly automated via `task bootstrap:apps`. If all goes well the cluster should come up based on the last available Volsync snapshot, which runs daily. Postgres needs one manual step first; see [disaster recovery](disaster-recovery.md#complete-cluster-loss).
+Bring a Talos cluster online, install the core services, and hand control to Flux. For a rebuild, follow the [cluster-loss recovery sequence](disaster-recovery.md#complete-cluster-loss) before resuming stateful workloads.
+
+<figure class="diagram">
+  <ol class="system-flow">
+    <li><strong>Prepare hardware</strong><span>Boot the Talos Secure Boot image.</span></li>
+    <li><strong>Install core services</strong><span>Run <code>task bootstrap:apps</code>.</span></li>
+    <li><strong>Reconcile with Flux</strong><span>Flux takes over from the Git manifests.</span></li>
+  </ol>
+  <figcaption>During a rebuild, recover PostgreSQL first as described in the <a href="disaster-recovery.html#complete-cluster-loss">cluster-loss runbook</a>. PVC restores use VolSync snapshots.</figcaption>
+</figure>
 
 ## Priming the Hardware
 

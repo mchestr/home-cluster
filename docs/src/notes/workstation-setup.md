@@ -1,6 +1,6 @@
 # Workstation Setup
 
-What you need to manage the cluster from your machine.
+Install the tools and credentials you need to manage the cluster from a workstation, then verify access to Kubernetes, Talos, and Flux.
 
 ## Quick Setup
 
@@ -146,3 +146,7 @@ kubectl krew upgrade
 # Resync with Brewfile
 task workstation:brew
 ```
+
+## Related runbooks
+
+[Cluster Bootstrap](bootstrap.md) · [Node Management](node-management.md)

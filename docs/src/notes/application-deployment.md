@@ -1,6 +1,23 @@
 # Application Deployment
 
-How to deploy apps using Flux. The short version is in [`AGENTS.md`](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md); this page walks through it.
+Deploy an app with Flux, from its namespace entry and Helm release to secrets, routing, and reconciliation.
+
+<figure class="diagram">
+<div class="diagram-scroll diagram-scroll--wide" role="region" aria-label="How a change reaches the cluster" tabindex="0">
+
+```mermaid
+flowchart LR
+    accTitle: How a change reaches the cluster
+    accDescr: Git manifests are picked up by a Flux Kustomization, which applies the HelmRelease and secrets. The Helm controller installs the release and creates the workloads.
+    Git["Git manifests"] --> KS["Flux Kustomization"]:::path-highlight
+    KS --> HR["HelmRelease"]
+    KS --> ES["ExternalSecret"]
+    HR --> Workloads["App workloads"]
+```
+
+</div>
+<figcaption>The Flux Kustomization applies the resources in the app directory. The Helm controller installs the release, and External Secrets syncs the credentials.</figcaption>
+</figure>
 
 ## Repo Structure
 

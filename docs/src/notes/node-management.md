@@ -1,6 +1,6 @@
 # Node Management
 
-How to manage Talos nodes - config, maintenance, and recovery.
+Apply Talos configuration, take a node out for maintenance, or replace it while keeping the cluster healthy.
 
 ## Current Setup
 
@@ -135,3 +135,7 @@ task kubernetes:node-shell NODE=<node>
 ```
 
 This gives you a privileged shell on the node.
+
+## Related runbooks
+
+[Storage Operations](storage-operations.md) · [Disaster Recovery](disaster-recovery.md#node-died)

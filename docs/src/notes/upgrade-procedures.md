@@ -1,6 +1,6 @@
 # Upgrade Procedures
 
-How to upgrade Talos, Kubernetes, and everything else.
+Prepare for automated Talos and Kubernetes upgrades, check their progress, and recover a failed upgrade or Helm release.
 
 ## Before You Upgrade
 
@@ -157,3 +157,7 @@ If an upgrade is stuck waiting on pods that will never become ready, scaling the
 ```bash
 flux reconcile hr -n <ns> <app> --force
 ```
+
+## Related runbooks
+
+[Node Management](node-management.md) · [Troubleshooting](troubleshooting.md#flux-issues)

@@ -1,6 +1,15 @@
 # Storage Operations
 
-Notes on Rook-Ceph management and troubleshooting.
+Check Rook-Ceph health, service a failed disk, or inspect a persistent volume. Use [Disaster Recovery](disaster-recovery.md) when you need to restore application data.
+
+<figure class="diagram">
+  <ol class="system-flow">
+    <li><strong>Workload</strong><span>Mounts its persistent volume claim.</span></li>
+    <li><strong>ceph-block</strong><span>Provides the app's block volume.</span></li>
+    <li><strong>Rook-Ceph</strong><span>Stores data across the nodes' NVMe disks.</span></li>
+  </ol>
+  <figcaption>Ceph provides the primary app storage. VolSync snapshots are a separate backup path to Cloudflare R2.</figcaption>
+</figure>
 
 ## Checking Cluster Health
 
