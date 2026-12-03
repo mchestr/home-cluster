@@ -12,7 +12,7 @@ spec:
   maxHistory: 2
   values:
     defaultPodOptions:
-      automountServiceAccountToken: true
+      automountServiceAccountToken: false
       # Stable session names across rollouts.
       hostname: codex
       securityContext:
@@ -33,9 +33,9 @@ spec:
           identifier: codex
         initContainers:
           install-tools:
-            image:
-              repository: docker.io/library/busybox
-              tag: "1.38"
+            image: &nodeImage
+              repository: docker.io/library/node
+              tag: 26-bookworm
             command: ["sh", "/scripts/install-tools.sh"]
             securityContext: &securityContext
               allowPrivilegeEscalation: false
@@ -43,9 +43,7 @@ spec:
               capabilities: { drop: ["ALL"] }
         containers:
           app:
-            image:
-              repository: docker.io/library/node
-              tag: 26-bookworm
+            image: *nodeImage
             command: ["bash", "/scripts/entrypoint.sh"]
             env:
               HOME: /home/codex
@@ -108,8 +106,37 @@ spec:
     persistence:
       home:
         existingClaim: *app
-        globalMounts:
-          - path: /home/codex
+        advancedMounts:
+          codex:
+            app:
+              - path: /home/codex
+            install-tools:
+              - path: /home/codex/.local/bin
+                subPath: .local/bin
+      kube-api:
+        # The chart's projected type omits downwardAPI in version 5.3.0.
+        type: custom
+        volumeSpec:
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+        advancedMounts:
+          codex:
+            app:
+              - path: /var/run/secrets/kubernetes.io/serviceaccount
+                readOnly: true
       scripts:
         type: configMap
         name: codex-scripts
