@@ -72,13 +72,13 @@ Images and OCI charts outside Docker Hub have no minimum age.
 Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations usually require a manual merge.
 Renovate major updates and Grafana dashboard revisions can automerge. The package rules in `.renovaterc.json5` define the exceptions.
 
-On Renovate pull requests, CI waits for Codex to finish reviewing the current commit. A rebase starts a new check.
-The check passes when the review finishes, including reviews with findings. See [AI Operations](ai-operations.md#review-and-approval-gates) for how the review fits into CI and Renovate's merge policy.
+On Renovate pull requests, CI waits for `mchesterbot[bot]` to report `Kritika / Review` for the current commit with a confidence score of at least 4/5. Kritika can reuse a passing score when it verifies that a rebase left the patch unchanged. CI still tests the updated branch.
 
-### Retry a Codex review after a timeout
+### Retry a Kritika review
 
-1. Comment `@codex review` on the pull request to request a review of the current commit.
-2. Rerun the failed CI jobs after Codex finishes.
+1. Check the `Kritika / Review` commit status and the [Kritika dashboard](https://kritika.chestr.dev) for review failures or exhausted plan usage.
+2. Comment `@mchesterbot review` to request a fresh review of the current commit.
+3. Rerun the failed CI jobs after Kritika posts a passing status.
 
 To force a reconcile after merging:
 
