@@ -1,0 +1,78 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kritika-database
+  namespace: kritika-system
+  labels:
+    kritika.home-operations.com/isolated: "true"
+spec:
+  dependsOn:
+    - name: cloudnative-pg
+      namespace: database
+    - name: onepassword-store
+      namespace: external-secrets
+    - name: rook-ceph-cluster
+      namespace: rook-ceph
+  healthChecks:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      name: kritika-postgres
+      namespace: kritika-system
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Database
+      name: kritika
+      namespace: kritika-system
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: DatabaseRole
+      name: kritika-app
+      namespace: kritika-system
+  healthCheckExprs:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      current: has(status) && has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Database
+      current: has(status) && has(status.applied) && status.applied
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: DatabaseRole
+      current: has(status) && has(status.applied) && status.applied
+  interval: 30m
+  path: ./kubernetes/apps/kritika-system/kritika/database
+  postBuild:
+    substitute:
+      APP: kritika
+  prune: true
+  retryInterval: 1m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: kritika-system
+  timeout: 10m
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kritika
+  namespace: kritika-system
+  labels:
+    kritika.home-operations.com/isolated: "true"
+spec:
+  dependsOn:
+    - name: kritika-database
+      namespace: kritika-system
+  interval: 30m
+  path: ./kubernetes/apps/kritika-system/kritika/app
+  postBuild:
+    substitute:
+      APP: kritika
+  prune: true
+  retryInterval: 1m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: kritika-system
+  timeout: 10m
+  wait: true

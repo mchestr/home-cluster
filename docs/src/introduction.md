@@ -38,6 +38,10 @@
       <dt><a href="notes/disaster-recovery.html">Restore data <span aria-hidden="true">→</span></a></dt>
       <dd>Recover an application volume, a PostgreSQL database, or the whole cluster.</dd>
     </div>
+    <div>
+      <dt><a href="notes/ai-operations.html">Work with AI <span aria-hidden="true">→</span></a></dt>
+      <dd>Run the cluster from my phone with Codex, repository skills, and the knowledge base.</dd>
+    </div>
   </dl>
 </section>
 

@@ -75,7 +75,11 @@ html.navy {
     --on-danger: #ffdfc9;
 }
 
-html.rust { --accent: #8b3c26; }
+html.rust {
+    --accent: #8b3c26;
+    --surface: color-mix(in srgb, var(--bg) 90%, var(--accent));
+}
+
 html.coal { --accent: #91ccf4; }
 html.ayu { --accent: #ffbb68; }
 
@@ -165,6 +169,13 @@ body { line-height: 1.65; }
 .sidebar {
     box-sizing: border-box;
     border-inline-end: 1px solid var(--rule);
+}
+
+html.rust .sidebar {
+    --fg: var(--sidebar-fg);
+    --ink-muted: color-mix(in srgb, var(--sidebar-fg) 85%, var(--sidebar-bg));
+    --accent: var(--sidebar-active);
+    --accent-wash: var(--sidebar-spacer);
 }
 
 .sidebar .sidebar-scrollbox { padding: 2.8rem 1.65rem; }
@@ -515,6 +526,8 @@ body { line-height: 1.65; }
     padding-block: 1.5rem 1.6rem;
 }
 
+.runbook-index > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
 .runbook-index dt a {
     display: flex;
     justify-content: space-between;
@@ -681,56 +694,39 @@ body { line-height: 1.65; }
     }
 }
 
-@keyframes operations-reveal {
-    from {
-        opacity: 0.82;
-        translate: 0 var(--reveal-offset, -4px);
+@keyframes diagram-step {
+    40% {
+        background-color: var(--accent-wash);
+        border-color: var(--accent);
+        translate: 0 -3px;
     }
 }
 
+@keyframes diagram-arrow {
+    40% {
+        color: var(--fg);
+        scale: 1.2;
+    }
+}
+
+@keyframes diagram-route {
+    45% { stroke: var(--accent); }
+}
+
 @media screen and (prefers-reduced-motion: no-preference) {
-    :root {
-        --motion-feedback: 140ms;
-        --motion-reveal: 200ms;
-        --motion-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+    .system-flow.diagram-in-view > li {
+        animation: diagram-step 520ms ease-out var(--step-delay, 0ms);
     }
 
-    .rack-figure img {
-        --reveal-offset: 5px;
-        animation: operations-reveal 340ms var(--motion-ease);
+    .system-flow.diagram-in-view > li:nth-child(2) { --step-delay: 140ms; }
+    .system-flow.diagram-in-view > li:nth-child(3) { --step-delay: 280ms; }
+
+    .system-flow.diagram-in-view > li + li::before {
+        animation: diagram-arrow 420ms ease-out calc(var(--step-delay, 80ms) - 80ms);
     }
 
-    .chapter-outline[open] > ul,
-    .diagram-details[open] > .diagram,
-    #search-wrapper:not(.hidden),
-    #menu-bar .theme-popup {
-        animation: operations-reveal var(--motion-reveal) var(--motion-ease);
-    }
-
-    .content pre .tooltipped .tooltiptext {
-        --reveal-offset: 3px;
-        animation: operations-reveal var(--motion-feedback) var(--motion-ease);
-    }
-
-    #menu-bar .icon-button,
-    #menu-bar .right-buttons a,
-    .sidebar .chapter li > a,
-    .content a.primary-action,
-    .content .mobile-nav-chapters,
-    .content pre > .buttons button {
-        transition:
-            background-color var(--motion-feedback) var(--motion-ease),
-            color var(--motion-feedback) var(--motion-ease);
-    }
-
-    #menu-bar i { transition: none; }
-
-    :is(.hero-actions, .rack-figure figcaption, .runbook-index) a > span[aria-hidden="true"] {
-        transition: translate var(--motion-feedback) var(--motion-ease);
-    }
-
-    :is(.hero-actions, .rack-figure figcaption, .runbook-index) a:is(:hover, :focus-visible) > span[aria-hidden="true"] {
-        translate: 0.24em 0;
+    .diagram-scroll.diagram-in-view .flowchart-link {
+        animation: diagram-route 700ms ease-out;
     }
 }
 
