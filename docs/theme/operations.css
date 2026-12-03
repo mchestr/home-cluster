@@ -75,7 +75,11 @@ html.navy {
     --on-danger: #ffdfc9;
 }
 
-html.rust { --accent: #8b3c26; }
+html.rust {
+    --accent: #8b3c26;
+    --surface: color-mix(in srgb, var(--bg) 90%, var(--accent));
+}
+
 html.coal { --accent: #91ccf4; }
 html.ayu { --accent: #ffbb68; }
 
