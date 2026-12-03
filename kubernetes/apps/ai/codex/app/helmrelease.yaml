@@ -105,6 +105,22 @@ spec:
                 memory: 512Mi
               limits:
                 memory: 8Gi
+          dot-queue:
+            image:
+              repository: docker.io/library/node
+              tag: 26-bookworm
+            command: ["sh", "/dot-queue-source/start-worker.sh"]
+            env:
+              DOT_QUEUE_PROBE_FILE: /home/codex/.local/state/dot-queue/probe.txt
+              DOT_QUEUE_STATE: /home/codex/.local/state/dot-queue/jobs.sqlite
+              DOT_QUEUE_GITHUB_TOKEN_FILE: /dot-queue-secret/GITHUB_TOKEN
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 25m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
     persistence:
       home:
         existingClaim: *app
@@ -138,3 +154,23 @@ spec:
         type: emptyDir
         globalMounts:
           - path: /tmp
+      dot-queue:
+        type: configMap
+        name: codex-dot-queue
+        advancedMounts:
+          codex:
+            dot-queue:
+              - path: /dot-queue-source
+                readOnly: true
+      dot-queue-secret:
+        type: projected
+        defaultMode: 0440
+        sources:
+          - secret:
+              name: codex-dot-queue-secret
+              optional: true
+        advancedMounts:
+          codex:
+            dot-queue:
+              - path: /dot-queue-secret
+                readOnly: true

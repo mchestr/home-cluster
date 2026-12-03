@@ -12,12 +12,20 @@ configMapGenerator:
       - ./resources/config.toml
       - ./resources/tools.env
     name: codex-scripts
+  - files:
+      - ./resources/dot-queue/codex-probe.mjs
+      - ./resources/dot-queue/package-lock.json
+      - ./resources/dot-queue/package.json
+      - ./resources/dot-queue/start-worker.sh
+      - ./resources/dot-queue/worker.mjs
+    name: codex-dot-queue
 generatorOptions:
   # Shell scripts: no postBuild substitution.
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled
   disableNameSuffixHash: true
 resources:
+  - ./dot-queue-externalsecret.yaml
   - ./externalsecret.yaml
   - ./rbac.yaml
   - ./networkpolicy.yaml

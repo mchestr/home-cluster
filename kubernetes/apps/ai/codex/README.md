@@ -34,6 +34,17 @@ The 1Password item `codex` has these fields:
 The pod does not start without this item.
 The ExternalSecret also copies the Cloudflare, 1Password Connect and Terraform Cloud tokens from the items that `claude-code` uses.
 
+## Dot queue
+
+The worker checks the private `mchestr/dot-queue` repository every 30 seconds. It starts a read-only probe through the Codex pod's Unix socket and posts the result.
+
+1. Save an Issues read/write token in the `TOKEN` field of the `dot-queue` item in the `kubernetes` vault.
+2. Grant the dot's GitHub plugin access to `mchestr/dot-queue`.
+3. Ask the dot to create an issue titled `Codex cluster probe` with body `job: cluster-probe`.
+4. Ask the dot to read the worker's comment.
+
+The Codex volume stores the job state across pod restarts. If a probe stops for approval, the worker reports the stop in the issue.
+
 ## One-time bootstrap
 
 Until `~/.codex/auth.json` exists, the pod only sleeps and prints `codex: not logged in`.
