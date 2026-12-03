@@ -49,6 +49,20 @@
     const headings = main?.querySelectorAll(":scope > h2[id]");
     const printPage = location.pathname.endsWith("/print.html");
 
+    const diagrams = main?.querySelectorAll(".system-flow, .diagram-scroll:not(.diagram-scroll--detailed)");
+    if (!printPage && diagrams?.length && "IntersectionObserver" in window
+        && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+        const visibleFraction = 0.35;
+        const observer = new IntersectionObserver((entries) => {
+            for (const { target, intersectionRatio } of entries) {
+                if (intersectionRatio < visibleFraction) continue;
+                target.classList.add("diagram-in-view");
+                observer.unobserve(target);
+            }
+        }, { threshold: visibleFraction });
+        diagrams.forEach((diagram) => observer.observe(diagram));
+    }
+
     if (title && headings.length > 2 && !printPage) {
         const outline = document.createElement("details");
         outline.className = "chapter-outline";
