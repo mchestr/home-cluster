@@ -4,12 +4,28 @@ I use AI for most of the day-to-day work on this cluster. The most useful part i
 
 ## Run the cluster from my phone
 
-<figure class="diagram">
-  <ol class="system-flow">
-    <li><strong>Ask from my phone</strong><span>Send Codex the alert, symptom, or change I want.</span></li>
-    <li><strong>Diagnose and fix</strong><span>Check live state against Git and follow the matching skill.</span></li>
-    <li><strong>Verify and record</strong><span>Confirm recovery and document what worked.</span></li>
+<figure class="schematic schematic--remote" aria-labelledby="remote-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="remote-diagram">Phone to cluster</strong>
+    <button type="button" class="schematic-play" data-diagram-play hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a request</button>
+  </figcaption>
+  <ol class="schematic-flow" role="list" aria-label="Remote operations workflow">
+    <li class="schematic-node">
+      <i class="schematic-icon schematic-icon--phone fa fa-mobile" aria-hidden="true"></i>
+      <div><strong>ChatGPT app</strong><span>Send an alert or approve a live action</span></div>
+      <span class="schematic-wire" aria-hidden="true"></span>
+    </li>
+    <li class="schematic-node">
+      <i class="schematic-icon fa fa-terminal" aria-hidden="true"></i>
+      <div><strong>Codex pod</strong><span>Checks Kubernetes and Flux against Git</span></div>
+      <span class="schematic-wire" aria-hidden="true"></span>
+    </li>
+    <li class="schematic-node">
+      <i class="schematic-icon fa fa-book" aria-hidden="true"></i>
+      <div><strong>Verify and record</strong><span>Check recovery, then capture the fix</span></div>
+    </li>
   </ol>
+  <p class="schematic-note">Follow the <a href="#repository-skills">repo skills</a> for repeatable steps and use the <a href="#how-we-document-fixes">knowledge base</a> for incident history.</p>
 </figure>
 
 The pod can inspect Kubernetes and Flux directly. Codex can look at events, logs, and reconciliation status, then compare what it finds with the manifests and past incidents. For a Git-managed fix it can prepare a pull request. For a live fix it follows the project's [approval rules](#review-and-approval-gates), and I can respond to approval prompts in the app. The [`ops` agent](https://github.com/mchestr/home-cluster/blob/main/.codex/agents/ops.toml) is configured for Kubernetes and Flux diagnosis.
