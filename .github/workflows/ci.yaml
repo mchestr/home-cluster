@@ -6,10 +6,6 @@ on:
   pull_request:
     branches: ["main"]
     types: ["opened", "synchronize", "reopened", "ready_for_review"]
-  # Renovate automerges straight from its branches without opening a PR, so
-  # test every push to them; Renovate waits for these checks before merging.
-  push:
-    branches: ["renovate/**"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
@@ -21,7 +17,6 @@ permissions:
 jobs:
   changes:
     name: Changed Files
-    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     outputs:
       kubernetes: ${{ steps.changed-files.outputs.kubernetes_any_changed }}
@@ -42,9 +37,6 @@ jobs:
               - kubernetes/**
             cluster:
               - .github/workflows/ci.yaml
-              - .github/workflows/renovate-risk.yaml
-              - .github/renovate-risk/**
-              - .agents/skills/renovate-review/**
               - bootstrap/**
               - kubernetes/**
               - talos/**
@@ -69,41 +61,20 @@ jobs:
   flate:
     name: Flate Test
     needs: ["changes"]
-    # A Renovate PR's commits are already tested by the push trigger
-    if: >-
-      ${{
-        !cancelled() &&
-        (
-          github.event_name == 'push' ||
-          (needs.changes.outputs.cluster == 'true' && !startsWith(github.head_ref, 'renovate/'))
-        )
-      }}
+    # Render the cluster for every Renovate update, including updates outside cluster manifests.
+    if: ${{ needs.changes.outputs.cluster == 'true' || startsWith(github.head_ref, 'renovate/') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Pull Request Branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: pull
-          # Full history, to find the commit the change starts from
-          fetch-depth: 0
           persist-credentials: false
-
-      # Diff against the commit the change starts from, not the tip of main.
-      # A renovate/** branch can be behind main, and newer commits on main
-      # would then show as reverted. For a pull request this is the base of
-      # GitHub's merge commit.
-      - name: Find Base Commit
-        id: base
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          sha=$(git -C pull merge-base "origin/${DEFAULT_BRANCH}" HEAD)
-          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout Base Commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.base.outputs.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
           path: default
           persist-credentials: false
 
@@ -114,7 +85,6 @@ jobs:
           # check only the changed files and clashes with --path-orig
           base: ""
 
-      # Keep the output for the Renovate risk assessment
       - name: Build Kustomizations and render HelmReleases
         run: |
           mkdir -p flate-out
@@ -123,8 +93,6 @@ jobs:
           cat flate-out/test.log
           exit "${rc}"
 
-      # Rendered manifests (charts templated) before and after the update, so
-      # the risk assessment sees exactly what would change in the cluster.
       - name: Diff Rendered Resources
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -145,31 +113,6 @@ jobs:
         with:
           name: flate
           path: flate-out/
-
-  risk:
-    name: Risk Assessment
-    needs: ["flate"]
-    # Also runs when the test fails, so Claude can explain and fix the breakage.
-    # Skips fork PRs (no secrets) and drafts (reviewed once marked ready).
-    if: >-
-      ${{
-        !cancelled() && needs.flate.result != 'skipped' &&
-        (
-          (github.event_name == 'push' && !github.event.deleted) ||
-          (
-            github.event_name == 'pull_request' &&
-            github.event.pull_request.head.repo.full_name == github.repository &&
-            !github.event.pull_request.draft
-          )
-        )
-      }}
-    uses: ./.github/workflows/renovate-risk.yaml
-    permissions:
-      contents: read
-      actions: read
-    secrets: inherit
-    with:
-      flate-result: ${{ needs.flate.result }}
 
   flux-diff:
     name: Flux Diff
@@ -382,7 +325,6 @@ jobs:
     needs:
       - changes
       - flate
-      - risk
       - flux-diff
       - image-pull-extract
       - image-pull

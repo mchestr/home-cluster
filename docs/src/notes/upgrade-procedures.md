@@ -65,7 +65,14 @@ task talos:upgrade-k8s   # version comes from tuppr/upgrades/kubernetes.yaml
 
 ## Flux and Helm Charts
 
-Renovate automerges minor, patch and digest updates once the risk assessment passes. Updates from Docker Hub, GitHub, Helm repos and npm must also be 2 days old (3 days for GitHub Actions). Images and OCI charts on other registries have no release dates, so they get no minimum age. Majors, `0.x` minor bumps, core infrastructure (CNI, storage, Flux, Talos/Kubernetes, app-template, cert-manager, external-secrets) and apps with database migrations still get a PR to review. The rules are in `.renovaterc.json5`.
+Renovate opens pull requests for dependency updates. Eligible minor, patch and digest updates can automerge after CI passes.
+Most eligible updates must be two days old. GitHub Actions updates must be three days old.
+Images and OCI charts outside Docker Hub have no minimum age.
+
+Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations usually require a manual merge.
+Renovate major updates and Grafana dashboard revisions can automerge. The package rules in `.renovaterc.json5` define the exceptions.
+
+Codex posts its findings on the pull request. Renovate can merge once CI passes, even if a Codex review is pending or has findings.
 
 To force a reconcile after merging:
 
