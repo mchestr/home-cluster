@@ -5,13 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout } from 'node:timers/promises';
 import { codexSocket, runProbe } from './codex-probe.mjs';
+import { checkClusterHealth } from './cluster-health.mjs';
 
 const repo = 'mchestr/dot-queue';
 const authorId = 1817506;
-const issueTitle = 'Codex cluster probe';
-const issueBody = 'job: cluster-probe';
 const success = 'Codex ran in the cluster and read the probe file.';
-const approval = 'Codex requested approval. The probe stopped.';
 
 export function openState(path) {
   const db = new DatabaseSync(path);
@@ -36,31 +34,42 @@ async function* pages(github, path) {
   }
 }
 
-export async function poll(github, db, probe) {
+export async function poll(github, db, { probe, health }) {
+  const jobs = new Map([
+    ['job: cluster-probe', {
+      title: 'Codex cluster probe',
+      run: probe,
+      failure: 'The cluster worker could not verify the Codex probe.',
+    }],
+    ['job: cluster-health', {
+      title: 'Kubernetes cluster health',
+      run: health,
+      failure: 'The cluster worker could not read node and pod health.',
+    }],
+  ]);
   const base = `/repos/${repo}`;
   const metadata = await github(base);
   if (metadata.full_name !== repo || metadata.private !== true || metadata.has_issues !== true) {
     throw new Error('The queue requires mchestr/dot-queue to be private with Issues enabled.');
   }
   const worker = await github('/user');
-  db.prepare(`UPDATE jobs SET result = 'The worker stopped during the probe. Submit a new issue to retry.'
+  db.prepare(`UPDATE jobs SET result = 'The worker stopped before it saved a result.'
     WHERE result IS NULL AND claimed_at < unixepoch() - 180`).run();
 
   const claim = db.prepare('INSERT OR IGNORE INTO jobs (issue_id, issue_number) VALUES (?, ?)');
   const store = db.prepare('UPDATE jobs SET result = ? WHERE issue_id = ?');
   for await (const issue of pages(github, `${base}/issues?state=open&sort=created&direction=asc`)) {
+    const job = jobs.get(issue.body?.trim());
     if (issue.pull_request || issue.user?.id !== authorId || !Number.isSafeInteger(issue.id)
-        || !Number.isSafeInteger(issue.number) || issue.title !== issueTitle || issue.body?.trim() !== issueBody) continue;
+        || !Number.isSafeInteger(issue.number) || !job?.run || issue.title !== job.title) continue;
     if (!claim.run(issue.id, issue.number).changes) continue;
 
     let result;
     try {
-      const outcome = await probe();
-      if (outcome !== success && outcome !== approval) throw new Error('Unexpected probe result.');
-      result = outcome;
+      result = await job.run();
     } catch (error) {
-      console.error(`Codex probe failed for issue ${issue.number}. ${error.message}`);
-      result = 'The cluster worker could not verify the Codex probe.';
+      console.error(`Queue job failed for issue ${issue.number}. ${error.message}`);
+      result = job.failure;
     }
     store.run(result, issue.id);
   }
@@ -102,6 +111,10 @@ function githubClient(token) {
 async function main() {
   const marker = process.env.DOT_QUEUE_PROBE_FILE ?? fileURLToPath(new URL('../dot-cluster-probe.txt', import.meta.url));
   const mode = process.argv[2];
+  if (mode === '--check-health') {
+    console.log(await checkClusterHealth());
+    return;
+  }
   if (mode === '--check') {
     const result = await runProbe(marker);
     console.log(result);
@@ -125,9 +138,9 @@ async function main() {
   try {
     do {
       try {
-        await codexSocket();
         const github = githubClient(token ?? (await readFile(tokenFile, 'utf8')).trim());
-        await poll(github, db, () => runProbe(marker));
+        const socket = await codexSocket().catch(() => null);
+        await poll(github, db, { probe: socket ? () => runProbe(marker) : undefined, health: checkClusterHealth });
       } catch (error) {
         if (mode === '--once') throw error;
         console.error(error.message);
