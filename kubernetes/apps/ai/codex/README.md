@@ -75,6 +75,9 @@ It checks the download and the extracted executable before it replaces the insta
 
 The checksum file covers the 13 native tools. The two npm packages have separate version pins in `resources/tools.env`.
 
+Flux manages the scripts ConfigMap separately from the Helm release.
+To roll back an installer change, revert both the scripts and their container image together in Git.
+
 ## Notes
 
 - `~/.codex` lives on the `codex` PVC. VolSync uses Restic to encrypt the backup in Cloudflare R2. The backup includes the ChatGPT login.
