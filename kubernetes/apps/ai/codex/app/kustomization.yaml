@@ -11,6 +11,7 @@ configMapGenerator:
       - ./resources/requirements.toml
       - ./resources/config.toml
       - ./resources/tools.env
+      - ./resources/tools.sha256
     name: codex-scripts
 generatorOptions:
   # Shell scripts: no postBuild substitution.

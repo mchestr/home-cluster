@@ -1,8 +1,8 @@
 # codex
 
 Codex runs in the cluster as a remote control server, so you can fix cluster issues from the ChatGPT app on your phone.
-It runs next to `claude-code` so you can compare the two.
-It has the same reach as `claude-code`: `cluster-admin`, `talosctl`, `gh` with push access, and the kubernetes, flux-operator, memini and Home Assistant MCP servers.
+The Codex container has `cluster-admin` access, Talos credentials, and GitHub push access.
+It connects to the Kubernetes, Flux Operator, memini, and Home Assistant MCP servers.
 The pod is the sandbox, so Codex runs with `sandbox_mode = "danger-full-access"` and `approval_policy = "on-request"`.
 The Codex sandbox cannot start on Talos: the kernel sets `user.max_user_namespaces` to 0, and the default seccomp filter probably blocks new namespaces too.
 Before this change every sandboxed command failed and then asked for approval, so most commands asked.
@@ -14,7 +14,6 @@ The rules cover `kubectl` writes and `kubectl get secret`, `flux`, `helm`, `talo
 
 WARNING: Any command that no rule matches runs without a prompt, with the full reach of the pod.
 A prefix rule cannot see a flag in the middle of a command or tell `cat README.md` from `head /etc/talos/config`, so a command that is not listed can still change the cluster or show a token.
-`claude-code` asks before every command that is not on its allowlist, so Codex gives less protection here.
 Add a rule when you find a command that must ask.
 
 The kubernetes and flux-operator MCP servers start read-only, and every MCP tool call has `default_tools_approval_mode = "prompt"`.
@@ -32,7 +31,7 @@ The 1Password item `codex` has these fields:
 - `HASS_TOKEN`: long-lived access token of a non-admin Home Assistant user. An empty value skips the Home Assistant MCP server.
 
 The pod does not start without this item.
-The ExternalSecret also copies the Cloudflare, 1Password Connect and Terraform Cloud tokens from the items that `claude-code` uses.
+The ExternalSecret also copies the Cloudflare, 1Password Connect and Terraform Cloud tokens from their 1Password items.
 
 ## One-time bootstrap
 
@@ -55,7 +54,26 @@ Until `~/.codex/auth.json` exists, the pod only sleeps and prints `codex: not lo
 5. Ask Codex to run `test -n "$GITHUB_TOKEN" && echo set`. Make sure that it prints `set`, so `git push` and `task terraform:*` can read their tokens.
 6. Ask Codex to follow the writing style in `~/.codex/AGENTS.md`. Make sure that it does, because the documents do not name this file.
 7. In the app, try to change the thread to a sandbox or to never ask. Make sure that Codex refuses, because `requirements.toml` must hold.
-8. To allow MCP writes, remove `--config-dir` and its value from the kubernetes server and `--read-only` from the flux-operator server in `resources/config.toml`. Do this only after you saw an MCP write ask for approval.
+
+WARNING: The Kubernetes and Flux Operator MCP servers use the Codex container's cluster-admin credentials.
+Only enable MCP writes after you verify that the app requests approval for a write.
+
+1. Set `read_only = false` in `resources/kubernetes-mcp-server.toml` to enable Kubernetes MCP writes.
+2. Remove `--read-only` from the Flux Operator arguments in `resources/config.toml` to enable Flux Operator MCP writes.
+
+## Tool updates
+
+The installer mounts only the tool directory from the home volume. Only the Codex container receives the Kubernetes API token.
+At startup the installer checks each executable against `resources/tools.sha256`. It downloads a replacement when verification fails.
+It checks the download and the extracted executable before it replaces the installed file.
+
+1. Update the tool version in `resources/tools.env`.
+2. Verify the Linux amd64 release file against the publisher's release digest.
+3. Calculate the SHA-256 digest of the executable from that verified file.
+4. Update the matching version and both digests in `resources/tools.sha256`.
+5. Run `sh kubernetes/apps/ai/codex/app/resources/install-tools.sh --check-lock` from the repository root.
+
+The checksum file covers the 13 native tools. The two npm packages have separate version pins in `resources/tools.env`.
 
 ## Notes
 
@@ -64,7 +82,8 @@ Until `~/.codex/auth.json` exists, the pod only sleeps and prints `codex: not lo
 - Pairings that you do not use for a long time expire. Run step 6 and step 7 again.
 - If the login expires, run `codex login --device-auth` again.
 - If you choose "always allow" in the app, Codex adds a rule to `~/.codex/rules/default.rules` on the PVC. The entrypoint does not reset it. Delete the file to remove those rules.
-- The entrypoint deletes `~/home-cluster/.codex/config.toml` at every start, because a project config could weaken the approval policy.
+- Startup fetches `origin/main` for both repositories. It fast-forwards a clean `main` checkout when possible and logs skipped updates.
+- Startup preserves project configuration and local work. Codex enforces the approval and sandbox limits from `/etc/codex/requirements.toml`.
 - Codex warns that it cannot find `bubblewrap`. The warning is harmless, because the sandbox is off.
 - Codex starts tools by their full path, for example `/home/codex/.local/bin/kubectl`. Each rule names both the short name and the full path.
 - `entrypoint.sh` replaces `~/.codex/config.toml` with `resources/config.toml` at every start. Change the file in Git, not on the pod.

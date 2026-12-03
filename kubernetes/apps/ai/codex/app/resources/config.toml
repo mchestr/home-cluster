@@ -9,12 +9,11 @@ sandbox_mode = "danger-full-access"
 [projects."/home/codex/home-cluster"]
 trust_level = "trusted"
 
-# The MCP servers start read-only and ask before every tool call, until you have
-# proved on the phone that an MCP write waits for approval (README). To allow
-# writes, remove the read-only arguments.
+# The Kubernetes and Flux Operator MCP servers start read-only.
+# See README.md before enabling writes.
 [mcp_servers.kubernetes]
 command = "npx"
-args = ["-y", "kubernetes-mcp-server@${KUBERNETES_MCP_SERVER_VERSION}", "--config-dir", "/home/codex/.config/kubernetes-mcp-server/conf.d"]
+args = ["-y", "--ignore-scripts", "kubernetes-mcp-server@${KUBERNETES_MCP_SERVER_VERSION}", "--config", "/scripts/kubernetes-mcp-server.toml"]
 env_vars = ["KUBECONFIG"]
 default_tools_approval_mode = "prompt"
 
