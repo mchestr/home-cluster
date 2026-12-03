@@ -16,6 +16,7 @@
 
 # Runbooks
 
+- [AI Operations](notes/ai-operations.md)
 - [Node Management](notes/node-management.md)
 - [Application Deployment](notes/application-deployment.md)
 - [Secrets Management](notes/secrets-management.md)
