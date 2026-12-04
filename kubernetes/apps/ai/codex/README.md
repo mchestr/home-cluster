@@ -65,8 +65,9 @@ Only enable MCP writes after you verify that the app requests approval for a wri
 
 The installer mounts only the tool directory from the home volume. Only the Codex container receives the Kubernetes API token.
 At startup the installer checks most executables against `resources/tools.sha256`. It downloads a replacement when verification fails.
-For Task, it gets `task_checksums.txt` from the pinned release and checks the archive before installation.
-It also checks the Task version before it replaces the installed file.
+For Task, it installs the pinned official `@go-task/cli` package.
+Npm checks the package integrity, and the package checks the release archive against its included SHA-256 digest.
+The installer checks the Task version and replaces the executable at every startup.
 
 For tools in `resources/tools.sha256`:
 
@@ -81,7 +82,7 @@ For Task:
 1. Update `TASK_VERSION` in `resources/tools.env`.
 2. Run the Codex startup test.
 
-The checksum file covers 12 native tools. Task uses its upstream checksum file.
+The checksum file covers 12 native tools. The Task npm package contains its release checksum.
 The two npm packages have separate version pins in `resources/tools.env`.
 
 Flux manages the scripts ConfigMap separately from the Helm release.
