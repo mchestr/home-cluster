@@ -96,7 +96,7 @@ Run Cloudflare Terraform from `terraform/cloudflare`.
 
 4. Stop the port-forward with `Ctrl-C` after Terraform exits.
 
-Use the `volsync-restore` skill for direct VolSync list and restore commands.
+The Codex pod does not run VolSync restores. Use the `volsync-restore` skill to hand the restore to a Task-enabled workstation.
 
 ## Notes
 
