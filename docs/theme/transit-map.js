@@ -1,6 +1,5 @@
-(() => {
-    const figure = document.querySelector(".schematic--cluster");
-    if (!figure || location.pathname.endsWith("/print.html")) return;
+document.querySelectorAll(".transit-map").forEach((figure) => {
+    if (location.pathname.endsWith("/print.html")) return;
 
     const routes = figure.querySelector(".metro-routes");
     const stations = figure.querySelectorAll(".metro-station");
@@ -8,9 +7,10 @@
     const play = figure.querySelector("[data-trace]");
     const train = figure.querySelector(".metro-train");
     const wake = figure.querySelector(".metro-wake");
-    const [branchWake, sharedWake] = wake.children;
-    const sharedTrack = figure.querySelector("#gitops-shared-track");
+    const [firstWake, secondWake] = wake.children;
+    const rails = figure.querySelectorAll(".metro-rails use");
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+    let selected;
     let frame;
 
     function stopTrain() {
@@ -22,10 +22,11 @@
     function trace() {
         stopTrain();
         if (!motion.matches) return;
-        const branch = figure.querySelector("#gitops-" + figure.dataset.route + "-track");
-        const junction = branch.getTotalLength();
-        const total = junction + sharedTrack.getTotalLength();
-        branchWake.setAttribute("href", "#" + branch.id);
+        const [first, second] = selected.dataset.tracks.split(" ").map(id => figure.querySelector("#" + id));
+        const junction = first.getTotalLength();
+        const total = junction + second.getTotalLength();
+        firstWake.setAttribute("href", "#" + first.id);
+        secondWake.setAttribute("href", "#" + second.id);
         const tailLength = 24;
         wake.setAttribute("stroke-dasharray", `${tailLength} ${total + tailLength}`);
         const duration = 4500;
@@ -33,12 +34,12 @@
 
         function travel(now) {
             const distance = Math.min((now - start) / duration, 1) * total;
-            const onBranch = distance < junction;
-            const track = onBranch ? branch : sharedTrack;
-            const along = onBranch ? distance : distance - junction;
-            // Clip one continuous tail across the branch and the shared track at main.
-            branchWake.setAttribute("stroke-dashoffset", tailLength - distance);
-            sharedWake.setAttribute("stroke-dashoffset", tailLength - distance + junction);
+            const beforeJunction = distance < junction;
+            const track = beforeJunction ? first : second;
+            const along = beforeJunction ? distance : distance - junction;
+            // Keep the tail continuous as it crosses the junction between the tracks.
+            firstWake.setAttribute("stroke-dashoffset", tailLength - distance);
+            secondWake.setAttribute("stroke-dashoffset", tailLength - distance + junction);
             const point = track.getPointAtLength(along);
             const ahead = track.getPointAtLength(along + 0.5);
             const angle = Math.atan2(ahead.y - point.y, ahead.x - point.x) * 180 / Math.PI;
@@ -59,15 +60,23 @@
         station.setAttribute("aria-current", "step");
     }
 
-    function setRoute(value) {
-        routes.querySelector(`input[value="${value}"]`).checked = true;
-        figure.dataset.route = value;
+    function setRoute(input) {
+        selected = input;
+        input.checked = true;
+        figure.dataset.route = input.value;
+        const tracks = input.dataset.tracks.split(" ");
+        for (const rail of rails) {
+            rail.toggleAttribute("data-inactive", !tracks.includes(rail.getAttribute("href").slice(1)));
+        }
+    }
+
+    function showRouteStart() {
+        selectStation(figure.querySelector(`.metro-station[href="#${selected.dataset.station}"]`));
     }
 
     routes.addEventListener("change", (event) => {
-        const route = event.target.value;
-        setRoute(route);
-        selectStation(figure.querySelector(".metro-station.metro-" + route));
+        setRoute(event.target);
+        showRouteStart();
         trace();
     });
 
@@ -78,8 +87,8 @@
 
     function inspect(station) {
         stopTrain();
-        if (station.classList.contains("metro-app")) setRoute("app");
-        if (station.classList.contains("metro-update")) setRoute("update");
+        const lines = station.dataset.routes?.split(" ");
+        if (lines && !lines.includes(selected.value)) setRoute(routes.querySelector(`input[value="${lines[0]}"]`));
         selectStation(station);
     }
 
@@ -91,10 +100,10 @@
         });
     }
 
-    setRoute(routes.querySelector("input:checked").value);
+    setRoute(routes.querySelector("input:checked"));
     const initial = Array.from(stations).find((station) => station.getAttribute("href") === location.hash);
     if (initial) inspect(initial);
-    else selectStation(figure.querySelector(".metro-station.metro-" + figure.dataset.route));
+    else showRouteStart();
     figure.querySelector(".metro-guide-label").textContent = "Select a station";
     routes.hidden = false;
     play.hidden = false;
@@ -109,4 +118,4 @@
         }, { threshold: 0.6 });
         observer.observe(figure.querySelector(".metro-map"));
     }
-})();
+});

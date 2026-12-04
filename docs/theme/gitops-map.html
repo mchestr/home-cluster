@@ -1,12 +1,12 @@
-<figure class="schematic schematic--cluster" aria-labelledby="gitops-diagram">
+<figure class="schematic schematic--cluster transit-map" aria-labelledby="gitops-diagram">
   <figcaption class="schematic-caption">
     <strong id="gitops-diagram">From commit to cluster</strong>
     <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a change</button>
   </figcaption>
   <fieldset class="metro-routes" hidden>
     <legend>Choose a route</legend>
-    <label><input type="radio" name="gitops-route" value="app" checked> App change</label>
-    <label><input type="radio" name="gitops-route" value="update"> Renovate update</label>
+    <label class="metro-teal"><input type="radio" name="gitops-route" value="app" data-tracks="gitops-app-track gitops-shared-track" data-station="gitops-app-pr" checked> App change</label>
+    <label class="metro-amber"><input type="radio" name="gitops-route" value="update" data-tracks="gitops-update-track gitops-shared-track" data-station="gitops-renovate"> Renovate update</label>
   </fieldset>
   <div class="metro-layout">
     <svg class="metro-map" viewBox="0 0 360 246" role="group" aria-labelledby="gitops-map-title" aria-describedby="gitops-map-desc">
@@ -20,9 +20,9 @@
         <path id="gitops-shared-track" d="M200 89 H302 Q307 89 310 92 L335 117 Q338 120 338 125 V158 Q338 163 335 166 L305 196 Q302 199 297 199 H42"/>
       </defs>
       <g class="metro-rails" aria-hidden="true">
-        <use class="metro-app" href="#gitops-app-track"/>
-        <use class="metro-update" href="#gitops-update-track"/>
-        <use class="metro-shared" href="#gitops-shared-track"/>
+        <use class="metro-teal" href="#gitops-app-track"/>
+        <use class="metro-amber" href="#gitops-update-track"/>
+        <use class="metro-lilac" href="#gitops-shared-track"/>
       </g>
       <g class="metro-wake" aria-hidden="true" visibility="hidden">
         <use href="#gitops-app-track"/><use href="#gitops-shared-track"/>
@@ -30,19 +30,19 @@
       <g class="metro-directions" aria-hidden="true">
         <path d="M67 54 l2 2 -2 2 M67 124 l2 2 -2 2 M238 87 l2 2 -2 2 M336 143 l2 2 2 -2 M204 197 l-2 2 2 2 M91 197 l-2 2 2 2"/>
       </g>
-      <a href="#gitops-app-pr" class="metro-station metro-app" transform="translate(20 56)">
+      <a href="#gitops-app-pr" class="metro-station metro-teal" data-routes="app" transform="translate(20 56)">
         <circle class="metro-target" r="18"/>
         <rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-9" y="-12" text-anchor="start">App PR</text>
       </a>
-      <a href="#gitops-checks" class="metro-station metro-app" transform="translate(112 56)">
+      <a href="#gitops-checks" class="metro-station metro-teal" data-routes="app" transform="translate(112 56)">
         <circle class="metro-target" r="18"/>
         <circle class="metro-stop" r="4"/><text y="-12">CI checks</text>
       </a>
-      <a href="#gitops-renovate" class="metro-station metro-update" transform="translate(20 126)">
+      <a href="#gitops-renovate" class="metro-station metro-amber" data-routes="update" transform="translate(20 126)">
         <circle class="metro-target" r="18"/>
         <rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-9" y="-12" text-anchor="start">Renovate</text>
       </a>
-      <a href="#gitops-review" class="metro-station metro-update" transform="translate(112 126)">
+      <a href="#gitops-review" class="metro-station metro-amber" data-routes="update" transform="translate(112 126)">
         <circle class="metro-target" r="18"/>
         <circle class="metro-stop" r="4"/><text y="22">Codex + CI</text>
       </a>

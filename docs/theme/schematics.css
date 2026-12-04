@@ -21,7 +21,6 @@
     color: var(--schematic-fg);
 }
 
-.schematic--remote { --schematic-signal: #94e1df; }
 .schematic--ingress {
     --schematic-signal: #94e1df;
     --schematic-alternate: #ffc793;
@@ -174,12 +173,6 @@
     color: var(--schematic-signal);
     font-size: 1.75rem;
     background: var(--schematic-bg);
-}
-
-.schematic-icon--phone.fa {
-    inline-size: 2.65rem;
-    border-radius: 7px;
-    font-size: 2.25rem;
 }
 
 .schematic-wire {
