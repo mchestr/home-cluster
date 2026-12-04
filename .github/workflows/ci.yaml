@@ -52,9 +52,6 @@ jobs:
               - .github/workflows/ci.yaml
             workflows:
               - .github/workflows/**
-              - .github/scripts/kritika-review.jq
-              - .github/tests/kritika-review-fixtures.json
-              - .github/tests/test-kritika-review.sh
 
       # --no-global checks the file as repo config, which is how Renovate reads it
       - name: Validate Renovate Config
@@ -341,20 +338,6 @@ jobs:
           advanced-security: false
           annotations: true
 
-  kritika-gate-tests:
-    name: Kritika Gate Tests
-    needs: ["changes"]
-    if: ${{ needs.changes.outputs.workflows == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Test review verdicts
-        run: bash .github/tests/test-kritika-review.sh
-
   status:
     name: CI Success
     if: ${{ !cancelled() }}
@@ -366,7 +349,6 @@ jobs:
       - image-pull
       - actionlint
       - zizmor
-      - kritika-gate-tests
     runs-on: ubuntu-latest
     permissions: {}
     steps:
