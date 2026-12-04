@@ -218,7 +218,7 @@ Major bumps and `0.x` minor bumps use the `!` suffix (e.g. `feat(container)!:`).
 12. Record the reason each unused feature or inapplicable upgrade step poses no risk to this cluster.
 13. Identify settings stored on a PVC that need a check in the application.
 14. For native Codex tool updates, check that `resources/tools.env` and `resources/tools.sha256` pin the same version and both digests.
-    Task is the exception. Its installer gets the archive digest from the pinned release's `task_checksums.txt` file.
+    Task is the exception. Its pinned `@go-task/cli` package contains and checks the release digest at every startup.
 
 ### Flate evidence
 
