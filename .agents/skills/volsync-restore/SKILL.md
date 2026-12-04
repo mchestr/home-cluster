@@ -113,6 +113,10 @@ PGID=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath=
 existing_destination=$(kubectl --namespace "$NS" get "replicationdestination/$APP-manual" \
   --ignore-not-found --output=name)
 [ -z "$existing_destination" ]
+ks_suspended=$(kubectl --namespace "$NS" get "kustomization/$APP" --output=jsonpath='{.spec.suspend}')
+hr_suspended=$(kubectl --namespace "$NS" get "helmrelease/$APP" --output=jsonpath='{.spec.suspend}')
+[ "${ks_suspended:-false}" != true ]
+[ "${hr_suspended:-false}" != true ]
 
 flux --namespace "$NS" suspend kustomization "$APP"
 suspended=true
@@ -168,19 +172,22 @@ fi
 12. Run `kubectl --namespace <namespace> get replicationdestination,job,pod` to find the restore Job.
 13. Read the events and the logs of the restore Job to find the cause.
 
-To start the app again after a failed restore, do steps 14 to 16.
+To start the app again after a failed restore, do steps 14 to 19.
 
 WARNING: Do not start the app while a restore Job still writes to the PVC.
 
-14. Run `flux resume ks -n <namespace> <app>`.
-15. Run `flux resume hr -n <namespace> <app>`.
-16. Run `flux reconcile hr -n <namespace> <app> --force`.
+14. Run `kubectl --namespace <namespace> delete replicationdestination <app>-manual --ignore-not-found`.
+15. Run `kubectl --namespace <namespace> get job/volsync-dst-<app>-manual --ignore-not-found --output=name` until it prints nothing.
+16. If the app is a CronJob, run `kubectl --namespace <namespace> patch cronjob <app> --type merge --patch '{"spec":{"suspend":false}}'`.
+17. Run `flux resume ks -n <namespace> <app>`.
+18. Run `flux resume hr -n <namespace> <app>`.
+19. Run `flux reconcile hr -n <namespace> <app> --force`.
 
 ## Check that the app has its data
 
-17. Run `flux get ks -n <namespace> <app>` and `flux get hr -n <namespace> <app>`. Make sure that both are ready and not suspended.
-18. Run `kubectl get pods -n <namespace> -l app.kubernetes.io/name=<app>`. Make sure that the pods are ready.
-19. Run `kubectl logs -n <namespace> -l app.kubernetes.io/name=<app> --tail=200`. Look for errors, and for messages that the app starts with no data.
-20. Find the mount path of the PVC under `persistence` in `kubernetes/apps/<namespace>/<app>/app/helmrelease.yaml`.
-21. Run `kubectl --namespace <namespace> exec <pod> -- ls -la <path>`. Make sure that the files of the app are there.
-22. Ask the owner to open the app and confirm that the data from the time of the snapshot is there.
+20. Run `flux get ks -n <namespace> <app>` and `flux get hr -n <namespace> <app>`. Make sure that both are ready and not suspended.
+21. Run `kubectl get pods -n <namespace> -l app.kubernetes.io/name=<app>`. Make sure that the pods are ready.
+22. Run `kubectl logs -n <namespace> -l app.kubernetes.io/name=<app> --tail=200`. Look for errors, and for messages that the app starts with no data.
+23. Find the mount path of the PVC under `persistence` in `kubernetes/apps/<namespace>/<app>/app/helmrelease.yaml`.
+24. Run `kubectl --namespace <namespace> exec <pod> -- ls -la <path>`. Make sure that the files of the app are there.
+25. Ask the owner to open the app and confirm that the data from the time of the snapshot is there.
