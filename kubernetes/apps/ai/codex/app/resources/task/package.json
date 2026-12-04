@@ -1,7 +1,0 @@
-{
-  "name": "codex-task",
-  "private": true,
-  "dependencies": {
-    "@go-task/cli": "3.55.0"
-  }
-}

@@ -9,10 +9,6 @@ export PATH="$HOME/.local/bin:$PATH"
 bash -n /scripts/entrypoint.sh
 sh -n /scripts/install-tools.sh
 sh /scripts/install-tools.sh --check-lock
-export CODEX_TOOLS_BIN_DIR="$HOME/.local/bin"
-sh /scripts/install-tools.sh --task-only
-task_version=$(node -p 'require("/scripts/task/package.json").dependencies["@go-task/cli"]')
-[[ $(task --version) == "$task_version" ]]
 
 for repo in home-cluster knowledgebase; do
   git init -q "$HOME/$repo"
@@ -36,5 +32,5 @@ done
 [[ $(codex --version) == "codex-cli $CODEX_VERSION" ]]
 codex remote-control --help > "$HOME/remote-help"
 grep -Fq -- '--no-daemon' "$HOME/remote-help"
-codex execpolicy check --rules /rules/default.rules -- task --list > "$HOME/rule-result"
+codex execpolicy check --rules /rules/default.rules -- terraform apply > "$HOME/rule-result"
 grep -Fq '"decision":"prompt"' "$HOME/rule-result"
