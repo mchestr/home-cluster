@@ -12,8 +12,6 @@ configMapGenerator:
       - ./resources/config.toml
       - ./resources/tools.env
       - ./resources/tools.sha256
-      - task-package.json=./resources/task/package.json
-      - task-package-lock.json=./resources/task/package-lock.json
     name: codex-scripts
 generatorOptions:
   # Shell scripts: no postBuild substitution.

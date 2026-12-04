@@ -49,7 +49,7 @@ spec:
               HOME: /home/codex
               TZ: America/Vancouver
               PATH: /home/codex/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-              # task keeps these values instead of the Taskfile's local paths.
+              # Use the in-cluster credentials instead of local paths.
               KUBECONFIG: /home/codex/.kube/config
               TALOSCONFIG: /etc/talos/config
               NPM_CONFIG_PREFIX: /home/codex/.local
@@ -65,7 +65,7 @@ spec:
                   secretKeyRef:
                     name: codex-secret
                     key: HASS_TOKEN
-              # For task terraform:*, which uses these instead of op.
+              # Terraform reads these instead of using op.
               CLOUDFLARE_TERRAFORM_TOKEN:
                 valueFrom:
                   secretKeyRef:

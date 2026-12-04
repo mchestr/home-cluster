@@ -55,13 +55,6 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = [tool("task")],
-    decision = "prompt",
-    justification = "Tasks can restore, reboot or apply",
-    match = ["task talos:apply-node"],
-)
-
-prefix_rule(
     pattern = [["git", "/usr/bin/git"], "push"],
     decision = "prompt",
     justification = "A push to main deploys to the cluster",
