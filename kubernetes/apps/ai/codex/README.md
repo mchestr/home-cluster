@@ -79,6 +79,22 @@ The two npm packages have separate version pins in `resources/tools.env`.
 Flux manages the scripts ConfigMap separately from the Helm release.
 To roll back an installer change, revert both the scripts and their container image together in Git.
 
+## Direct operations
+
+Run Cloudflare Terraform from `terraform/cloudflare`.
+
+1. Run `terraform init`.
+2. Run `kubectl -n external-secrets port-forward svc/onepassword 8080:8080` in a second shell.
+3. Run `terraform plan` or `terraform apply` with these arguments:
+
+```sh
+-var "cloudflare_api_token=$CLOUDFLARE_TERRAFORM_TOKEN" \
+-var "onepassword_url=http://127.0.0.1:8080" \
+-var "onepassword_token=$OP_CONNECT_TOKEN"
+```
+
+Use the `volsync-restore` skill for direct VolSync list and restore commands.
+
 ## Notes
 
 - `~/.codex` lives on the `codex` PVC. VolSync uses Restic to encrypt the backup in Cloudflare R2. The backup includes the ChatGPT login.
@@ -91,4 +107,4 @@ To roll back an installer change, revert both the scripts and their container im
 - Codex warns that it cannot find `bubblewrap`. The warning is harmless, because the sandbox is off.
 - Codex starts tools by their full path, for example `/home/codex/.local/bin/kubectl`. Each rule names both the short name and the full path.
 - `entrypoint.sh` replaces `~/.codex/config.toml` with `resources/config.toml` at every start. Change the file in Git, not on the pod.
-- `terraform` is installed and reads its credentials from the environment. Talos config rendering still needs the Mac.
+- `terraform` is installed. Talos config rendering still needs the Mac.
