@@ -9,13 +9,18 @@ export PATH="$HOME/.local/bin:$PATH"
 bash -n /scripts/entrypoint.sh
 sh -n /scripts/install-tools.sh
 sh /scripts/install-tools.sh --check-lock
+mkdir -p "$HOME/.local/bin"
+printf '%s\n' '#!/bin/sh' 'exit 99' > "$HOME/.local/bin/task"
+printf '%s' v3.54.0 > "$HOME/.local/bin/.taskver"
+chmod +x "$HOME/.local/bin/task"
+CODEX_TOOLS_BIN_DIR="$HOME/.local/bin" sh /scripts/install-tools.sh --cleanup-only
+[[ ! -e "$HOME/.local/bin/task" && ! -e "$HOME/.local/bin/.taskver" ]]
 
 for repo in home-cluster knowledgebase; do
   git init -q "$HOME/$repo"
   git -C "$HOME/$repo" remote add origin "$HOME/fixture"
 done
 # Complete the logged-out bootstrap without waiting for interactive sign-in.
-mkdir -p "$HOME/.local/bin"
 printf '%s\n' '#!/bin/sh' '[ "$1" = infinity ]' > "$HOME/.local/bin/sleep"
 chmod +x "$HOME/.local/bin/sleep"
 

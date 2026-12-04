@@ -1,29 +1,41 @@
 ---
 name: volsync-restore
-description: Restore the PVC of an app from a VolSync snapshot with the task volsync commands, then check that the app has its data. Use it when app data is lost or corrupted, or when the owner asks for a restore.
+description: Restore the PVC of an app from a VolSync snapshot with direct cluster commands, then check that the app has its data. Use it when app data is lost or corrupted, or when the owner asks for a restore.
 ---
 
-The `volsync` component backs up the PVC of an app to Cloudflare R2 with Restic once a day. It keeps 7 daily, 4 weekly and 3 monthly snapshots. The tasks are in `.taskfiles/volsync/Taskfile.yml`, and `docs/src/notes/disaster-recovery.md` describes them.
+The `volsync` component backs up the PVC of an app to Cloudflare R2 with Restic once a day. It keeps 7 daily, 4 weekly and 3 monthly snapshots. The templates are in `.taskfiles/volsync/templates`, and `docs/src/notes/disaster-recovery.md` describes them.
 
 ## Check before you start
 
-1. Make sure that the app agrees with the four assumptions of the tasks:
+1. Make sure that the app agrees with the four restore assumptions:
    - The Kustomization, HelmRelease, PVC and ReplicationSource have the same name.
    - The ReplicationSource uses Restic.
    - The app is a Deployment or a StatefulSet.
    - The app has only one PVC.
 2. Run `kubectl --namespace <namespace> get replicationsource <app>`. If it does not exist, stop.
-3. Run `kubectl --namespace volsync-system get deployment volsync`. If it has 0 replicas, ask the owner to run `task volsync:state-resume`.
+3. Run `kubectl --namespace volsync-system get deployment volsync`. If it has 0 replicas, resume VolSync:
+   - Run `flux --namespace volsync-system resume kustomization volsync`.
+   - Run `flux --namespace volsync-system resume helmrelease volsync`.
+   - Run `kubectl --namespace volsync-system scale deployment volsync --replicas 2`.
 4. Run `which flux kubectl minijinja-cli`. If one is missing, stop and tell the owner.
-5. If `KUBECONFIG` is not set and `kubernetes/kubeconfig` does not exist, put `KUBECONFIG=$HOME/.kube/config` in front of each `task` command.
-
-`task` sets `KUBECONFIG` to `kubernetes/kubeconfig` only when `KUBECONFIG` is not set.
+5. Run `test -n "$KUBECONFIG"`. If it fails, export `KUBECONFIG=$HOME/.kube/config`.
 
 ## Select the snapshot
 
-WARNING: Do not run `task volsync:snapshot` before the restore. A new snapshot changes the `PREVIOUS` count. The retention keeps one snapshot for each day, so it can remove a good snapshot from the same day.
+WARNING: Do not trigger a new snapshot before the restore. A new snapshot changes the `PREVIOUS` count and can remove a good snapshot.
 
-6. Run `task volsync:list APP=<app> NS=<namespace>`.
+6. Run these commands from the repository root:
+
+```sh
+export APP=<app> NS=<namespace>
+job="${APP}-list-snapshots"
+minijinja-cli .taskfiles/volsync/templates/list.yaml.j2 | kubectl apply --server-side --filename -
+until kubectl --namespace "$NS" get "job/$job" >/dev/null 2>&1; do sleep 5; done
+kubectl --namespace "$NS" wait "job/$job" --for condition=complete --timeout=1m
+kubectl --namespace "$NS" logs "job/$job" --container list
+kubectl --namespace "$NS" delete job "$job"
+```
+
 7. Find the snapshot to restore. The list shows the oldest snapshot first and the latest snapshot last.
 8. Count `PREVIOUS` back from the last line. `PREVIOUS=0` is the latest snapshot, and `PREVIOUS=1` is the snapshot before it.
 9. Tell the owner the time of the snapshot and the `PREVIOUS` value. Continue only when the owner agrees.
@@ -32,10 +44,69 @@ WARNING: Do not run `task volsync:snapshot` before the restore. A new snapshot c
 
 WARNING: The restore replaces the data on the PVC. It deletes the files that are not in the snapshot.
 
-10. Run `task volsync:restore APP=<app> NS=<namespace> PREVIOUS=<n>` as a background command.
+10. Run this script as a background command from the repository root:
 
-    The task suspends the Flux Kustomization and HelmRelease of the app and scales the app to 0. It restores the snapshot, resumes Flux and waits for the pods. It waits up to 2 hours for the restore.
-11. If the task fails, stop and tell the owner. The app can stay suspended with 0 replicas.
+```sh
+set -euo pipefail
+export APP=<app> NS=<namespace> PREVIOUS=<n>
+
+controller=""
+for kind in deployment statefulset cronjob; do
+  if kubectl --namespace "$NS" get "$kind/$APP" >/dev/null 2>&1; then
+    controller=$kind
+    break
+  fi
+done
+test -n "$controller"
+selector=$(kubectl --namespace "$NS" get "$controller/$APP" --output=json \
+  | jq --raw-output '(.spec.selector.matchLabels // .spec.jobTemplate.spec.template.metadata.labels) | to_entries | map("\(.key)=\(.value)") | join(",")')
+test -n "$selector"
+
+export CLAIM ACCESS_MODES STORAGE_CLASS_NAME PUID PGID
+CLAIM=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath='{.spec.sourcePVC}')
+ACCESS_MODES=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath='{.spec.restic.accessModes}')
+STORAGE_CLASS_NAME=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath='{.spec.restic.storageClassName}')
+PUID=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath='{.spec.restic.moverSecurityContext.runAsUser}')
+PGID=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath='{.spec.restic.moverSecurityContext.runAsGroup}')
+
+flux --namespace "$NS" suspend kustomization "$APP"
+flux --namespace "$NS" suspend helmrelease "$APP"
+if [ "$controller" = cronjob ]; then
+  kubectl --namespace "$NS" patch "cronjob/$APP" --type merge --patch '{"spec":{"suspend":true}}'
+else
+  kubectl --namespace "$NS" scale "$controller/$APP" --replicas 0
+fi
+
+if [ "$controller" = cronjob ]; then
+  for _ in $(seq 60); do
+    pods=$(kubectl --namespace "$NS" get pods --selector="$selector" \
+      --field-selector=status.phase!=Succeeded,status.phase!=Failed --output=name)
+    [ -z "$pods" ] && break
+    sleep 5
+  done
+  [ -z "$pods" ]
+else
+  kubectl --namespace "$NS" wait pod --for=delete --selector="$selector" --timeout=5m
+fi
+
+minijinja-cli .taskfiles/volsync/templates/replicationdestination.yaml.j2 \
+  | kubectl apply --server-side --filename -
+until kubectl --namespace "$NS" get "job/volsync-dst-$APP-manual" >/dev/null 2>&1; do sleep 5; done
+kubectl --namespace "$NS" wait "job/volsync-dst-$APP-manual" --for=condition=complete --timeout=120m
+kubectl --namespace "$NS" delete "replicationdestination/$APP-manual"
+
+if [ "$controller" = cronjob ]; then
+  kubectl --namespace "$NS" patch "cronjob/$APP" --type merge --patch '{"spec":{"suspend":false}}'
+fi
+flux --namespace "$NS" resume kustomization "$APP"
+flux --namespace "$NS" resume helmrelease "$APP"
+flux --namespace "$NS" reconcile helmrelease "$APP" --force
+if [ "$controller" != cronjob ]; then
+  kubectl --namespace "$NS" wait pod --for=condition=ready --selector="$selector" --timeout=5m
+fi
+```
+
+11. If the script fails, stop and tell the owner. The app can stay suspended with 0 replicas.
 12. Run `kubectl --namespace <namespace> get replicationdestination,job,pod` to find the restore Job.
 13. Read the events and the logs of the restore Job to find the cause.
 
@@ -45,7 +116,7 @@ WARNING: Do not start the app while a restore Job still writes to the PVC.
 
 14. Run `flux resume ks -n <namespace> <app>`.
 15. Run `flux resume hr -n <namespace> <app>`.
-16. Run `flux reconcile hr -n <namespace> <app> --force`. The task uses this command to scale the app up again.
+16. Run `flux reconcile hr -n <namespace> <app> --force`.
 
 ## Check that the app has its data
 
