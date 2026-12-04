@@ -15,52 +15,6 @@ permissions:
   contents: read
 
 jobs:
-  kritika-review:
-    name: Wait for Kritika review
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'renovate/') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    permissions:
-      statuses: read
-    steps:
-      - name: Wait for the review of this commit
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          statuses="repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/statuses?per_page=100"
-          for attempt in {1..60}; do
-            # 105906096 is the GitHub account ID of mchesterbot[bot].
-            # GitHub returns commit statuses newest first.
-            if status=$(timeout 20s gh api --paginate "$statuses" | jq -cs '
-              [.[][] | select(.context == "Kritika / Review" and .creator.id == 105906096)]
-              | first // empty
-            ') && [[ -n "$status" ]]; then
-              case "$(jq -r '.state' <<< "$status")" in
-                success)
-                  # Kritika can report success when a review was skipped or capped.
-                  # Accept a carried score only when it verified an unchanged patch.
-                  if jq -e '
-                    .description | test("^kritika: confidence [45]/5, (no findings|[0-9]+ finding\\(s\\)|((low|medium|high|critical) risk, )?skipped \\(patch unchanged since the last review\\))$")
-                  ' <<< "$status" >/dev/null; then
-                    echo "Kritika accepted the review for ${HEAD_SHA}."
-                    exit 0
-                  fi
-                  echo "::error::Kritika did not publish a passing review for ${HEAD_SHA}. Check the commit status for details."
-                  exit 1
-                  ;;
-                failure|error)
-                  echo "::error::Kritika rejected the review or could not complete it for ${HEAD_SHA}. Check the commit status for details."
-                  exit 1
-                  ;;
-              esac
-            fi
-            if (( attempt < 60 )); then sleep 30; fi
-          done
-          echo "::error::Missing Kritika review for ${HEAD_SHA}. Request @mchesterbot review on the PR, then rerun the failed job."
-          exit 1
-
   changes:
     name: Changed Files
     runs-on: ubuntu-latest
@@ -98,6 +52,9 @@ jobs:
               - .github/workflows/ci.yaml
             workflows:
               - .github/workflows/**
+              - .github/scripts/kritika-review.jq
+              - .github/tests/kritika-review-fixtures.json
+              - .github/tests/test-kritika-review.sh
 
       # --no-global checks the file as repo config, which is how Renovate reads it
       - name: Validate Renovate Config
@@ -384,11 +341,24 @@ jobs:
           advanced-security: false
           annotations: true
 
+  kritika-gate-tests:
+    name: Kritika Gate Tests
+    needs: ["changes"]
+    if: ${{ needs.changes.outputs.workflows == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test review verdicts
+        run: bash .github/tests/test-kritika-review.sh
+
   status:
     name: CI Success
     if: ${{ !cancelled() }}
     needs:
-      - kritika-review
       - changes
       - flate
       - flux-diff
@@ -396,6 +366,7 @@ jobs:
       - image-pull
       - actionlint
       - zizmor
+      - kritika-gate-tests
     runs-on: ubuntu-latest
     permissions: {}
     steps:

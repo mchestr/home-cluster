@@ -80,9 +80,9 @@ I use AI for most day-to-day work on this cluster, including troubleshooting, de
 - [Codex Remote Control](kubernetes/apps/ai/codex/README.md) runs in a pod inside the cluster. I sign in with my ChatGPT subscription and pair it with my phone so I can ask Codex to investigate alerts, prepare fixes, and verify recovery from the ChatGPT app.
 - [Repository skills](.agents/skills/) give Codex repeatable procedures for deployment, Renovate review, Home Assistant, Ceph recovery, and VolSync restores.
 - The [knowledge base](https://github.com/mchestr/knowledgebase) gives Codex past incidents and procedures to consult. We use its `kb-ingest` skill to record new fixes and what confirmed recovery.
-- [Hosted Codex review](.github/workflows/ci.yaml) reports findings on pull requests. CI waits for a completed review of the current Renovate commit, and live operations have [separate approval rules](.codex/rules/default.rules).
+- [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) reports advisory findings on pull requests, and live operations have [separate approval rules](.codex/rules/default.rules).
 - [memini](kubernetes/apps/ai/memini/) stores persistent agent memory and calls the OpenAI API for embeddings and language-model processing.
-- [Kritika](https://github.com/home-operations/kritika) is planned for repository-aware pull request review.
+- [Kritika](https://github.com/home-operations/kritika) is the required review gate for Renovate pull requests. Its verdict follows every trusted status update on the current commit; see the [retry procedure](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review).
 
 ### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.gif" alt="🤖" width="16" height="16"> Automation
 
