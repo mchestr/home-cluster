@@ -79,6 +79,7 @@ spec:
         dims: 1536
       review:
         model: chatgpt/~sol-latest
+        fallback: chatgpt/~astra-latest
         apply: false
         approve: false
       confidence:
