@@ -12,8 +12,8 @@ preferred-dark-theme = "navy"
 git-repository-url = "https://github.com/mchestr/home-cluster"
 git-repository-icon = "fa-github"
 no-section-label = true
-additional-js = ["mermaid.min.js", "mermaid-init.js", "theme/operations.js"]
-additional-css = ["mdbook-admonish.css", "theme/operations.css"]
+additional-js = ["mermaid.min.js", "mermaid-init.js", "theme/operations.js", "theme/transit-map.js"]
+additional-css = ["mdbook-admonish.css", "theme/operations.css", "theme/schematics.css", "theme/transit-map.css"]
 git-branch = "main"
 
 [output.html.fold]

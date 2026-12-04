@@ -72,13 +72,17 @@ Images and OCI charts outside Docker Hub have no minimum age.
 Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations usually require a manual merge.
 Renovate major updates and Grafana dashboard revisions can automerge. The package rules in `.renovaterc.json5` define the exceptions.
 
-On Renovate pull requests, CI waits for Codex to finish reviewing the current commit. A rebase starts a new check.
-The check passes when the review finishes, including reviews with findings.
+Kritika publishes `Kritika / Review` on the current commit. For in-repo Renovate PRs, a completed review must score at least 4/5 to pass. Kritika can carry a score forward for an unchanged patch. It can also report success for skipped reviews, including reviews capped by account limits. [Kritika status behavior](https://github.com/home-operations/kritika/blob/main/docs/src/content/docs/reviews.md#the-commit-status)
 
-### Retry a Codex review after a timeout
+### Roll out the Kritika gate
 
-1. Comment `@codex review` on the pull request to request a review of the current commit.
-2. Rerun the failed CI jobs after Codex finishes.
+Once Kritika is publishing statuses for this repository, require `Kritika / Review` alongside `CI Success` in the main branch ruleset. Apply the rule before removing the Codex wait job so Renovate remains gated during the transition. An open PR missing the new status can request a fresh review of its current commit. [Main CI Success ruleset](https://github.com/mchestr/home-cluster/rules/28702630)
+
+### Retry a Kritika review
+
+1. Check the `Kritika / Review` commit status and the [Kritika dashboard](https://kritika.chestr.dev) for review failures or exhausted plan usage.
+2. Comment `@bortybot review` to request a fresh review of the current commit.
+3. Check for the updated `Kritika / Review` status. Rerun CI if `CI Success` itself is stale or failed.
 
 To force a reconcile after merging:
 

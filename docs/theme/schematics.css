@@ -1,0 +1,390 @@
+.schematic {
+    --schematic-bg: #101924;
+    --schematic-face: #182636;
+    --schematic-line: #536d83;
+    --schematic-fg: #f4f6f8;
+    --schematic-muted: #becbd8;
+    --schematic-signal: #ffd08b;
+    --schematic-grid: #91b6da12;
+
+    container: schematic / inline-size;
+    display: block;
+    margin: 2.2rem 0;
+    padding: clamp(1.4rem, 3vw, 2.6rem);
+    border: 1px solid var(--schematic-line);
+    border-radius: 6px;
+    background-color: var(--schematic-bg);
+    background-image:
+        linear-gradient(90deg, var(--schematic-grid) 1px, transparent 1px),
+        linear-gradient(var(--schematic-grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+    color: var(--schematic-fg);
+}
+
+.schematic--ingress {
+    --schematic-signal: #94e1df;
+    --schematic-alternate: #ffc793;
+}
+
+.schematic--recovery {
+    --schematic-signal: #dcc3ff;
+    --schematic-alternate: #acd6ff;
+}
+
+.schematic--ring { --schematic-signal: #b9e9a6; }
+.schematic:has(:is([value="public"], [value="database"]):checked),
+.schematic :is([data-diagram-panel="public"], [data-diagram-panel="database"]) {
+    --schematic-signal: var(--schematic-alternate);
+}
+
+.content .schematic a:not(.header) {
+    color: var(--schematic-signal);
+    text-decoration-line: underline;
+}
+.schematic :focus-visible { outline-color: var(--schematic-signal); }
+
+.content .schematic-caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem 1.2rem;
+    padding-block-end: 1.25rem;
+    border-block-end: 1px solid var(--schematic-line);
+    color: var(--schematic-fg);
+}
+
+.schematic-caption strong {
+    font: 650 clamp(1.85rem, 3.8cqi, 2.3rem)/1.2 var(--display-font);
+    letter-spacing: -0.025em;
+}
+
+.schematic-play {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-block-size: 4rem;
+    padding: 0.45rem 1.05rem;
+    border: 1px solid var(--schematic-line);
+    border-radius: 3px;
+    font: 650 1.3rem/1.3 var(--display-font);
+    color: var(--schematic-signal);
+    background: var(--schematic-face);
+    cursor: pointer;
+}
+
+.schematic-play i { font-size: 0.85em; }
+.schematic-play:hover { border-color: var(--schematic-signal); }
+
+.schematic-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    min-inline-size: 0;
+    margin: 1.15rem 0 0;
+    padding: 0;
+    border: 0;
+}
+
+.schematic :is(.schematic-play, .schematic-options, .schematic-panel)[hidden] { display: none; }
+
+.schematic-options legend {
+    padding: 0;
+    color: var(--schematic-muted);
+    font-size: 1.3rem;
+}
+
+.schematic-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    box-sizing: border-box;
+    min-block-size: 3.6rem;
+    padding: 0.25rem 0.8rem;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    color: var(--schematic-muted);
+    font-size: 1.35rem;
+    cursor: pointer;
+}
+
+.schematic-options label:has(:checked) {
+    border-color: var(--schematic-line);
+    background: var(--schematic-face);
+    color: var(--schematic-fg);
+}
+
+.schematic-options input {
+    margin: 0;
+    accent-color: var(--schematic-signal);
+}
+
+.schematic-panel:not([hidden]) + .schematic-panel:not([hidden]) { margin-block-start: 1.75rem; }
+
+.schematic-flow {
+    --wire-length: clamp(2.3rem, 5.4cqi, 5.8rem);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--wire-length);
+    margin: 1.8rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.schematic-node {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-content: start;
+    align-items: start;
+    justify-items: start;
+    gap: 0.85rem;
+    padding: clamp(0.85rem, 2cqi, 1.65rem);
+    border: 1px solid var(--schematic-line);
+    border-radius: 4px;
+    background-color: var(--schematic-face);
+    box-shadow: inset 0 2px 0 #b9d1e014;
+}
+
+.schematic-node strong,
+.schematic-node span:not(.schematic-wire) { display: block; }
+
+.schematic-node strong {
+    overflow-wrap: anywhere;
+    color: var(--schematic-fg);
+    font: 650 clamp(1.55rem, 2.5cqi, 2rem)/1.2 var(--display-font);
+    letter-spacing: -0.025em;
+}
+
+.schematic-node span:not(.schematic-wire) {
+    margin-block-start: 0.35rem;
+    color: var(--schematic-muted);
+    font-size: 1.3rem;
+    line-height: 1.5;
+}
+
+.schematic-icon.fa {
+    display: grid;
+    place-items: center;
+    inline-size: 3.6rem;
+    block-size: 3.6rem;
+    border: 1px solid color-mix(in srgb, var(--schematic-signal) 45%, var(--schematic-line));
+    border-radius: 4px;
+    color: var(--schematic-signal);
+    font-size: 1.75rem;
+    background: var(--schematic-bg);
+}
+
+.schematic-wire {
+    --signal-x: calc(var(--wire-length) - 0.7rem);
+    --signal-y: 0px;
+    position: absolute;
+    inset-inline-start: calc(100% + 1px);
+    inset-block-start: 50%;
+    inline-size: var(--wire-length);
+    block-size: 1px;
+    color: var(--schematic-line);
+    background: currentColor;
+}
+
+.schematic-wire::before {
+    position: absolute;
+    inset-inline-end: 2px;
+    inset-block-start: -0.3rem;
+    inline-size: 0.55rem;
+    block-size: 0.55rem;
+    border-block-start: 1px solid;
+    border-inline-end: 1px solid;
+    content: "";
+    rotate: 45deg;
+}
+
+.schematic-wire::after {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: -0.3rem;
+    inline-size: 0.7rem;
+    block-size: 0.7rem;
+    border-radius: 50%;
+    background: var(--schematic-signal);
+    box-shadow: 0 0 8px var(--schematic-signal);
+    opacity: 0;
+    content: "";
+}
+
+.content .schematic :not(pre) > code {
+    background: var(--schematic-bg);
+    color: var(--schematic-fg);
+}
+
+.content .schematic-note {
+    margin: 1.4rem 0 0;
+    color: var(--schematic-muted);
+    font-size: 1.35rem;
+    line-height: 1.55;
+}
+
+.schematic-cycle {
+    position: relative;
+    max-inline-size: 46rem;
+    aspect-ratio: 2;
+    margin: 1.75rem auto 0;
+}
+
+.schematic-cycle-nodes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.schematic-cycle-nodes li,
+.schematic-cycle-label {
+    position: absolute;
+    inset-inline-start: 50%;
+    translate: -50% -50%;
+    text-align: center;
+}
+
+.schematic-cycle-nodes li {
+    inset-block-start: 20%;
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.32rem 0.55rem;
+    border: 1px solid var(--schematic-line);
+    border-radius: 3px;
+    background: var(--schematic-face);
+    font: 500 clamp(0.95rem, 2.7cqi, 1.2rem)/1.35 var(--mono-font);
+    white-space: nowrap;
+}
+
+.schematic-cycle-nodes li:nth-child(2) { inset: 78% auto auto 21%; }
+.schematic-cycle-nodes li:nth-child(3) { inset: 78% auto auto 79%; }
+.schematic-cycle-nodes li strong { color: var(--schematic-signal); }
+
+.schematic-cycle-label {
+    inset-block-start: 57%;
+    font: 650 clamp(1.3rem, 3.6cqi, 2rem)/1.2 var(--display-font);
+    color: var(--schematic-signal);
+}
+
+.schematic-cycle-edge {
+    position: absolute;
+    inset: 78% auto auto 21%;
+    inline-size: 41%;
+    block-size: 1px;
+    transform-origin: left center;
+    background: var(--schematic-line);
+}
+
+.schematic-cycle-edge--left { rotate: -45deg; }
+.schematic-cycle-edge--right { inset: 20% auto auto 50%; rotate: 45deg; }
+.schematic-cycle-edge--base { inline-size: 58%; }
+
+.schematic-cycle-edge::before,
+.schematic-cycle-edge::after {
+    position: absolute;
+    inset-block-start: -0.3rem;
+    inline-size: 0.7rem;
+    block-size: 0.7rem;
+    border-radius: 50%;
+    background: var(--schematic-signal);
+    box-shadow: 0 0 8px var(--schematic-signal);
+    opacity: 0;
+    content: "";
+}
+
+@container schematic (max-width: 47rem) {
+    .schematic-flow {
+        --wire-length: 2.3rem;
+        grid-template-columns: 1fr;
+    }
+
+    .schematic-node {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: auto;
+        align-items: center;
+        gap: 1.1rem;
+        padding: 0.95rem 1.1rem;
+    }
+
+    .schematic-wire {
+        --signal-x: 0px;
+        --signal-y: calc(var(--wire-length) - 0.7rem);
+        inset-inline-start: 2.9rem;
+        inset-block-start: calc(100% + 1px);
+        inline-size: 1px;
+        block-size: var(--wire-length);
+    }
+
+    .schematic-wire::before {
+        inset-inline-start: -0.28rem;
+        inset-block: auto 2px;
+        rotate: 135deg;
+    }
+
+    .schematic-wire::after {
+        inset-inline-start: -0.3rem;
+        inset-block-start: 0;
+    }
+}
+
+@keyframes schematic-receive {
+    42% {
+        border-color: var(--schematic-signal);
+        box-shadow: inset 0 0 0 1px var(--schematic-signal);
+    }
+}
+
+@keyframes schematic-signal {
+    0% { opacity: 0; translate: 0 0; }
+    16%, 84% { opacity: 1; }
+    100% { opacity: 0; translate: var(--signal-x) var(--signal-y); }
+}
+
+@keyframes schematic-cycle-signal {
+    0% { opacity: 0; inset-inline-start: 0; }
+    16%, 84% { opacity: 1; }
+    100% { opacity: 0; inset-inline-start: 100%; }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+    .schematic-flow > :nth-child(2) { --step-delay: 460ms; }
+    .schematic-flow > :nth-child(3) { --step-delay: 920ms; }
+
+    .schematic-flow.diagram-in-view > .schematic-node {
+        animation: schematic-receive 480ms ease-out var(--step-delay, 0ms);
+    }
+
+    .schematic-flow.diagram-in-view .schematic-wire::after {
+        animation: schematic-signal 400ms linear calc(var(--step-delay, 0ms) + 120ms);
+    }
+
+    .schematic-cycle.diagram-in-view .schematic-cycle-edge::before,
+    .schematic-cycle.diagram-in-view .schematic-cycle-edge::after {
+        animation: schematic-cycle-signal 900ms ease-in-out;
+    }
+
+    .schematic-cycle.diagram-in-view .schematic-cycle-edge::after { animation-direction: reverse; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .schematic-play { display: none; }
+}
+
+@media print {
+    .schematic {
+        --schematic-bg: #fff;
+        --schematic-face: #f6f6f6;
+        --schematic-line: #59636c;
+        --schematic-fg: #182636;
+        --schematic-muted: #374557;
+        --schematic-signal: #234f70;
+        background-image: none;
+        break-inside: avoid;
+    }
+
+    .schematic [data-diagram-panel] { --schematic-signal: #234f70; }
+    .schematic .schematic-panel[hidden] { display: block; }
+    .schematic .schematic-panel + .schematic-panel { margin-block-start: 1.75rem; }
+    .schematic :is(.schematic-play, .schematic-options) { display: none; }
+}
