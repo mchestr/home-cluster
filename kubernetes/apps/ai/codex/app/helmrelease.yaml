@@ -65,7 +65,7 @@ spec:
                   secretKeyRef:
                     name: codex-secret
                     key: HASS_TOKEN
-              # Terraform reads these instead of using op.
+              # Pass these provider inputs with -var. The Terraform Cloud token below only authenticates the remote workspace.
               CLOUDFLARE_TERRAFORM_TOKEN:
                 valueFrom:
                   secretKeyRef:
