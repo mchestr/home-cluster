@@ -30,13 +30,13 @@ spec:
   healthCheckExprs:
     - apiVersion: postgresql.cnpg.io/v1
       kind: Cluster
-      current: has(status) && has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
+      current: has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
     - apiVersion: postgresql.cnpg.io/v1
       kind: Database
-      current: has(status) && has(status.applied) && status.applied
+      current: has(status.applied) && status.applied
     - apiVersion: postgresql.cnpg.io/v1
       kind: DatabaseRole
-      current: has(status) && has(status.applied) && status.applied
+      current: has(status.applied) && status.applied
   interval: 30m
   path: ./kubernetes/apps/kritika-system/kritika/database
   postBuild:
