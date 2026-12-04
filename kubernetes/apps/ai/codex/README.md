@@ -11,6 +11,7 @@ Before this change every sandboxed command failed and then asked for approval, s
 The guard is the list of `prompt` rules in `.codex/rules/default.rules`.
 A command asks for approval in the app only when a rule matches it or when the model chooses to ask.
 The rules cover `kubectl` writes and `kubectl get secret`, `flux`, `helm`, `talosctl` and `terraform` changes, `git push`, `git reset --hard`, `gh pr merge`, `gh api`, `rm -r`, `printenv`, `env` and `cat` of the Talos config and the ChatGPT login.
+The Task rule stays as rollback protection, although the container does not install Task.
 
 WARNING: Any command that no rule matches runs without a prompt, with the full reach of the pod.
 A prefix rule cannot see a flag in the middle of a command or tell `cat README.md` from `head /etc/talos/config`, so a command that is not listed can still change the cluster or show a token.
