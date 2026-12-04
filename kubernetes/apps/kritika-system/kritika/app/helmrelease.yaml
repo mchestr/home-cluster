@@ -73,6 +73,7 @@ spec:
         chatgpt: {type: chatgpt}
       review:
         model: chatgpt/~sol-latest
+        fallback: chatgpt/~astra-latest
         apply: false
         approve: false
       confidence:
