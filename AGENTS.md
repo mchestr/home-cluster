@@ -147,6 +147,7 @@ Talos and Kubernetes upgrades are driven by [tuppr](https://github.com/home-oper
 
 ### AI Stack (`ai` namespace)
 
+- `codex`: in-cluster Remote Control server using the owner's ChatGPT sign-in. See [AI Operations](docs/src/notes/ai-operations.md) and the [Codex setup](kubernetes/apps/ai/codex/README.md) for repository skills, tool approvals, and the review workflow.
 - `memini`: persistent agent memory at `memini.chestr.dev`. It uses the OpenAI API for embeddings and chat. Its `/v1` and `/mcp` paths bypass Authelia because they are protected by memini's own API key.
 
 ### Observability
@@ -164,7 +165,7 @@ A `# yaml-language-server: $schema=` header is optional: it only helps editors, 
 
 ## Knowledge Base
 
-Common issues, SOPs and incident history live in [mchestr/knowledgebase](https://github.com/mchestr/knowledgebase), an LLM-maintained wiki. The in-cluster Claude Code has a clone at `~/knowledgebase`; elsewhere, clone it or read it on GitHub.
+Common issues, SOPs and incident history live in [mchestr/knowledgebase](https://github.com/mchestr/knowledgebase), an LLM-maintained wiki. The in-cluster Codex server has a clone at `~/knowledgebase`. Elsewhere, clone it or read it on GitHub.
 
 1. Before you troubleshoot, read `wiki/index.md`. Then read the matching pages in `wiki/issues/` and `wiki/sops/`.
 2. Follow an SOP when one exists for the task.
@@ -189,9 +190,9 @@ Major bumps and `0.x` minor bumps use the `!` suffix (e.g. `feat(container)!:`).
 ## Renovate & CI
 
 - Renovate opens pull requests for updates. It automerges eligible minor, patch and digest updates after two days, or three days for GitHub Actions. Images and OCI charts outside Docker Hub have no minimum age. Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations need a manual merge. Renovate major updates can automerge. The package rules in `.renovaterc.json5` define the exceptions.
-- Renovate runs in the cluster: `renovate-operator` (`renovate` namespace) starts a Renovate Job every hour for each repo listed in `discoveryFilters` of `renovatejob.yaml`, authenticated as the `mchesterbot` GitHub App. Its UI at `renovate.chestr.dev` shows runs and logs and can start a run now.
+- Renovate runs in the cluster: `renovate-operator` (`renovate` namespace) starts a Renovate Job every hour for each repo listed in `discoveryFilters` of `renovatejob.yaml`, authenticated as the `bortybot` GitHub App. Its UI at `renovate.chestr.dev` shows runs and logs and can start a run now.
 - `.github/workflows/ci.yaml` reports `CI Success`. Flate Test builds Kustomizations and renders HelmReleases, and Flux Diff posts rendered changes on the PR. CI also tests Codex startup and tool checksum pins when Codex changes.
-- On same-repository Renovate PRs, `CI Success` requires a `Kritika / Review` status from `mchesterbot[bot]` on the current commit with a confidence score of at least 4/5. Kritika can carry forward that score for an unchanged patch. See [Upgrade procedures](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review) for recovery.
+- On same-repository Renovate PRs, `CI Success` requires a `Kritika / Review` status from `bortybot[bot]` on the current commit with a confidence score of at least 4/5. Kritika can carry forward that score for an unchanged patch. See [Upgrade procedures](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review) for recovery.
 
 ## Code Review Rules
 

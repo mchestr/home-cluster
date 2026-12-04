@@ -28,10 +28,11 @@ Three Minisforum MS-01s run Talos Linux and share distributed block storage. Git
 | Storage and data | Rook-Ceph, OpenEBS, CloudNativePG, Dragonfly, VolSync | [Storage](storage-operations.md) · [Disaster recovery](disaster-recovery.md) |
 | Secrets | 1Password Connect and External Secrets Operator | [Secrets management](secrets-management.md) |
 | Monitoring | Prometheus, Grafana, Fluent Bit, VictoriaLogs, Alertmanager, Gatus | [Observability](observability.md) |
+| AI | Codex Remote Control and memini | [AI operations](ai-operations.md) |
 
 ## Outside the cluster
 
-Cloudflare provides DNS, the external tunnel, and R2 backup storage. The cluster also uses AWS SES for email, Pushover for alerts, and OpenRouter for hosted inference. See the [repository README](https://github.com/mchestr/home-cluster#readme) for the rest of the service inventory, live badges, and project credits.
+Cloudflare provides DNS, the external tunnel, and R2 backup storage. The cluster also uses AWS SES for email, Pushover for alerts, and the OpenAI API for memini. See the [repository README](https://github.com/mchestr/home-cluster#readme) for the rest of the service inventory, live badges, and project credits.
 
 ## Repository map
 

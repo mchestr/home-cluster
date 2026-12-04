@@ -31,7 +31,7 @@ jobs:
         run: |
           statuses="repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/statuses?per_page=100"
           for attempt in {1..60}; do
-            # 105906096 is the GitHub account ID of mchesterbot[bot].
+            # 105906096 is the GitHub account ID of bortybot[bot].
             # GitHub returns commit statuses newest first.
             if status=$(timeout 20s gh api --paginate "$statuses" | jq -cs '
               [.[][] | select(.context == "Kritika / Review" and .creator.id == 105906096)]
@@ -58,7 +58,7 @@ jobs:
             fi
             if (( attempt < 60 )); then sleep 30; fi
           done
-          echo "::error::Missing Kritika review for ${HEAD_SHA}. Request @mchesterbot review on the PR, then rerun the failed job."
+          echo "::error::Missing Kritika review for ${HEAD_SHA}. Request @bortybot review on the PR, then rerun the failed job."
           exit 1
 
   changes:

@@ -4,6 +4,56 @@ Choose a recovery path for lost app data, a failed node, or a full cluster rebui
 
 ## Backup Strategy
 
+<figure class="schematic schematic--recovery" aria-labelledby="restore-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="restore-diagram">From backup to recovery</strong>
+    <button type="button" class="schematic-play" data-diagram-play hidden><i class="fa fa-play" aria-hidden="true"></i> Replay path</button>
+  </figcaption>
+  <fieldset class="schematic-options" data-diagram-controls hidden>
+    <legend>Choose what to restore</legend>
+    <label><input type="radio" name="restore-route" value="volume" checked> Application volume</label>
+    <label><input type="radio" name="restore-route" value="database"> PostgreSQL</label>
+  </fieldset>
+  <div class="schematic-panel" data-diagram-panel="volume">
+    <ol class="schematic-flow" role="list" aria-label="Application volume recovery">
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-cloud" aria-hidden="true"></i>
+        <div><strong>Restic snapshot</strong><span>Pick a daily snapshot from Cloudflare R2</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-undo" aria-hidden="true"></i>
+        <div><strong>VolSync</strong><span>Restore the PVC while the app is stopped</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-check" aria-hidden="true"></i>
+        <div><strong>App comes back</strong><span>Resume Flux and verify the restored data</span></div>
+      </li>
+    </ol>
+    <p class="schematic-note"><a href="#restore-from-backup">Open the VolSync restore procedure</a></p>
+  </div>
+  <div class="schematic-panel" data-diagram-panel="database">
+    <ol class="schematic-flow" role="list" aria-label="PostgreSQL recovery from R2">
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-cloud" aria-hidden="true"></i>
+        <div><strong>Base backup and WAL</strong><span>Use an available base backup and archived changes from R2</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-database" aria-hidden="true"></i>
+        <div><strong>CloudNativePG</strong><span>Bootstraps a new cluster and replays WAL</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-check" aria-hidden="true"></i>
+        <div><strong>Database comes back</strong><span>Verify the recovered database before resuming apps</span></div>
+      </li>
+    </ol>
+    <p class="schematic-note">Use per-app NAS dumps if R2 has no usable backup. <a href="#database-recovery">Open the PostgreSQL recovery procedure</a></p>
+  </div>
+</figure>
+
 | What you lost | Recovery source | Cadence |
 | --- | --- | --- |
 | Application PVC | VolSync and Restic snapshots in Cloudflare R2 | Daily |
