@@ -94,6 +94,8 @@ Run Cloudflare Terraform from `terraform/cloudflare`.
 -var "onepassword_token=$OP_CONNECT_TOKEN"
 ```
 
+4. Stop the port-forward with `Ctrl-C` after Terraform exits.
+
 Use the `volsync-restore` skill for direct VolSync list and restore commands.
 
 ## Notes
