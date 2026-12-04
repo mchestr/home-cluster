@@ -1,0 +1,89 @@
+<figure class="schematic schematic--cluster" aria-labelledby="gitops-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="gitops-diagram">From commit to cluster</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a change</button>
+  </figcaption>
+  <fieldset class="metro-routes" hidden>
+    <legend>Choose a route</legend>
+    <label><input type="radio" name="gitops-route" value="app" checked> App change</label>
+    <label><input type="radio" name="gitops-route" value="update"> Renovate update</label>
+  </fieldset>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 360 246" role="group" aria-labelledby="gitops-map-title" aria-describedby="gitops-map-desc">
+      <title id="gitops-map-title">GitOps route map</title>
+      <desc id="gitops-map-desc">Two pull request routes meet at main. Follow the shared line clockwise through Flux to the running pods. Select a station for details.</desc>
+      <text class="metro-area" x="10" y="18" aria-hidden="true">GitHub</text>
+      <text class="metro-area" x="10" y="169" aria-hidden="true">Cluster reconciliation</text>
+      <defs>
+        <path id="gitops-app-track" d="M20 56 H130 Q134 56 137 59 L164 86 Q167 89 172 89 H200"/>
+        <path id="gitops-update-track" d="M20 126 H129 Q134 126 137 123 L167 93 Q171 89 176 89 H200"/>
+        <path id="gitops-shared-track" d="M200 89 H302 Q307 89 310 92 L335 117 Q338 120 338 125 V158 Q338 163 335 166 L305 196 Q302 199 297 199 H42"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-app" href="#gitops-app-track"/>
+        <use class="metro-update" href="#gitops-update-track"/>
+        <use class="metro-shared" href="#gitops-shared-track"/>
+      </g>
+      <g class="metro-wake" aria-hidden="true" visibility="hidden">
+        <use href="#gitops-app-track"/><use href="#gitops-shared-track"/>
+      </g>
+      <g class="metro-directions" aria-hidden="true">
+        <path d="M67 54 l2 2 -2 2 M67 124 l2 2 -2 2 M238 87 l2 2 -2 2 M336 143 l2 2 2 -2 M204 197 l-2 2 2 2 M91 197 l-2 2 2 2"/>
+      </g>
+      <a href="#gitops-app-pr" class="metro-station metro-app" transform="translate(20 56)">
+        <circle class="metro-target" r="18"/>
+        <rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-9" y="-12" text-anchor="start">App PR</text>
+      </a>
+      <a href="#gitops-checks" class="metro-station metro-app" transform="translate(112 56)">
+        <circle class="metro-target" r="18"/>
+        <circle class="metro-stop" r="4"/><text y="-12">CI checks</text>
+      </a>
+      <a href="#gitops-renovate" class="metro-station metro-update" transform="translate(20 126)">
+        <circle class="metro-target" r="18"/>
+        <rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-9" y="-12" text-anchor="start">Renovate</text>
+      </a>
+      <a href="#gitops-review" class="metro-station metro-update" transform="translate(112 126)">
+        <circle class="metro-target" r="18"/>
+        <circle class="metro-stop" r="4"/><text y="22">Codex + CI</text>
+      </a>
+      <a href="#gitops-main" class="metro-station" transform="translate(200 89)">
+        <circle class="metro-target" r="18"/>
+        <circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="25">main</text>
+      </a>
+      <a href="#gitops-source" class="metro-station" transform="translate(281 89)">
+        <circle class="metro-target" r="18"/>
+        <circle class="metro-stop" r="4"/><text y="-12">Git source</text>
+      </a>
+      <a href="#gitops-kustomization" class="metro-station" transform="translate(258 199)">
+        <circle class="metro-target" r="18"/>
+        <circle class="metro-stop" r="4"/><text y="23">Kustomization</text>
+      </a>
+      <a href="#gitops-helm" class="metro-station" transform="translate(144 199)">
+        <circle class="metro-target" r="18"/>
+        <circle class="metro-stop" r="4"/><text y="23">HelmRelease</text>
+      </a>
+      <a href="#gitops-pods" class="metro-station" transform="translate(42 199)">
+        <circle class="metro-target" r="18"/>
+        <rect class="metro-stop" x="-7" y="-7" width="14" height="14" rx="3"/><path class="metro-rack" d="M-4 -3 h8 M-4 0 h8 M-4 3 h8"/><text y="23">App pods</text>
+      </a>
+      <g class="metro-train" aria-hidden="true" visibility="hidden">
+        <rect x="-10" y="-4.5" width="20" height="9" rx="4"/><path d="M2 -2 v4 M6 -1.5 v3"/>
+      </g>
+    </svg>
+    <div class="metro-guide">
+      <p class="metro-guide-label">Station guide</p>
+      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+        <div id="gitops-app-pr"><dt>App pull request</dt><dd>Change an app’s Helm values under <code>kubernetes/apps/</code> and open a pull request. The branch carries the proposed configuration.</dd></div>
+        <div id="gitops-checks"><dt>Manifest checks</dt><dd>Flate builds the Kustomizations and renders the Helm releases. Flux Diff posts the proposed changes on the pull request for review.</dd></div>
+        <div id="gitops-renovate"><dt>Renovate update</dt><dd>Renovate finds a new chart or image version and opens a pull request to change the version pinned in Git.</dd></div>
+        <div id="gitops-review"><dt>Codex review and CI</dt><dd>On an in-repo Renovate PR, CI waits for hosted Codex to finish reviewing the current commit. Findings are advisory. The manifest checks run on this route too.</dd></div>
+        <div id="gitops-main"><dt>Merge to main</dt><dd>Both routes meet here. Once the PR merges, the new commit becomes the desired state that Flux watches.</dd></div>
+        <div id="gitops-source"><dt>Git source</dt><dd>Flux’s source-controller fetches <code>main</code> and publishes that revision as an artifact for the Kustomizations to consume.</dd></div>
+        <div id="gitops-kustomization"><dt>App Kustomization</dt><dd>Once its dependencies are ready, kustomize-controller builds the app directory and applies its resources, including the HelmRelease.</dd></div>
+        <div id="gitops-helm"><dt>Helm release</dt><dd>The Helm controller reconciles the chart and its values. An image or pod-template change updates the workload that Kubernetes rolls out.</dd></div>
+        <div id="gitops-pods"><dt>Pods on Talos</dt><dd>Kubernetes schedules the new pods on eligible nodes in the three-node cluster, <code>m0</code>, <code>m1</code> and <code>m2</code>. The kubelet on each selected node starts its containers.</dd></div>
+      </dl>
+    </div>
+  </div>
+  <p class="schematic-note"><a href="notes/application-deployment.html">Follow an app deployment <span aria-hidden="true">→</span></a></p>
+</figure>

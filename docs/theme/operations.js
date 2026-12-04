@@ -55,6 +55,7 @@
         for (const schematic of main.querySelectorAll(".schematic")) {
             const controls = schematic.querySelector("[data-diagram-controls]");
             const play = schematic.querySelector("[data-diagram-play]");
+            if (!play) continue;
             const flows = Array.from(schematic.querySelectorAll(schematicPaths));
 
             function replay() {
