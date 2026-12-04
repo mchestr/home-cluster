@@ -7,38 +7,54 @@ The `volsync` component backs up the PVC of an app to Cloudflare R2 with Restic 
 
 ## Check before you start
 
-1. Make sure that the app agrees with the four restore assumptions:
+1. Run `test -n "${KUBECONFIG:-}" && test -r "$KUBECONFIG"`. If it fails, ask the owner to select the intended kubeconfig.
+2. Make sure that the app agrees with the four restore assumptions:
    - The Kustomization, HelmRelease, PVC and ReplicationSource have the same name.
    - The ReplicationSource uses Restic.
    - The app is a Deployment or a StatefulSet.
    - The app has only one PVC.
-2. Run `kubectl --namespace <namespace> get replicationsource <app>`. If it does not exist, stop.
-3. Run `kubectl --namespace volsync-system get deployment volsync`. If it has 0 replicas, ask the owner before you resume VolSync:
+3. Run `kubectl --namespace <namespace> get replicationsource <app>`. If it does not exist, stop.
+4. Run `kubectl --namespace volsync-system get deployment volsync`. If it has 0 replicas, ask the owner before you resume VolSync:
    - Run `flux --namespace volsync-system resume kustomization volsync`.
    - Run `flux --namespace volsync-system resume helmrelease volsync`.
    - Run `kubectl --namespace volsync-system scale deployment volsync --replicas 2`.
-4. Run `which flux kubectl minijinja-cli`. If one is missing, stop and tell the owner.
-5. Run `test -n "$KUBECONFIG"`. If it fails, export `KUBECONFIG=$HOME/.kube/config`.
+5. Run `which flux jq kubectl minijinja-cli`. If one is missing, stop and tell the owner.
 
 ## Select the snapshot
 
 WARNING: Do not trigger a new snapshot before the restore. A new snapshot changes the `PREVIOUS` count and can remove a good snapshot.
 
-6. Run these commands from the repository root:
+6. Ask the owner to approve creation of the snapshot-list Job. Then run these commands from the repository root:
 
 ```sh
+set -euo pipefail
 export APP=<app> NS=<namespace>
 job="${APP}-list-snapshots"
-minijinja-cli .taskfiles/volsync/templates/list.yaml.j2 | kubectl apply --server-side --filename -
-until kubectl --namespace "$NS" get "job/$job" >/dev/null 2>&1; do sleep 5; done
-kubectl --namespace "$NS" wait "job/$job" --for condition=complete --timeout=1m
+cleanup_listing() {
+  kubectl --namespace "$NS" delete job "$job" --ignore-not-found >/dev/null
+}
+trap cleanup_listing EXIT
+minijinja-cli --config-file .minijinja.toml .taskfiles/volsync/templates/list.yaml.j2 \
+  | kubectl apply --server-side --filename -
+job_found=false
+for _ in $(seq 12); do
+  if kubectl --namespace "$NS" get "job/$job" >/dev/null 2>&1; then
+    job_found=true
+    break
+  fi
+  sleep 5
+done
+[ "$job_found" = true ]
+if ! kubectl --namespace "$NS" wait "job/$job" --for condition=complete --timeout=1m; then
+  kubectl --namespace "$NS" logs "job/$job" --container list || true
+  exit 1
+fi
 kubectl --namespace "$NS" logs "job/$job" --container list
-kubectl --namespace "$NS" delete job "$job"
 ```
 
 7. Find the snapshot to restore. The list shows the oldest snapshot first and the latest snapshot last.
 8. Count `PREVIOUS` back from the last line. `PREVIOUS=0` is the latest snapshot, and `PREVIOUS=1` is the snapshot before it.
-9. Tell the owner the time of the snapshot and the `PREVIOUS` value. Continue only when the owner agrees.
+9. Tell the owner the snapshot time and `PREVIOUS` value. Ask for approval to suspend the app and restore that snapshot.
 
 ## Restore
 
@@ -50,6 +66,7 @@ WARNING: The restore replaces the data on the PVC. It deletes the files that are
 set -euo pipefail
 export APP=<app> NS=<namespace> PREVIOUS=<n>
 suspended=false
+restore_job="volsync-dst-$APP-manual"
 
 recover_on_failure() {
   rc=$?
@@ -59,7 +76,10 @@ recover_on_failure() {
     destination=$(kubectl --namespace "$NS" get "replicationdestination/$APP-manual" \
       --ignore-not-found --output=name)
     destination_status=$?
-    if [ "$destination_status" -eq 0 ] && [ -z "$destination" ]; then
+    job=$(kubectl --namespace "$NS" get "job/$restore_job" --ignore-not-found --output=name)
+    job_status=$?
+    if [ "$destination_status" -eq 0 ] && [ "$job_status" -eq 0 ] && \
+        [ -z "$destination" ] && [ -z "$job" ]; then
       if [ "$controller" = cronjob ]; then
         kubectl --namespace "$NS" patch "cronjob/$APP" --type merge --patch '{"spec":{"suspend":false}}'
       fi
@@ -115,10 +135,21 @@ else
   kubectl --namespace "$NS" wait pod --for=delete --selector="$selector" --timeout=5m
 fi
 
-minijinja-cli .taskfiles/volsync/templates/replicationdestination.yaml.j2 \
+minijinja-cli --config-file .minijinja.toml .taskfiles/volsync/templates/replicationdestination.yaml.j2 \
   | kubectl apply --server-side --filename -
-until kubectl --namespace "$NS" get "job/volsync-dst-$APP-manual" >/dev/null 2>&1; do sleep 5; done
-kubectl --namespace "$NS" wait "job/volsync-dst-$APP-manual" --for=condition=complete --timeout=120m
+job_found=false
+for _ in $(seq 120); do
+  if kubectl --namespace "$NS" get "job/$restore_job" >/dev/null 2>&1; then
+    job_found=true
+    break
+  fi
+  sleep 5
+done
+if [ "$job_found" = false ]; then
+  kubectl --namespace "$NS" delete "replicationdestination/$APP-manual"
+  exit 1
+fi
+kubectl --namespace "$NS" wait "job/$restore_job" --for=condition=complete --timeout=120m
 kubectl --namespace "$NS" delete "replicationdestination/$APP-manual"
 
 if [ "$controller" = cronjob ]; then
@@ -133,7 +164,7 @@ if [ "$controller" != cronjob ]; then
 fi
 ```
 
-11. If the script fails before it creates the ReplicationDestination, it resumes the app. Otherwise, the app stays suspended.
+11. If no restore Job appears within 10 minutes, the script removes the destination and safely resumes the app.
 12. Run `kubectl --namespace <namespace> get replicationdestination,job,pod` to find the restore Job.
 13. Read the events and the logs of the restore Job to find the cause.
 
