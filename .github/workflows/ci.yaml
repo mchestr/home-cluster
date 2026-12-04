@@ -83,6 +83,7 @@ jobs:
               - terraform/**
             renovate:
               - .renovaterc.json5
+              - .github/workflows/ci.yaml
             workflows:
               - .github/workflows/**
 
