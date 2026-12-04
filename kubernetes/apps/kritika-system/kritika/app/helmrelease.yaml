@@ -71,6 +71,12 @@ spec:
           webhookSecret: {env: KRITIKA_GITHUB_WEBHOOK_SECRET}
       providers:
         chatgpt: {type: chatgpt}
+        openai:
+          type: openai
+          apiKey: {env: KRITIKA_OPENAI_API_KEY}
+      embedding:
+        model: openai/text-embedding-3-small
+        dims: 1536
       review:
         model: chatgpt/~sol-latest
         apply: false
