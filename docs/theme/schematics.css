@@ -21,7 +21,6 @@
     color: var(--schematic-fg);
 }
 
-.schematic--remote { --schematic-signal: #94e1df; }
 .schematic--ingress {
     --schematic-signal: #94e1df;
     --schematic-alternate: #ffc793;
@@ -176,50 +175,6 @@
     background: var(--schematic-bg);
 }
 
-.schematic-icon--phone.fa {
-    inline-size: 2.65rem;
-    border-radius: 7px;
-    font-size: 2.25rem;
-}
-
-.schematic-node--rack { grid-template-rows: auto auto; }
-.schematic-bays {
-    display: grid;
-    gap: 0.35rem;
-    inline-size: 100%;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.schematic-bays li {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    padding: 0.24rem 0.55rem;
-    border: 1px solid var(--schematic-line);
-    border-radius: 2px;
-    background: var(--schematic-bg);
-    color: var(--schematic-fg);
-    font: 500 1.15rem/1.4 var(--mono-font);
-}
-
-.schematic-bays li::before {
-    content: "";
-    inline-size: 0.42rem;
-    block-size: 0.42rem;
-    border: 1px solid var(--schematic-signal);
-    border-radius: 50%;
-}
-
-.schematic-bays li::after {
-    content: "";
-    inline-size: min(32%, 2.6rem);
-    block-size: 0.55rem;
-    margin-inline-start: auto;
-    border-block: 1px solid var(--schematic-line);
-}
-
 .schematic-wire {
     --signal-x: calc(var(--wire-length) - 0.7rem);
     --signal-y: 0px;
@@ -351,8 +306,6 @@
         gap: 1.1rem;
         padding: 0.95rem 1.1rem;
     }
-
-    .schematic-node--rack { grid-template-columns: minmax(0, 1fr) minmax(7rem, 42%); }
 
     .schematic-wire {
         --signal-x: 0px;

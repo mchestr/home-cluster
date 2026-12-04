@@ -1,0 +1,102 @@
+<figure class="schematic transit-map" aria-labelledby="remote-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="remote-diagram">How the AI setup works</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a request</button>
+  </figcaption>
+  <fieldset class="metro-routes" hidden>
+    <legend>Choose a route</legend>
+    <label class="metro-teal"><input type="radio" name="ai-route" value="ops" data-tracks="ai-phone-track ai-ops-track" data-station="ai-phone" checked> Phone ops</label>
+    <label class="metro-amber"><input type="radio" name="ai-route" value="memory" data-tracks="ai-phone-track ai-memory-track" data-station="ai-memini"> Agent memory</label>
+    <label class="metro-lilac"><input type="radio" name="ai-route" value="review" data-tracks="ai-github-track ai-review-track" data-station="ai-hosted"> Codex review</label>
+    <label class="metro-blue"><input type="radio" name="ai-route" value="kritika" data-tracks="ai-github-track ai-kritika-track" data-station="ai-kritika"> Kritika review</label>
+  </fieldset>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 360 298" role="group" aria-labelledby="ai-map-title" aria-describedby="ai-map-desc">
+      <title id="ai-map-title">AI operations and pull request reviews</title>
+      <desc id="ai-map-desc">Phone sessions reach the Codex pod. One branch investigates the cluster and records a fix. Another uses memini for agent memory. GitHub pull requests have separate branches for hosted Codex and Kritika. Select a station for details.</desc>
+      <text class="metro-area" x="10" y="15" aria-hidden="true">Remote operations</text>
+      <text class="metro-area" x="10" y="176" aria-hidden="true">Pull request review</text>
+      <defs>
+        <path id="ai-phone-track" d="M21 54 H110"/>
+        <path id="ai-ops-track" d="M110 54 H317 Q322 54 326 58 L340 72 Q344 76 344 81 V88 Q344 93 340 97 L324 113 Q320 117 315 117 H192"/>
+        <path id="ai-memory-track" d="M110 54 V69 Q110 74 114 78 L127 91 Q131 95 127 99 L113 113 Q109 117 104 117 H21"/>
+        <path id="ai-github-track" d="M21 234 H92"/>
+        <path id="ai-review-track" d="M92 234 H104 Q108 234 111 231 L134 208 Q137 205 142 205 H308"/>
+        <path id="ai-kritika-track" d="M92 234 H104 Q108 234 111 237 L134 260 Q137 263 142 263 H308"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-teal" href="#ai-phone-track"/><use class="metro-teal" href="#ai-ops-track"/>
+        <use class="metro-amber" href="#ai-memory-track"/>
+        <use class="metro-lilac" href="#ai-github-track"/><use class="metro-lilac" href="#ai-review-track"/>
+        <use class="metro-blue" href="#ai-kritika-track"/>
+      </g>
+      <g class="metro-wake" aria-hidden="true" visibility="hidden">
+        <use href="#ai-phone-track"/><use href="#ai-ops-track"/>
+      </g>
+      <g class="metro-directions" aria-hidden="true">
+        <path d="M65 52 l2 2 -2 2 M165 52 l2 2 -2 2 M244 115 l-2 2 2 2 M63 115 l-2 2 2 2 M64 232 l2 2 -2 2 M239 203 l2 2 -2 2 M239 261 l2 2 -2 2"/>
+      </g>
+      <a href="#ai-phone" class="metro-station metro-teal" data-routes="ops memory" transform="translate(21 54)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-8" width="10" height="16" rx="2"/><path class="metro-rack" d="M-1 5 h2"/><text x="-10" y="-15" text-anchor="start">Phone</text>
+      </a>
+      <a href="#ai-pod" class="metro-station metro-teal" data-routes="ops memory" transform="translate(110 54)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-15">Codex pod</text>
+      </a>
+      <a href="#ai-skills" class="metro-station metro-teal" data-routes="ops" transform="translate(213 54)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-15">Skills + wiki</text>
+      </a>
+      <a href="#ai-tools" class="metro-station metro-teal" data-routes="ops" transform="translate(309 54)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-15">Cluster tools</text>
+      </a>
+      <a href="#ai-verify" class="metro-station metro-teal" data-routes="ops" transform="translate(285 117)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Verify</text>
+      </a>
+      <a href="#ai-record" class="metro-station metro-teal" data-routes="ops" transform="translate(192 117)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">Incident note</text>
+      </a>
+      <a href="#ai-memini" class="metro-station metro-amber" data-routes="memory" transform="translate(96 117)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">memini</text>
+      </a>
+      <a href="#ai-api" class="metro-station metro-amber" data-routes="memory" transform="translate(21 117)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-10" y="-12" text-anchor="start">OpenAI API</text>
+      </a>
+      <a href="#ai-pr" class="metro-station metro-lilac" data-routes="review kritika" transform="translate(21 234)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-10" y="-13" text-anchor="start">GitHub PR</text>
+      </a>
+      <a href="#ai-hosted" class="metro-station metro-lilac" data-routes="review" transform="translate(179 205)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Hosted Codex</text>
+      </a>
+      <a href="#ai-findings" class="metro-station metro-lilac" data-routes="review" transform="translate(308 205)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">Findings</text>
+      </a>
+      <a href="#ai-kritika" class="metro-station metro-blue" data-routes="kritika" transform="translate(179 263)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Kritika</text>
+      </a>
+      <a href="#ai-confidence" class="metro-station metro-blue" data-routes="kritika" transform="translate(308 263)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">CI gate</text>
+      </a>
+      <g class="metro-train" aria-hidden="true" visibility="hidden">
+        <rect x="-10" y="-4.5" width="20" height="9" rx="4"/><path d="M2 -2 v4 M6 -1.5 v3"/>
+      </g>
+    </svg>
+    <div class="metro-guide">
+      <p class="metro-guide-label">Station guide</p>
+      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+        <div id="ai-phone"><dt>ChatGPT on my phone</dt><dd>I pair the app with my Codex pod once. When an alert arrives, I send it to that session and can answer approval prompts from the same thread.</dd></div>
+        <div id="ai-pod"><dt>Remote Codex pod</dt><dd>The session runs inside the cluster with a checkout of this repo. I sign Codex in with the OpenAI account that carries my ChatGPT subscription.</dd></div>
+        <div id="ai-skills"><dt>Skills and incident history</dt><dd>Codex starts at the knowledge base index and reads the matching incident or procedure. Repo skills give it the steps and checks for jobs such as a VolSync restore.</dd></div>
+        <div id="ai-tools"><dt>Inspect the cluster</dt><dd>Codex checks Kubernetes events and Flux conditions against Git. The Kubernetes and Flux MCP tools are read-only and ask for approval. Home Assistant has its own MCP connection for home automation.</dd></div>
+        <div id="ai-verify"><dt>Fix and verify</dt><dd>For a Git-managed fix, Codex can prepare a PR and check reconciliation after merge. For a live fix, commands covered by the project rules prompt me in the app. Codex then checks recovery.</dd></div>
+        <div id="ai-record"><dt>Record what worked</dt><dd>After a new fix, Codex offers to record the symptoms, cause, and recovery evidence. The knowledge base’s <code>kb-ingest</code> skill turns the note into a wiki entry for the next investigation.</dd></div>
+        <div id="ai-memini"><dt>Persistent agent memory</dt><dd>The pod connects to memini over MCP to store or recall context across sessions. Memini keeps the memory in a SQLite database on a persistent cluster volume.</dd></div>
+        <div id="ai-api"><dt>OpenAI API</dt><dd>Memini calls OpenAI for embeddings and language-model processing. It uses its own API key supplied by External Secrets. The remote Codex session uses my ChatGPT subscription.</dd></div>
+        <div id="ai-pr"><dt>GitHub pull request</dt><dd>A PR can take two review paths. Hosted Codex reviews the commit on GitHub. Kritika has a separate GitHub App and webhook configured in the cluster.</dd></div>
+        <div id="ai-hosted"><dt>Hosted Codex review</dt><dd>Hosted Codex checks the diff against this repo’s review rules and posts its findings on the pull request. It looks for cluster-specific issues backed by configuration, upstream changes, or CI evidence.</dd></div>
+        <div id="ai-findings"><dt>Review findings</dt><dd>Maintainers can use the findings on the pull request to decide which changes need a fix.</dd></div>
+        <div id="ai-kritika"><dt>Kritika reviewer</dt><dd>The repo configures a GitHub webhook and ChatGPT-backed reviewer in <code>kritika-system</code>. The repo must also be enabled in Kritika’s dashboard. Fork PRs are excluded.</dd></div>
+        <div id="ai-confidence"><dt>Kritika confidence gate</dt><dd>CI requires a Kritika confidence score of at least 4/5 on the current commit of each in-repo Renovate PR. Automatic fixes and PR approvals are disabled.</dd></div>
+      </dl>
+    </div>
+  </div>
+  <p class="schematic-note"><a href="#codex-and-my-chatgpt-subscription">Pair the Codex pod</a> · <a href="#repository-skills">Browse the skills</a> · <a href="#review-and-approval-gates">Read the review and approval gates</a></p>
+</figure>

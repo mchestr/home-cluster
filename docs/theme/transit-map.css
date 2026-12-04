@@ -1,0 +1,212 @@
+.transit-map {
+    --teal-rail: #81e0cf;
+    --amber-rail: #ffb37e;
+    --lilac-rail: #dfd6ff;
+    --blue-rail: #a2ceff;
+    --ink-map: #101d29;
+    --schematic-signal: var(--teal-rail);
+    background-image: none;
+}
+
+.transit-map:has(.metro-amber input:checked) { --schematic-signal: var(--amber-rail); }
+.transit-map:has(.metro-lilac input:checked) { --schematic-signal: var(--lilac-rail); }
+.transit-map:has(.metro-blue input:checked) { --schematic-signal: var(--blue-rail); }
+
+.metro-routes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.8rem;
+    margin: 1.3rem 0;
+    padding: 0;
+    border: 0;
+}
+
+.metro-routes legend,
+.metro-guide-label {
+    color: var(--schematic-muted);
+    font: 600 1.1rem/1.6 var(--mono-font);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.metro-routes legend { padding: 0; }
+.metro-routes[hidden] { display: none; }
+
+.metro-routes label {
+    display: inline-flex;
+    gap: 0.65rem;
+    align-items: center;
+    min-block-size: 3.6rem;
+    color: var(--schematic-fg);
+    font: 600 1.45rem/1.4 var(--display-font);
+    cursor: pointer;
+}
+
+.metro-routes input {
+    width: 1.65rem;
+    height: 1.65rem;
+    margin: 0;
+    accent-color: var(--rail);
+    color-scheme: dark;
+}
+
+.metro-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: stretch;
+    border: 1px solid var(--schematic-line);
+    border-radius: 4px;
+    background-color: var(--ink-map);
+    background-image: radial-gradient(circle, #9ec7d72b 0.8px, transparent 1px);
+    background-size: 14px 14px;
+}
+
+.metro-map {
+    align-self: center;
+    display: block;
+    width: 100%;
+    font-family: var(--display-font);
+}
+
+.metro-area {
+    fill: var(--schematic-muted);
+    font: 600 7px var(--mono-font);
+    text-transform: uppercase;
+    letter-spacing: 1.1px;
+}
+
+.metro-rails {
+    fill: none;
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.metro-teal { --rail: var(--teal-rail); }
+.metro-amber { --rail: var(--amber-rail); }
+.metro-lilac { --rail: var(--lilac-rail); }
+.metro-blue { --rail: var(--blue-rail); }
+.metro-rails use { stroke: var(--rail); }
+.metro-rails use[data-inactive] { opacity: 0.5; }
+
+.metro-wake {
+    fill: none;
+    stroke: #fff9d9;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+
+.metro-target { fill: transparent; }
+
+.metro-directions,
+.metro-rack {
+    fill: none;
+    stroke: var(--ink-map);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.content .metro-map a.metro-station {
+    color: var(--rail, var(--lilac-rail));
+    text-decoration: none;
+    pointer-events: bounding-box;
+}
+
+.metro-stop {
+    fill: var(--ink-map);
+    stroke: currentColor;
+    stroke-width: 2.5;
+}
+
+.metro-transfer { fill: currentColor; }
+.metro-rack { stroke: currentColor; }
+
+.metro-station text {
+    fill: var(--schematic-fg);
+    font-size: 12px;
+    font-weight: 650;
+    text-anchor: middle;
+}
+
+.metro-station text[text-anchor="start"] { text-anchor: start; }
+
+.metro-station:is([aria-current], :hover, :focus-visible) .metro-stop {
+    fill: currentColor;
+    stroke: var(--ink-map);
+    stroke-width: 1;
+    paint-order: stroke;
+}
+
+.metro-station:is([aria-current], :hover, :focus-visible) text {
+    fill: currentColor;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.metro-station:is([aria-current], :hover, :focus-visible) .metro-transfer { fill: var(--ink-map); }
+.metro-station:is([aria-current], :hover, :focus-visible) .metro-rack { stroke: var(--ink-map); }
+
+.metro-train { pointer-events: none; }
+.metro-train rect { fill: #fff9d9; stroke: var(--ink-map); stroke-width: 1.8; }
+.metro-train path { stroke: var(--ink-map); stroke-width: 1.5; }
+.metro-guide {
+    box-sizing: border-box;
+    align-content: center;
+    padding: clamp(1.4rem, 2.7cqi, 2.6rem);
+    border-inline-start: 1px solid var(--schematic-line);
+    background: var(--schematic-face);
+}
+
+.metro-guide-label { margin: 0 0 0.8rem; }
+.metro-guide-stops { margin: 0; }
+.metro-guide-stops div + div { margin-block-start: 1.2rem; }
+.metro-guide-stops div[hidden] { display: none; }
+[data-route] .metro-guide-stops div { margin: 0; }
+
+.metro-guide-stops dt {
+    color: var(--schematic-fg);
+    font: 650 clamp(2rem, 3.2cqi, 2.8rem)/1.12 var(--display-font);
+    letter-spacing: -0.03em;
+}
+
+.metro-guide-stops dd {
+    margin: 0.85rem 0 0;
+    color: var(--schematic-muted);
+    font-size: 1.45rem;
+    line-height: 1.55;
+}
+
+.transit-map:not([data-route]) .metro-layout { grid-template-columns: 1fr; }
+.transit-map:not([data-route]) .metro-map { max-width: 66rem; margin-inline: auto; }
+.transit-map:not([data-route]) .metro-guide { border: 0; border-block-start: 1px solid var(--schematic-line); }
+
+@container schematic (max-width: 56rem) {
+    .metro-layout { grid-template-columns: 1fr; }
+    .metro-guide { border: 0; border-block-start: 1px solid var(--schematic-line); }
+}
+
+@container schematic (max-width: 36rem) {
+    .metro-station text { font-size: 15px; }
+    .metro-area { font-size: 9px; }
+}
+
+@media print {
+    .transit-map {
+        --blue-rail: #285482;
+        --ink-map: #fff;
+        --teal-rail: #086255;
+        --amber-rail: #934109;
+        --lilac-rail: #463a62;
+        break-inside: auto;
+    }
+    .metro-layout { display: block; background: none; }
+    .metro-map { max-height: 65mm; }
+    .metro-routes, .metro-train, .metro-wake, .metro-guide-label { display: none; }
+    .metro-guide { border: 0; }
+    .metro-guide-stops div[hidden] { display: block; }
+    .metro-guide-stops div { break-inside: avoid; }
+    .metro-guide-stops div + div { margin-block-start: 0.9rem; }
+    .transit-map .metro-rails use { opacity: 1; }
+}
