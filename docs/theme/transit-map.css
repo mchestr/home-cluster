@@ -1,13 +1,16 @@
-.schematic--cluster {
-    --app-rail: #81e0cf;
-    --update-rail: #ffb37e;
-    --shared-rail: #dfd6ff;
+.transit-map {
+    --teal-rail: #81e0cf;
+    --amber-rail: #ffb37e;
+    --lilac-rail: #dfd6ff;
+    --blue-rail: #a2ceff;
     --ink-map: #101d29;
-    --schematic-signal: var(--app-rail);
+    --schematic-signal: var(--teal-rail);
     background-image: none;
 }
 
-.schematic--cluster[data-route="update"] { --schematic-signal: var(--update-rail); }
+.transit-map:has(.metro-amber input:checked) { --schematic-signal: var(--amber-rail); }
+.transit-map:has(.metro-lilac input:checked) { --schematic-signal: var(--lilac-rail); }
+.transit-map:has(.metro-blue input:checked) { --schematic-signal: var(--blue-rail); }
 
 .metro-routes {
     display: flex;
@@ -43,11 +46,9 @@
     width: 1.65rem;
     height: 1.65rem;
     margin: 0;
-    accent-color: var(--app-rail);
+    accent-color: var(--rail);
     color-scheme: dark;
 }
-
-.metro-routes input[value="update"] { accent-color: var(--update-rail); }
 
 .metro-layout {
     display: grid;
@@ -81,13 +82,12 @@
     stroke-linejoin: round;
 }
 
-.metro-app { color: var(--app-rail); }
-.metro-update { color: var(--update-rail); }
-.metro-rails use { stroke: currentColor; }
-.metro-shared { color: var(--shared-rail); }
-
-[data-route="app"] .metro-rails .metro-update,
-[data-route="update"] .metro-rails .metro-app { opacity: 0.5; }
+.metro-teal { --rail: var(--teal-rail); }
+.metro-amber { --rail: var(--amber-rail); }
+.metro-lilac { --rail: var(--lilac-rail); }
+.metro-blue { --rail: var(--blue-rail); }
+.metro-rails use { stroke: var(--rail); }
+.metro-rails use[data-inactive] { opacity: 0.5; }
 
 .metro-wake {
     fill: none;
@@ -109,13 +109,10 @@
 }
 
 .content .metro-map a.metro-station {
-    color: var(--shared-rail);
+    color: var(--rail, var(--lilac-rail));
     text-decoration: none;
     pointer-events: bounding-box;
 }
-
-.content .metro-map .metro-station.metro-app { color: var(--app-rail); }
-.content .metro-map .metro-station.metro-update { color: var(--update-rail); }
 
 .metro-stop {
     fill: var(--ink-map);
@@ -181,9 +178,9 @@
     line-height: 1.55;
 }
 
-.schematic--cluster:not([data-route]) .metro-layout { grid-template-columns: 1fr; }
-.schematic--cluster:not([data-route]) .metro-map { max-width: 66rem; margin-inline: auto; }
-.schematic--cluster:not([data-route]) .metro-guide { border: 0; border-block-start: 1px solid var(--schematic-line); }
+.transit-map:not([data-route]) .metro-layout { grid-template-columns: 1fr; }
+.transit-map:not([data-route]) .metro-map { max-width: 66rem; margin-inline: auto; }
+.transit-map:not([data-route]) .metro-guide { border: 0; border-block-start: 1px solid var(--schematic-line); }
 
 @container schematic (max-width: 56rem) {
     .metro-layout { grid-template-columns: 1fr; }
@@ -196,11 +193,12 @@
 }
 
 @media print {
-    .schematic--cluster {
+    .transit-map {
+        --blue-rail: #285482;
         --ink-map: #fff;
-        --app-rail: #086255;
-        --update-rail: #934109;
-        --shared-rail: #463a62;
+        --teal-rail: #086255;
+        --amber-rail: #934109;
+        --lilac-rail: #463a62;
         break-inside: auto;
     }
     .metro-layout { display: block; background: none; }
@@ -210,5 +208,5 @@
     .metro-guide-stops div[hidden] { display: block; }
     .metro-guide-stops div { break-inside: avoid; }
     .metro-guide-stops div + div { margin-block-start: 0.9rem; }
-    .schematic--cluster .metro-rails use { opacity: 1; }
+    .transit-map .metro-rails use { opacity: 1; }
 }
