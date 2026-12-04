@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the pinned Linux amd64 tools, or check their Git checksum records offline.
+# Install the pinned Linux amd64 tools, or check their local checksum records offline.
 set -eu
 
 scripts=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -30,6 +30,19 @@ matches_checksum() {
   result=$(sha256sum < "$1") && [ "${result%% *}" = "$2" ]
 }
 
+download() {
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --retry 3 --connect-timeout 15 --max-time 300 --output "$1" "$2"
+}
+
+extract() {
+  case "$1" in
+    *.zip) unzip -p "$release" "$2" > "$stage/binary" ;;
+    *.tar.gz|*.tar.xz) tar -xOf "$release" -- "$2" > "$stage/binary" ;;
+    *) cp -- "$release" "$stage/binary" ;;
+  esac
+}
+
 install() {
   name=$1
   version=$2
@@ -58,22 +71,60 @@ install() {
   fi
 
   echo "installing $name $version"
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-    --retry 3 --connect-timeout 15 --max-time 300 --output "$release" "$url"
+  download "$release" "$url"
   if ! matches_checksum "$release" "$release_sha"; then
     echo "Release checksum mismatch for $name $version" >&2
     exit 1
   fi
-  case "$url" in
-    *.zip) unzip -p "$release" "$member" > "$stage/binary" ;;
-    *.tar.gz|*.tar.xz) tar -xOf "$release" -- "$member" > "$stage/binary" ;;
-    *) cp -- "$release" "$stage/binary" ;;
-  esac
+  extract "$url" "$member"
   if ! matches_checksum "$stage/binary" "$binary_sha"; then
     echo "Executable checksum mismatch for $name $version" >&2
     exit 1
   fi
   chmod 0755 "$stage/binary"
+  mv -T -- "$stage/binary" "$target"
+}
+
+install_upstream_checked() {
+  name=$1
+  version=$2
+  url=$3
+  member=$4
+  checksums_url=$5
+  checksums_member=$6
+  [ "$check_only" = false ] || return 0
+  target=$bin/$name
+  rm -f -- "$bin/.${name}ver"
+  if [ ! -L "$target" ] && [ -f "$target" ] && [ -x "$target" ] &&
+      [ "$("$target" --version 2>/dev/null)" = "${version#v}" ]; then
+    return 0
+  fi
+
+  echo "installing $name $version"
+  checksums=$stage/checksums
+  download "$checksums" "$checksums_url"
+  if ! release_sha=$(awk -v member="$checksums_member" '
+    $2 == member {
+      if (++count > 1 || NF != 2 ||
+          length($1) != 64 || $1 ~ /[^0-9a-f]/) exit 1
+      print $1
+    }
+    END { if (count != 1) exit 1 }
+  ' "$checksums"); then
+    echo "Missing or invalid upstream checksum for $name $version" >&2
+    exit 1
+  fi
+  download "$release" "$url"
+  if ! matches_checksum "$release" "$release_sha"; then
+    echo "Release checksum mismatch for $name $version" >&2
+    exit 1
+  fi
+  extract "$url" "$member"
+  chmod 0755 "$stage/binary"
+  if [ "$("$stage/binary" --version 2>/dev/null)" != "${version#v}" ]; then
+    echo "Executable version mismatch for $name $version" >&2
+    exit 1
+  fi
   mv -T -- "$stage/binary" "$target"
 }
 
@@ -85,8 +136,9 @@ install flux-operator-mcp "$FLUX_OPERATOR_VERSION" \
   "$GH/controlplaneio-fluxcd/flux-operator/releases/download/$FLUX_OPERATOR_VERSION/flux-operator-mcp_${FLUX_OPERATOR_VERSION#v}_linux_amd64.tar.gz" flux-operator-mcp
 install talosctl "$TALOS_VERSION" \
   "$GH/siderolabs/talos/releases/download/$TALOS_VERSION/talosctl-linux-amd64"
-install task "$TASK_VERSION" \
-  "$GH/go-task/task/releases/download/$TASK_VERSION/task_linux_amd64.tar.gz" task
+install_upstream_checked task "$TASK_VERSION" \
+  "$GH/go-task/task/releases/download/$TASK_VERSION/task_linux_amd64.tar.gz" task \
+  "$GH/go-task/task/releases/download/$TASK_VERSION/task_checksums.txt" task_linux_amd64.tar.gz
 install gh "$GH_VERSION" \
   "$GH/cli/cli/releases/download/$GH_VERSION/gh_${GH_VERSION#v}_linux_amd64.tar.gz" "gh_${GH_VERSION#v}_linux_amd64/bin/gh"
 install helm "$HELM_VERSION" \
