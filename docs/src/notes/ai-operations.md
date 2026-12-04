@@ -37,7 +37,7 @@ The skills in this repo carry the steps Codex should follow for repeated work, s
 | Gate | What happens |
 | --- | --- |
 | Hosted Codex review | Codex reviews PRs against the repo's [Code Review Rules](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md#code-review-rules). The rules ask for cluster-specific findings supported by upstream notes, config, or CI evidence. |
-| Renovate review confidence | The required `Kritika Gate` follows the latest trusted `Kritika / Review` status on the current commit of each in-repo Renovate PR. It requires at least 4/5 confidence, updates again when Kritika re-reviews the same commit, and accepts a carried score only when the patch is unchanged. |
+| Renovate review confidence | Kritika publishes `Kritika / Review` on the current commit. Its native confidence gate applies a 4/5 threshold to in-repo Renovate PRs. GitHub enforces the status alongside `CI Success`. |
 | Render and merge checks | Flate renders the manifests and Helm releases. Flux Diff shows what would change in the cluster. [Renovate's package rules](https://github.com/mchestr/home-cluster/blob/main/.renovaterc.json5) decide which updates can automerge after CI and which need a manual merge. |
 | Live cluster approvals | The in-cluster Codex server asks before actions that match [project approval rules](https://github.com/mchestr/home-cluster/blob/main/.codex/rules/default.rules), including common cluster writes and Git pushes. Kubernetes and Flux Operator MCP tools run in read-only mode and prompt for approval. |
 
@@ -58,4 +58,4 @@ The Codex pod holds privileged cluster credentials, so the [runtime setup runboo
 
 [Kritika](https://github.com/home-operations/kritika) runs in the `kritika-system` namespace. Its GitHub App receives pull request webhooks, and the ChatGPT-backed reviewer uses the repository index to review changes in context and post a summary and inline findings. Enable this repo in Kritika’s dashboard before requesting reviews. [Kritika manifests](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/kritika-system/kritika)
 
-The configuration excludes forks and selects this repo’s Renovate bot PRs for a confidence gate. Automatic fixes and PR approvals are disabled. CI checks the Kritika result as described in [Review and approval gates](#review-and-approval-gates). [Kritika review settings](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/kritika-system/kritika/app/helmrelease.yaml)
+The configuration excludes forks and selects this repo’s Renovate bot PRs for a confidence gate. Automatic fixes and PR approvals are disabled. [Kritika review settings](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/kritika-system/kritika/app/helmrelease.yaml)

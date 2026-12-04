@@ -82,7 +82,7 @@ I use AI for most day-to-day work on this cluster, including troubleshooting, de
 - The [knowledge base](https://github.com/mchestr/knowledgebase) gives Codex past incidents and procedures to consult. We use its `kb-ingest` skill to record new fixes and what confirmed recovery.
 - [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) reports advisory findings on pull requests, and live operations have [separate approval rules](.codex/rules/default.rules).
 - [memini](kubernetes/apps/ai/memini/) stores persistent agent memory and calls the OpenAI API for embeddings and language-model processing.
-- [Kritika](https://github.com/home-operations/kritika) is the required review gate for Renovate pull requests. Its verdict follows every trusted status update on the current commit; see the [retry procedure](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review).
+- Kritika publishes the `Kritika / Review` merge check and applies a confidence threshold to Renovate pull requests. [Retry a Kritika review](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review)
 
 ### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.gif" alt="🤖" width="16" height="16"> Automation
 

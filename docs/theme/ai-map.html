@@ -94,7 +94,7 @@
         <div id="ai-hosted"><dt>Hosted Codex review</dt><dd>Hosted Codex checks the diff against this repo’s review rules and posts its findings on the pull request. It looks for cluster-specific issues backed by configuration, upstream changes, or CI evidence.</dd></div>
         <div id="ai-findings"><dt>Advisory findings</dt><dd>Hosted Codex posts findings for maintainers to consider during review.</dd></div>
         <div id="ai-kritika"><dt>Kritika reviewer</dt><dd>The repo configures a GitHub webhook and ChatGPT-backed reviewer in <code>kritika-system</code>. The repo must also be enabled in Kritika’s dashboard. Fork PRs are excluded.</dd></div>
-        <div id="ai-confidence"><dt>Renovate review gate</dt><dd>For in-repo Renovate PRs, the required Kritika gate follows the latest trusted review status and requires a confidence score of at least 4/5. After a rebase, Kritika can carry the score forward if the patch is unchanged.</dd></div>
+        <div id="ai-confidence"><dt>Renovate review gate</dt><dd>GitHub requires Kritika’s review status alongside CI Success. Kritika applies a confidence threshold of 4/5 to in-repo Renovate PRs and can carry forward a score after an unchanged rebase.</dd></div>
       </dl>
     </div>
   </div>
