@@ -64,8 +64,11 @@ Only enable MCP writes after you verify that the app requests approval for a wri
 ## Tool updates
 
 The installer mounts only the tool directory from the home volume. Only the Codex container receives the Kubernetes API token.
-At startup the installer checks each executable against `resources/tools.sha256`. It downloads a replacement when verification fails.
-It checks the download and the extracted executable before it replaces the installed file.
+At startup the installer checks most executables against `resources/tools.sha256`. It downloads a replacement when verification fails.
+For Task, it gets `task_checksums.txt` from the pinned release and checks the archive before installation.
+It also checks the Task version before it replaces the installed file.
+
+For tools in `resources/tools.sha256`:
 
 1. Update the tool version in `resources/tools.env`.
 2. Verify the Linux amd64 release file against the publisher's release digest.
@@ -73,7 +76,13 @@ It checks the download and the extracted executable before it replaces the insta
 4. Update the matching version and both digests in `resources/tools.sha256`.
 5. Run `sh kubernetes/apps/ai/codex/app/resources/install-tools.sh --check-lock` from the repository root.
 
-The checksum file covers the 13 native tools. The two npm packages have separate version pins in `resources/tools.env`.
+For Task:
+
+1. Update `TASK_VERSION` in `resources/tools.env`.
+2. Run the Codex startup test.
+
+The checksum file covers 12 native tools. Task uses its upstream checksum file.
+The two npm packages have separate version pins in `resources/tools.env`.
 
 Flux manages the scripts ConfigMap separately from the Helm release.
 To roll back an installer change, revert both the scripts and their container image together in Git.
