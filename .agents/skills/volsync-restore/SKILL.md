@@ -68,6 +68,9 @@ ACCESS_MODES=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=j
 STORAGE_CLASS_NAME=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath='{.spec.restic.storageClassName}')
 PUID=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath='{.spec.restic.moverSecurityContext.runAsUser}')
 PGID=$(kubectl --namespace "$NS" get "replicationsource/$APP" --output=jsonpath='{.spec.restic.moverSecurityContext.runAsGroup}')
+existing_destination=$(kubectl --namespace "$NS" get "replicationdestination/$APP-manual" \
+  --ignore-not-found --output=name)
+[ -z "$existing_destination" ]
 
 flux --namespace "$NS" suspend kustomization "$APP"
 flux --namespace "$NS" suspend helmrelease "$APP"

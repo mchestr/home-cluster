@@ -10,17 +10,15 @@ bin=${CODEX_TOOLS_BIN_DIR:-/home/codex/.local/bin}
 GH=https://github.com
 
 case "$#:${1:-}" in
-  0:) check_only=false; cleanup_only=false ;;
-  1:--check-lock) check_only=true; cleanup_only=false ;;
-  1:--cleanup-only) check_only=false; cleanup_only=true ;;
-  *) echo "usage: $0 [--check-lock|--cleanup-only]" >&2; exit 2 ;;
+  0:) check_only=false ;;
+  1:--check-lock) check_only=true ;;
+  *) echo "usage: $0 [--check-lock]" >&2; exit 2 ;;
 esac
 
 if [ "$check_only" = false ]; then
   mkdir -p -- "$bin"
   # Remove Task from an existing tools volume.
   rm -f -- "$bin/task" "$bin/.taskver"
-  [ "$cleanup_only" = false ] || exit 0
   # The final rename must stay on the same filesystem as the executable.
   stage=$(mktemp -d -- "$bin/.install-tools.XXXXXXXX")
   trap 'rm -rf -- "$stage"' EXIT
