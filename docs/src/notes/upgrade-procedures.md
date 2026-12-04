@@ -72,13 +72,19 @@ Images and OCI charts outside Docker Hub have no minimum age.
 Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations usually require a manual merge.
 Renovate major updates and Grafana dashboard revisions can automerge. The package rules in `.renovaterc.json5` define the exceptions.
 
-On Renovate pull requests, CI waits for `mchesterbot[bot]` to report `Kritika / Review` for the current commit with a confidence score of at least 4/5. Kritika can reuse a passing score when it verifies that a rebase left the patch unchanged. CI still tests the updated branch.
+On Renovate pull requests, the required `Kritika Gate` follows the latest `Kritika / Review` status that `bortybot[bot]` published for the current commit. It requires a confidence score of at least 4/5 and updates again when Kritika re-reviews the same commit. Kritika can reuse a passing score when it verifies that a rebase left the patch unchanged. `CI Success` separately tests the updated branch. See [AI Operations](ai-operations.md#review-and-approval-gates) for how the review fits into CI and Renovate's merge policy.
+
+### Roll out the Kritika gate
+
+The [Main CI Success ruleset](https://github.com/mchestr/home-cluster/rules/28702630) must require branches to be up to date before merging. Enable that strict setting for `CI Success` and confirm the effective rule on `main` before merging the workflow rollout.
+
+After the workflow is on `main`, add `Kritika Gate` to the same required-status ruleset. Rerun CI on each open non-Renovate pull request so it receives the not-required verdict. For every open Renovate pull request, request a fresh Kritika review and rerun CI. Confirm that both `CI Success` and `Kritika Gate` are required and current before allowing automerge.
 
 ### Retry a Kritika review
 
 1. Check the `Kritika / Review` commit status and the [Kritika dashboard](https://kritika.chestr.dev) for review failures or exhausted plan usage.
-2. Comment `@mchesterbot review` to request a fresh review of the current commit.
-3. Rerun the failed CI jobs after Kritika posts a passing status.
+2. Comment `@bortybot review` to request a fresh review of the current commit.
+3. The `Kritika Gate` updates automatically when Kritika publishes the new status. Rerun CI only when `CI Success` itself is stale or failed.
 
 To force a reconcile after merging:
 

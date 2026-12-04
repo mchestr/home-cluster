@@ -66,14 +66,14 @@
       <a href="#ai-hosted" class="metro-station metro-lilac" data-routes="review" transform="translate(179 205)">
         <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Hosted Codex</text>
       </a>
-      <a href="#ai-ci" class="metro-station metro-lilac" data-routes="review" transform="translate(308 205)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">CI gate</text>
+      <a href="#ai-findings" class="metro-station metro-lilac" data-routes="review" transform="translate(308 205)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">Findings</text>
       </a>
       <a href="#ai-kritika" class="metro-station metro-blue" data-routes="kritika" transform="translate(179 263)">
         <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Kritika</text>
       </a>
       <a href="#ai-confidence" class="metro-station metro-blue" data-routes="kritika" transform="translate(308 263)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">Confidence</text>
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">CI gate</text>
       </a>
       <g class="metro-train" aria-hidden="true" visibility="hidden">
         <rect x="-10" y="-4.5" width="20" height="9" rx="4"/><path d="M2 -2 v4 M6 -1.5 v3"/>
@@ -92,9 +92,9 @@
         <div id="ai-api"><dt>OpenAI API</dt><dd>Memini calls OpenAI for embeddings and language-model processing. It uses its own API key supplied by External Secrets. The remote Codex session uses my ChatGPT subscription.</dd></div>
         <div id="ai-pr"><dt>GitHub pull request</dt><dd>A PR can take two review paths. Hosted Codex reviews the commit on GitHub. Kritika has a separate GitHub App and webhook configured in the cluster.</dd></div>
         <div id="ai-hosted"><dt>Hosted Codex review</dt><dd>Hosted Codex checks the diff against this repo’s review rules and posts its findings on the pull request. It looks for cluster-specific issues backed by configuration, upstream changes, or CI evidence.</dd></div>
-        <div id="ai-ci"><dt>Renovate review gate</dt><dd>For in-repo Renovate PRs, CI waits for hosted Codex to finish reviewing the current commit. Findings are advisory. A new commit needs a fresh review.</dd></div>
+        <div id="ai-findings"><dt>Advisory findings</dt><dd>Hosted Codex posts findings for maintainers to consider during review.</dd></div>
         <div id="ai-kritika"><dt>Kritika reviewer</dt><dd>The repo configures a GitHub webhook and ChatGPT-backed reviewer in <code>kritika-system</code>. The repo must also be enabled in Kritika’s dashboard. Fork PRs are excluded.</dd></div>
-        <div id="ai-confidence"><dt>Kritika confidence gate</dt><dd>Kritika’s configuration selects this repo’s Renovate bot PRs for a confidence check with a threshold of 4. Automatic fixes and PR approvals are disabled.</dd></div>
+        <div id="ai-confidence"><dt>Renovate review gate</dt><dd>For in-repo Renovate PRs, the required Kritika gate follows the latest trusted review status and requires a confidence score of at least 4/5. After a rebase, Kritika can carry the score forward if the patch is unchanged.</dd></div>
       </dl>
     </div>
   </div>

@@ -1,0 +1,99 @@
+[
+  {
+    "name": "missing status",
+    "expected": "missing",
+    "expected_id": null,
+    "statuses": []
+  },
+  {
+    "name": "pending review",
+    "expected": "pending",
+    "expected_id": 1,
+    "statuses": [
+      {"id": 1, "context": "Kritika / Review", "state": "pending", "description": "kritika: review in progress", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "four of five with no findings",
+    "expected": "success",
+    "expected_id": 2,
+    "statuses": [
+      {"id": 2, "context": "Kritika / Review", "state": "success", "description": "kritika: confidence 4/5, no findings", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "five of five with findings",
+    "expected": "success",
+    "expected_id": 3,
+    "statuses": [
+      {"id": 3, "context": "Kritika / Review", "state": "success", "description": "kritika: confidence 5/5, 2 finding(s)", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "carried score for unchanged patch",
+    "expected": "success",
+    "expected_id": 4,
+    "statuses": [
+      {"id": 4, "context": "Kritika / Review", "state": "success", "description": "kritika: confidence 4/5, skipped (patch unchanged since the last review)", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "explicit failure",
+    "expected": "failure",
+    "expected_id": 5,
+    "statuses": [
+      {"id": 5, "context": "Kritika / Review", "state": "failure", "description": "kritika: confidence 2/5, review failed", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "review error",
+    "expected": "failure",
+    "expected_id": 6,
+    "statuses": [
+      {"id": 6, "context": "Kritika / Review", "state": "error", "description": "kritika: provider error", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "quota-capped success",
+    "expected": "failure",
+    "expected_id": 7,
+    "statuses": [
+      {"id": 7, "context": "Kritika / Review", "state": "success", "description": "kritika: skipped (plan usage capped)", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "unscored success",
+    "expected": "failure",
+    "expected_id": 8,
+    "statuses": [
+      {"id": 8, "context": "Kritika / Review", "state": "success", "description": "kritika: review skipped", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "spoofed publisher is ignored",
+    "expected": "failure",
+    "expected_id": 9,
+    "statuses": [
+      {"id": 10, "context": "Kritika / Review", "state": "success", "description": "kritika: confidence 5/5, no findings", "creator": {"id": 999}},
+      {"id": 9, "context": "Kritika / Review", "state": "failure", "description": "kritika: confidence 2/5, review failed", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "newer trusted failure wins",
+    "expected": "failure",
+    "expected_id": 12,
+    "statuses": [
+      {"id": 12, "context": "Kritika / Review", "state": "failure", "description": "kritika: confidence 2/5, review failed", "creator": {"id": 105906096}},
+      {"id": 11, "context": "Kritika / Review", "state": "success", "description": "kritika: confidence 5/5, no findings", "creator": {"id": 105906096}}
+    ]
+  },
+  {
+    "name": "same-sha capped rereview revokes pass",
+    "expected": "failure",
+    "expected_id": 14,
+    "statuses": [
+      {"id": 14, "context": "Kritika / Review", "state": "success", "description": "kritika: skipped (plan usage capped)", "creator": {"id": 105906096}},
+      {"id": 13, "context": "Kritika / Review", "state": "success", "description": "kritika: confidence 5/5, no findings", "creator": {"id": 105906096}}
+    ]
+  }
+]

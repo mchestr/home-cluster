@@ -88,7 +88,7 @@ spec:
         gate:
           when:
             - name: renovate
-              expr: '!pr.fork && pr.bot && pr.author == "mchesterbot[bot]" && pr.headRef.startsWith("renovate/")'
+              expr: '!pr.fork && pr.bot && pr.author == "bortybot[bot]" && pr.headRef.startsWith("renovate/")'
       trigger:
         exclude:
           - name: forks
