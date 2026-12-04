@@ -9,6 +9,7 @@ Home Kubernetes cluster running on 3x MS-01 (i9-13900H, 96GB RAM) nodes (`m0`, `
 ## Common Commands
 
 All operations use [go-task](https://taskfile.dev). Run `task` to list all available tasks.
+The in-cluster Codex container does not install Task. There, use direct commands from its README and repository skills.
 
 **Flux / Kubernetes:**
 ```sh

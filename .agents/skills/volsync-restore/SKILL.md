@@ -13,7 +13,7 @@ The `volsync` component backs up the PVC of an app to Cloudflare R2 with Restic 
    - The app is a Deployment or a StatefulSet.
    - The app has only one PVC.
 2. Run `kubectl --namespace <namespace> get replicationsource <app>`. If it does not exist, stop.
-3. Run `kubectl --namespace volsync-system get deployment volsync`. If it has 0 replicas, resume VolSync:
+3. Run `kubectl --namespace volsync-system get deployment volsync`. If it has 0 replicas, ask the owner before you resume VolSync:
    - Run `flux --namespace volsync-system resume kustomization volsync`.
    - Run `flux --namespace volsync-system resume helmrelease volsync`.
    - Run `kubectl --namespace volsync-system scale deployment volsync --replicas 2`.
@@ -49,6 +49,28 @@ WARNING: The restore replaces the data on the PVC. It deletes the files that are
 ```sh
 set -euo pipefail
 export APP=<app> NS=<namespace> PREVIOUS=<n>
+suspended=false
+
+recover_on_failure() {
+  rc=$?
+  trap - EXIT
+  if [ "$rc" -ne 0 ] && [ "$suspended" = true ]; then
+    set +e
+    destination=$(kubectl --namespace "$NS" get "replicationdestination/$APP-manual" \
+      --ignore-not-found --output=name)
+    destination_status=$?
+    if [ "$destination_status" -eq 0 ] && [ -z "$destination" ]; then
+      if [ "$controller" = cronjob ]; then
+        kubectl --namespace "$NS" patch "cronjob/$APP" --type merge --patch '{"spec":{"suspend":false}}'
+      fi
+      flux --namespace "$NS" resume kustomization "$APP"
+      flux --namespace "$NS" resume helmrelease "$APP"
+      flux --namespace "$NS" reconcile helmrelease "$APP" --force
+    fi
+  fi
+  exit "$rc"
+}
+trap recover_on_failure EXIT
 
 controller=""
 for kind in deployment statefulset cronjob; do
@@ -73,6 +95,7 @@ existing_destination=$(kubectl --namespace "$NS" get "replicationdestination/$AP
 [ -z "$existing_destination" ]
 
 flux --namespace "$NS" suspend kustomization "$APP"
+suspended=true
 flux --namespace "$NS" suspend helmrelease "$APP"
 if [ "$controller" = cronjob ]; then
   kubectl --namespace "$NS" patch "cronjob/$APP" --type merge --patch '{"spec":{"suspend":true}}'
@@ -104,12 +127,13 @@ fi
 flux --namespace "$NS" resume kustomization "$APP"
 flux --namespace "$NS" resume helmrelease "$APP"
 flux --namespace "$NS" reconcile helmrelease "$APP" --force
+suspended=false
 if [ "$controller" != cronjob ]; then
   kubectl --namespace "$NS" wait pod --for=condition=ready --selector="$selector" --timeout=5m
 fi
 ```
 
-11. If the script fails, stop and tell the owner. The app can stay suspended with 0 replicas.
+11. If the script fails before it creates the ReplicationDestination, it resumes the app. Otherwise, the app stays suspended.
 12. Run `kubectl --namespace <namespace> get replicationdestination,job,pod` to find the restore Job.
 13. Read the events and the logs of the restore Job to find the cause.
 
