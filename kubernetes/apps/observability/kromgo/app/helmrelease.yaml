@@ -83,7 +83,7 @@ spec:
       # Only the external gateway reaches this pod.
       app:
         controller: kromgo
-        policyTypes: [Ingress]
+        policyTypes: [Ingress, Egress]
         rules:
           ingress:
             - from:
@@ -96,6 +96,26 @@ spec:
               ports:
                 - protocol: TCP
                   port: *port
+          egress:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - protocol: UDP
+                  port: 53
+                - protocol: TCP
+                  port: 53
+            - to:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: prometheus
+              ports:
+                - protocol: TCP
+                  port: 9090
       # Cross-node gateway traffic is SNATed to the node, which Cilium sees as the
       # kube-apiserver entity on this all-control-plane cluster (see waitlist).
       cilium:

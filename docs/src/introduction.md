@@ -23,31 +23,7 @@
 
 ## How the cluster fits together
 
-<figure class="schematic schematic--cluster" aria-labelledby="gitops-diagram">
-  <figcaption class="schematic-caption">
-    <strong id="gitops-diagram">From commit to cluster</strong>
-    <button type="button" class="schematic-play" data-diagram-play hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a change</button>
-  </figcaption>
-  <ol class="schematic-flow" role="list" aria-label="GitOps reconciliation">
-    <li class="schematic-node">
-      <i class="schematic-icon fa fa-code-fork" aria-hidden="true"></i>
-      <div><strong>Git repository</strong><span>Desired state in <code>kubernetes/</code></span></div>
-      <span class="schematic-wire" aria-hidden="true"></span>
-    </li>
-    <li class="schematic-node">
-      <i class="schematic-icon fa fa-refresh" aria-hidden="true"></i>
-      <div><strong>Flux CD</strong><span>Reconciles the manifests</span></div>
-      <span class="schematic-wire" aria-hidden="true"></span>
-    </li>
-    <li class="schematic-node schematic-node--rack">
-      <div><strong>Kubernetes</strong><span>Talos control plane</span></div>
-      <ul class="schematic-bays" role="list" aria-label="Control-plane nodes">
-        <li>m0</li><li>m1</li><li>m2</li>
-      </ul>
-    </li>
-  </ol>
-  <p class="schematic-note"><a href="notes/application-deployment.html">Follow an app deployment</a> to see what Flux applies along the way.</p>
-</figure>
+{{#include ../theme/gitops-map.html}}
 
 <ul class="section-links">
   <li><a href="notes/networking.html">Networking</a></li>

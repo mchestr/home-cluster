@@ -2,31 +2,9 @@
 
 I use AI for most of the day-to-day work on this cluster. The most useful part is the [Codex pod](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/codex) running inside it. From the ChatGPT app on my phone, I can hand Codex an alert and let it investigate, propose a fix, and verify recovery.
 
-## Run the cluster from my phone
+{{#include ../../theme/ai-map.html}}
 
-<figure class="schematic schematic--remote" aria-labelledby="remote-diagram">
-  <figcaption class="schematic-caption">
-    <strong id="remote-diagram">Phone to cluster</strong>
-    <button type="button" class="schematic-play" data-diagram-play hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a request</button>
-  </figcaption>
-  <ol class="schematic-flow" role="list" aria-label="Remote operations workflow">
-    <li class="schematic-node">
-      <i class="schematic-icon schematic-icon--phone fa fa-mobile" aria-hidden="true"></i>
-      <div><strong>ChatGPT app</strong><span>Send an alert or approve a live action</span></div>
-      <span class="schematic-wire" aria-hidden="true"></span>
-    </li>
-    <li class="schematic-node">
-      <i class="schematic-icon fa fa-terminal" aria-hidden="true"></i>
-      <div><strong>Codex pod</strong><span>Checks Kubernetes and Flux against Git</span></div>
-      <span class="schematic-wire" aria-hidden="true"></span>
-    </li>
-    <li class="schematic-node">
-      <i class="schematic-icon fa fa-book" aria-hidden="true"></i>
-      <div><strong>Verify and record</strong><span>Check recovery, then capture the fix</span></div>
-    </li>
-  </ol>
-  <p class="schematic-note">Follow the <a href="#repository-skills">repo skills</a> for repeatable steps and use the <a href="#how-we-document-fixes">knowledge base</a> for incident history.</p>
-</figure>
+## Run the cluster from my phone
 
 The pod can inspect Kubernetes and Flux directly. Codex can look at events, logs, and reconciliation status, then compare what it finds with the manifests and past incidents. For a Git-managed fix it can prepare a pull request. For a live fix it follows the project's [approval rules](#review-and-approval-gates), and I can respond to approval prompts in the app. The [`ops` agent](https://github.com/mchestr/home-cluster/blob/main/.codex/agents/ops.toml) is configured for Kubernetes and Flux diagnosis.
 
@@ -74,6 +52,10 @@ The Codex pod holds privileged cluster credentials, so the [runtime setup runboo
 | [memini](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/memini) | Stores persistent agent memory in the cluster. It calls the OpenAI API for embeddings and language-model processing. |
 | [Knowledge base](https://github.com/mchestr/knowledgebase) | Keeps incident notes and reusable procedures in Git for agents and humans to consult. |
 
-## Kritika (planned)
+<span id="kritika-planned"></span>
 
-I plan to set up [Kritika](https://github.com/home-operations/kritika), a repository-aware AI pull request reviewer. It indexes the repository so it can review a diff in the context of related code, then posts a summary and inline findings.
+## Kritika
+
+The repo defines Kritika in the `kritika-system` namespace. Its GitHub App receives pull request webhooks, and the reviewer uses the ChatGPT provider. Enabling this repo in Kritika’s dashboard is a separate setup step. [Kritika manifests](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/kritika-system/kritika)
+
+The configuration excludes forks and selects this repo’s Renovate bot PRs for a confidence gate. Automatic fixes and PR approvals are disabled. GitHub CI separately checks whether hosted Codex finished reviewing the current Renovate commit. [Kritika review settings](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/kritika-system/kritika/app/helmrelease.yaml)
