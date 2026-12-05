@@ -79,6 +79,35 @@ spec:
                 memory: 32Mi
               limits:
                 memory: 128Mi
+          rpc-guard:
+            image:
+              repository: docker.io/nousresearch/hermes-agent
+              tag: v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+            command: ["/opt/hermes/.venv/bin/python", "/scripts/rpc-guard.py"]
+            env:
+              PYTHONDONTWRITEBYTECODE: "1"
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - /opt/hermes/.venv/bin/python
+                      - -c
+                      - |
+                        import socket
+                        with socket.create_connection(("127.0.0.1", 18081), timeout=1):
+                            pass
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+            securityContext: *containerSecurity
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
 
     defaultPodOptions:
       automountServiceAccountToken: false
@@ -159,6 +188,14 @@ spec:
           signal-cli:
             proxy:
               - path: /etc/caddy
+                readOnly: true
+      rpc-guard-scripts:
+        type: configMap
+        name: signal-cli-rpc-guard
+        advancedMounts:
+          signal-cli:
+            rpc-guard:
+              - path: /scripts
                 readOnly: true
       proxy-tls:
         type: custom

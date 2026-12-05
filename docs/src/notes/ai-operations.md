@@ -59,7 +59,7 @@ To roll back webhook delivery, first remove the Hermes webhook and wait for Aler
 
 ## Signal for Hermes
 
-The Signal daemon runs in its own pod with a loopback-only administration endpoint. Hermes verifies the proxy's dedicated TLS certificate over a private ClusterIP. Cilium limits outbound traffic to CoreDNS lookups for the pinned Signal client's service names and TCP 443 to those names. VolSync backs up the Signal device state daily through the cluster's encrypted Restic repository.
+The Signal daemon runs in its own pod with a loopback-only administration endpoint. Hermes verifies the proxy's dedicated TLS certificate over a private ClusterIP. The proxy accepts only health and event reads plus text messaging, typing, reaction, and contact lookup calls. Device enrollment and account administration require the Kubernetes port forward below. Cilium limits outbound traffic to CoreDNS lookups for the pinned Signal client's service names and TCP 443 to those names. VolSync backs up the Signal device state daily through the cluster's encrypted Restic repository.
 
 Add `SIGNAL_ACCOUNT` and `SIGNAL_ALLOWED_USERS` to the `hermes` item in the Kubernetes vault. Use international phone numbers with the leading `+`. For **Note to Self**, set both fields to the number registered in the Signal app. For a separate bot number, set `SIGNAL_ACCOUNT` to the bot number and `SIGNAL_ALLOWED_USERS` to the human sender's number or Signal account UUID. Use the UUID when Signal hides the sender's number. Hermes reloads when the secret syncs. [Hermes Signal setup](https://github.com/NousResearch/hermes-agent/blob/v0.23.6/website/docs/user-guide/messaging/signal.md)
 
