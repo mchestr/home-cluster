@@ -49,6 +49,8 @@ The **Alertmanager triage** job checks Alertmanager every two minutes for active
 
 Find reports titled **Alertmanager triage** under **Sessions → Automation**. Bring a report into an interactive Hermes chat with the `alertmanager-triage` skill to investigate further. Hermes presents the exact change and waits for approval before applying it. Git-managed fixes go through a PR. [Hermes Sessions](https://hermes.chestr.dev/sessions)
 
+If **Alertmanager triage** is missing from Cron, check `kubectl -n ai logs deploy/hermes -c setup` for a registration error. Hermes chat remains available during a registration failure.
+
 To stop polling, pause **Alertmanager triage** in Cron. Pause it before rolling back the manifests, because the job record lives on the Hermes volume.
 
 ## AI services
