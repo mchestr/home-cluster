@@ -1,0 +1,39 @@
+# Keys that Git owns. bootstrap.sh merges them over /opt/data/config.yaml on
+# every start. Other settings and the Hermes OAuth login stay on the PVC.
+# Hermes passes only the env of a server entry to its subprocess, so each
+# stdio server sets KUBECONFIG here.
+# An untrusted MCP server asks for approval before every write-capable tool
+# call. This is the same guard as the Claude Code permission mode.
+model:
+  default: gpt-6-sol
+  provider: openai-codex
+auth:
+  adopt_external_logins: false
+terminal:
+  cwd: /opt/data/home-cluster
+approvals:
+  mode: manual
+  deny:
+    - "git push --force*"
+mcp_servers:
+  kubernetes:
+    trust: untrusted
+    command: npx
+    args: ["-y", "kubernetes-mcp-server@${KUBERNETES_MCP_SERVER_VERSION}"]
+    env:
+      KUBECONFIG: /opt/data/home/.kube/config
+  flux-operator:
+    trust: untrusted
+    command: flux-operator-mcp
+    args: ["serve"]
+    env:
+      KUBECONFIG: /opt/data/home/.kube/config
+  memini:
+    url: http://memini.ai.svc.cluster.local:8080/mcp
+    headers:
+      Authorization: "Bearer ${MEMINI_API_KEY}"
+  home-assistant:
+    trust: untrusted
+    url: http://home-assistant.default.svc.cluster.local:8123/api/mcp/assist
+    headers:
+      Authorization: "Bearer ${HASS_TOKEN}"
