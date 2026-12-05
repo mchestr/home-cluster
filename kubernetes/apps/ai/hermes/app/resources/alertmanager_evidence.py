@@ -3,8 +3,8 @@
 import http.client
 import json
 import re
+import signal
 import ssl
-import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
@@ -24,6 +24,7 @@ NAMESPACE = re.compile(DNS_LABEL)
 IDENTIFIER = re.compile(r"[a-zA-Z_][a-zA-Z0-9_.:-]{0,127}")
 REASON = re.compile(r"[a-zA-Z][a-zA-Z0-9_]{0,79}")
 FINGERPRINT = re.compile(r"[a-f0-9]{16}")
+UID = re.compile(r"[a-zA-Z0-9-]{1,128}")
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)")
 NAME_LABELS = (
     "namespace", "exported_namespace", "obj_namespace", "app", "name", "obj_name", "pod", "node", "container",
@@ -76,23 +77,25 @@ class EvidenceUnavailable(RuntimeError):
     """The source did not provide a usable response."""
 
 
+def _request_timed_out(_signal, _frame):
+    raise EvidenceUnavailable("request timed out")
+
+
 def _get_json(connection, path, headers=None):
     """Read a single JSON response without redirects or proxy settings."""
-    deadline = time.monotonic() + TIMEOUT
+    # The collector runs in the main thread of a dedicated Linux cron subprocess.
+    # The socket timeout alone lets a slow stream of headers postpone the deadline.
+    previous_handler = signal.signal(signal.SIGALRM, _request_timed_out)
     try:
+        signal.setitimer(signal.ITIMER_REAL, TIMEOUT)
         connection.request("GET", path, headers={"Accept": "application/json", **(headers or {})})
         with connection.getresponse() as response:
             if response.status != 200:
                 raise EvidenceUnavailable(f"HTTP {response.status}")
-            body = bytearray()
-            while time.monotonic() < deadline:
-                chunk = response.read1(min(65536, MAX_BYTES + 1 - len(body)))
-                if not chunk:
-                    return json.loads(body)
-                body.extend(chunk)
-                if len(body) > MAX_BYTES:
-                    raise EvidenceUnavailable("response too large")
-            raise EvidenceUnavailable("request timed out")
+            body = response.read(MAX_BYTES + 1)
+            if len(body) > MAX_BYTES:
+                raise EvidenceUnavailable("response too large")
+            return json.loads(body)
     except TimeoutError:
         raise EvidenceUnavailable("request timed out") from None
     except (OSError, http.client.HTTPException):
@@ -100,6 +103,8 @@ def _get_json(connection, path, headers=None):
     except (ValueError, RecursionError):
         raise EvidenceUnavailable("invalid JSON") from None
     finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
         connection.close()
 
 
@@ -129,10 +134,14 @@ def _timestamp(value):
 
 
 def collect_alerts():
-    """Return active, unsuppressed actionable alerts sorted by severity and start time."""
+    """Return firing alerts, including suppressed alerts for deduplication."""
+    params = urlencode({
+        "active": "true", "inhibited": "true", "silenced": "true", "unprocessed": "false",
+        "filter": f'severity=~"{"|".join(SEVERITY_ORDER)}"',
+    })
     try:
         response = _get_json(http.client.HTTPConnection(ALERTMANAGER, 9093, timeout=TIMEOUT),
-            "/api/v2/alerts?active=true&inhibited=false&silenced=false&unprocessed=false")
+            f"/api/v2/alerts?{params}")
     except EvidenceUnavailable as error:
         raise EvidenceUnavailable(f"Alertmanager: {error}") from None
     if not isinstance(response, list):
@@ -141,11 +150,12 @@ def collect_alerts():
     alerts = []
     for item in map(_object, response):
         status = _object(item.get("status"))
+        state = status.get("state")
         labels = _object(item.get("labels"))
         severity, alertname = labels.get("severity"), labels.get("alertname")
         fingerprint, starts_at = item.get("fingerprint"), item.get("startsAt")
         start = _timestamp(starts_at)
-        if (status.get("state") != "active" or status.get("inhibitedBy") or status.get("silencedBy")
+        if (state not in ("active", "suppressed")
                 or not isinstance(severity, str) or severity not in SEVERITY_ORDER
                 or not _valid(IDENTIFIER, alertname) or alertname in IGNORED_ALERTS
                 or not _valid(FINGERPRINT, fingerprint) or start is None):
@@ -157,8 +167,9 @@ def collect_alerts():
                 safe_labels[key] = labels[key]
         if labels.get("role") in ("source", "destination"):
             safe_labels["role"] = labels["role"]
+        reportable = state == "active" and not (status.get("inhibitedBy") or status.get("silencedBy"))
         alerts.append((SEVERITY_ORDER[severity], start, fingerprint,
-            {"fingerprint": fingerprint, "startsAt": starts_at, "labels": safe_labels}))
+            {"fingerprint": fingerprint, "startsAt": starts_at, "labels": safe_labels, "reportable": reportable}))
     return [row[3] for row in sorted(alerts, key=lambda row: row[:3])]
 
 
@@ -242,8 +253,8 @@ def _status_summary(status):
     return summary
 
 
-def _event_summary(kind, namespace, name):
-    selector = f"involvedObject.kind={kind},involvedObject.name={name},type=Warning"
+def _event_summary(kind, namespace, name, uid):
+    selector = f"involvedObject.kind={kind},involvedObject.name={name},involvedObject.uid={uid},type=Warning"
     base = f"/api/v1/namespaces/{namespace}" if namespace else "/api/v1"
     response = _kubernetes_get(f"{base}/events?{urlencode({'fieldSelector': selector, 'limit': 20})}")
     if not isinstance(response.get("items"), list):
@@ -253,6 +264,7 @@ def _event_summary(kind, namespace, name):
         reference = _object(item.get("involvedObject"))
         reason = item.get("reason")
         if (item.get("type") != "Warning" or reference.get("kind") != kind or reference.get("name") != name
+                or reference.get("uid") != uid
                 or not _valid(REASON, reason)):
             continue
         event = {"reason": reason}
@@ -276,11 +288,17 @@ def collect_evidence(alert):
     kind, namespace, name, path = target
     result = {"resource": {"kind": kind, "namespace": namespace, "name": name}}
     try:
-        result["status"] = _status_summary(_object(_kubernetes_get(path).get("status")))
+        resource = _kubernetes_get(path)
     except EvidenceUnavailable as error:
         result["status"] = str(error)
+        return result
+    result["status"] = _status_summary(_object(resource.get("status")))
+    uid = _object(resource.get("metadata")).get("uid")
+    if not _valid(UID, uid):
+        result["events"] = "resource UID unavailable"
+        return result
     try:
-        result["events"] = _event_summary(kind, namespace, name)
+        result["events"] = _event_summary(kind, namespace, name, uid)
     except EvidenceUnavailable as error:
         result["events"] = str(error)
     return result

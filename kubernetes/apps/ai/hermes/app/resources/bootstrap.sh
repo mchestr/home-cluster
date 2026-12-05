@@ -79,6 +79,9 @@ yq eval -i '
 ' "$DATA/config.yaml"
 
 # Cron resolves script paths inside the profile's scripts directory.
-mkdir -p "$DATA/scripts"
-triage_model=$(yq -er '.model.default // "" | select(length > 0)' "$DATA/config.yaml")
-PYTHONPATH=/opt/hermes "$HERMES_PYTHON" /scripts/alertmanager-triage.py --register "$triage_model"
+if ! mkdir -p "$DATA/scripts" ||
+  ! triage_model=$(yq -er '.model.default // "" | select(length > 0)' "$DATA/config.yaml") ||
+  ! PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" \
+    /alert-triage/alertmanager-triage.py --register "$triage_model"; then
+  echo "hermes: Alertmanager triage registration failed" >&2
+fi

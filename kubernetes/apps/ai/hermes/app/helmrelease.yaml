@@ -177,16 +177,18 @@ spec:
           - path: /scripts
             readOnly: true
       alert-triage-scripts:
-        type: configMap
-        name: hermes-scripts
+        type: custom
+        volumeSpec:
+          configMap:
+            name: hermes-alert-triage
+            optional: true
         advancedMounts:
           hermes:
-            app:
-              - path: /opt/data/scripts/alertmanager-triage.py
-                subPath: alertmanager-triage.py
+            setup:
+              - path: /alert-triage
                 readOnly: true
-              - path: /opt/data/scripts/alertmanager_evidence.py
-                subPath: alertmanager_evidence.py
+            app:
+              - path: /opt/data/scripts/alertmanager
                 readOnly: true
       talosconfig:
         type: secret

@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 
 HERMES_STATE_DIR = Path("/opt/data")
 JOB_NAME = "Alertmanager triage"
-SCRIPT = "alertmanager-triage.py"
+SCRIPT = "alertmanager/alertmanager-triage.py"
 SCHEDULE = "*/2 * * * *"
 BATCH_SIZE = 6
 HISTORY_LIMIT = 2048
@@ -81,6 +81,10 @@ def write_state(path, state):
         temporary.unlink(missing_ok=True)
 
 
+def alert_key(alert):
+    return f"{alert['fingerprint']}/{alert['startsAt']}"
+
+
 def run(data_dir=HERMES_STATE_DIR):
     from alertmanager_evidence import collect_alerts, collect_evidence
 
@@ -102,16 +106,22 @@ def run(data_dir=HERMES_STATE_DIR):
             and job["last_run_at"] != pending["previous_run_at"]
             and job["last_status"] == "ok"
         ):
-            state["reported"] = (state["reported"] + pending["alerts"])[-HISTORY_LIMIT:]
+            state["reported"].extend(pending["alerts"])
         state["pending"] = None
         write_state(state_file, state)
 
+    alerts = collect_alerts()
+    current_keys = {alert_key(alert) for alert in alerts}
+    history = state["reported"]
+    stale = [key for key in history if key not in current_keys]
+    keep = current_keys.union(stale[-HISTORY_LIMIT:])
+    state["reported"] = [key for key in history if key in keep]
     reported = set(state["reported"])
     batch = []
     keys = []
-    for alert in collect_alerts():
-        key = f"{alert['fingerprint']}/{alert['startsAt']}"
-        if key in reported:
+    for alert in alerts:
+        key = alert_key(alert)
+        if not alert["reportable"] or key in reported:
             continue
         reported.add(key)
         keys.append(key)
@@ -127,6 +137,8 @@ def run(data_dir=HERMES_STATE_DIR):
         }
         write_state(state_file, state)
         print(json.dumps(batch))
+    elif history != state["reported"]:
+        write_state(state_file, state)
     # Hermes treats empty stdout as a skipped turn and makes no model call.
 
 

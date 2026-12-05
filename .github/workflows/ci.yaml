@@ -21,6 +21,7 @@ jobs:
     outputs:
       kubernetes: ${{ steps.changed-files.outputs.kubernetes_any_changed }}
       codex: ${{ steps.changed-files.outputs.codex_any_changed }}
+      hermes: ${{ steps.changed-files.outputs.hermes_any_changed }}
       cluster: ${{ steps.changed-files.outputs.cluster_any_changed }}
       workflows: ${{ steps.changed-files.outputs.workflows_any_changed }}
     steps:
@@ -40,6 +41,8 @@ jobs:
               - .codex/rules/**
               - .github/workflows/ci.yaml
               - kubernetes/apps/ai/codex/**
+            hermes:
+              - kubernetes/apps/ai/hermes/**
             cluster:
               - .codex/rules/**
               - .github/workflows/ci.yaml
@@ -132,6 +135,11 @@ jobs:
             -v "$resources:/scripts:ro" -v "$resources/requirements.toml:/etc/codex/requirements.toml:ro" \
             -v "$PWD/.codex/rules:/rules:ro" -v "$PWD/$app/tests:/tests:ro" \
             "$image" bash /tests/check-startup.sh
+
+      - name: Check Hermes alert triage
+        if: ${{ needs.changes.outputs.hermes == 'true' }}
+        working-directory: pull
+        run: python3 -B -m unittest discover -s kubernetes/apps/ai/hermes/tests
 
   flux-diff:
     name: Flux Diff

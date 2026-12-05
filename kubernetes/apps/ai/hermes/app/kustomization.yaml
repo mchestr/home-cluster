@@ -5,8 +5,6 @@ configMapGenerator:
   - files:
       - ./resources/SOUL.md
       - ./resources/alertmanager-triage.md
-      - ./resources/alertmanager-triage.py
-      - ./resources/alertmanager_evidence.py
       - ./resources/bootstrap.sh
       - ./resources/config-managed.yaml
       - ./resources/install-tools.sh
@@ -14,6 +12,10 @@ configMapGenerator:
       - ./resources/tools.env
       - ./resources/tools.sha256
     name: hermes-scripts
+  - files:
+      - ./resources/alertmanager-triage.py
+      - ./resources/alertmanager_evidence.py
+    name: hermes-alert-triage
 generatorOptions:
   # Shell scripts and ${VAR} text: no postBuild substitution.
   annotations:
