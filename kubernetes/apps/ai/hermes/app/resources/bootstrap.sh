@@ -11,6 +11,7 @@ export PATH="$BIN:$PATH"
 install -D -m 600 /scripts/kubeconfig.yaml "$DATA/home/.kube/config"
 # Hermes never overwrites SOUL.md, so Git owns it from here.
 install -D -m 644 /scripts/SOUL.md "$DATA/SOUL.md"
+install -D -m 644 /scripts/alertmanager-triage.md "$DATA/skills/operations/alertmanager-triage/SKILL.md"
 
 # git push through GITHUB_TOKEN. The credential is read at use, not written here.
 cat > "$DATA/home/.gitconfig" <<GITCONFIG
@@ -76,3 +77,7 @@ yq eval -i '
   .model = $managed.model |
   del(.base_url, .api_base, .fallback_model, .fallback_models, .fallback_providers)
 ' "$DATA/config.yaml"
+
+# Cron resolves script paths inside the profile's scripts directory.
+mkdir -p "$DATA/scripts"
+PYTHONPATH=/opt/hermes "$HERMES_PYTHON" /scripts/alertmanager-triage.py --register

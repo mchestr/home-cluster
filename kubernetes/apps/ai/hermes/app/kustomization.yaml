@@ -4,6 +4,9 @@ kind: Kustomization
 configMapGenerator:
   - files:
       - ./resources/SOUL.md
+      - ./resources/alertmanager-triage.md
+      - ./resources/alertmanager-triage.py
+      - ./resources/alertmanager_evidence.py
       - ./resources/bootstrap.sh
       - ./resources/config-managed.yaml
       - ./resources/install-tools.sh

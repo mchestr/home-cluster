@@ -176,6 +176,18 @@ spec:
         globalMounts:
           - path: /scripts
             readOnly: true
+      alert-triage-scripts:
+        type: configMap
+        name: hermes-scripts
+        advancedMounts:
+          hermes:
+            app:
+              - path: /opt/data/scripts/alertmanager-triage.py
+                subPath: alertmanager-triage.py
+                readOnly: true
+              - path: /opt/data/scripts/alertmanager_evidence.py
+                subPath: alertmanager_evidence.py
+                readOnly: true
       talosconfig:
         type: secret
         name: hermes-secret
