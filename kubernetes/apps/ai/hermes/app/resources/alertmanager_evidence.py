@@ -133,10 +133,11 @@ def _timestamp(value):
     return None
 
 
-def collect_alerts():
-    """Return firing alerts, including suppressed alerts for deduplication."""
+def collect_alerts(*, include_suppressed=False):
+    """Return firing alerts, optionally including suppressed alerts for history."""
+    include = "true" if include_suppressed else "false"
     params = urlencode({
-        "active": "true", "inhibited": "true", "silenced": "true", "unprocessed": "false",
+        "active": "true", "inhibited": include, "silenced": include, "unprocessed": "false",
         "filter": f'severity=~"{"|".join(SEVERITY_ORDER)}"',
     })
     try:
@@ -168,8 +169,9 @@ def collect_alerts():
         if labels.get("role") in ("source", "destination"):
             safe_labels["role"] = labels["role"]
         reportable = state == "active" and not (status.get("inhibitedBy") or status.get("silencedBy"))
-        alerts.append((SEVERITY_ORDER[severity], start, fingerprint,
-            {"fingerprint": fingerprint, "startsAt": starts_at, "labels": safe_labels, "reportable": reportable}))
+        if reportable or include_suppressed:
+            alerts.append((SEVERITY_ORDER[severity], start, fingerprint,
+                {"fingerprint": fingerprint, "startsAt": starts_at, "labels": safe_labels, "reportable": reportable}))
     return [row[3] for row in sorted(alerts, key=lambda row: row[:3])]
 
 

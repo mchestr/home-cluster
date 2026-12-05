@@ -85,6 +85,23 @@ def alert_key(alert):
     return f"{alert['fingerprint']}/{alert['startsAt']}"
 
 
+def trim_history(history, active_alerts):
+    from alertmanager_evidence import EvidenceUnavailable, collect_alerts
+
+    if len(history) <= HISTORY_LIMIT:
+        return history
+    try:
+        # A full snapshot can include too many suppressed alerts. Keep history
+        # intact if it fails and continue processing the smaller active poll.
+        all_alerts = collect_alerts(include_suppressed=True)
+    except EvidenceUnavailable:
+        return history
+    current_keys = {alert_key(alert) for alert in active_alerts + all_alerts}
+    stale = [key for key in history if key not in current_keys]
+    keep = current_keys.union(stale[-HISTORY_LIMIT:])
+    return [key for key in history if key in keep]
+
+
 def run(data_dir=HERMES_STATE_DIR):
     from alertmanager_evidence import collect_alerts, collect_evidence
 
@@ -111,11 +128,8 @@ def run(data_dir=HERMES_STATE_DIR):
         write_state(state_file, state)
 
     alerts = collect_alerts()
-    current_keys = {alert_key(alert) for alert in alerts}
     history = state["reported"]
-    stale = [key for key in history if key not in current_keys]
-    keep = current_keys.union(stale[-HISTORY_LIMIT:])
-    state["reported"] = [key for key in history if key in keep]
+    state["reported"] = trim_history(history, alerts)
     reported = set(state["reported"])
     batch = []
     keys = []
