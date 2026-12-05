@@ -30,7 +30,7 @@ def managed_job(jobs):
     return matches[0] if matches else None
 
 
-def register():
+def register(model):
     from cron.jobs import create_job, list_jobs, parse_schedule, update_job
 
     settings = {
@@ -38,6 +38,7 @@ def register():
         "prompt": PROMPT,
         "script": SCRIPT,
         "provider": "openai-codex",
+        "model": model,
         "base_url": None,
         "deliver": "local",
         "failure_deliver": "local",
@@ -130,7 +131,9 @@ def run(data_dir=HERMES_STATE_DIR):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--register"]:
-        register()
-    else:
+    if len(sys.argv) == 1:
         run()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--register":
+        register(sys.argv[2])
+    else:
+        sys.exit(f"Usage: {SCRIPT} [--register MODEL]")
