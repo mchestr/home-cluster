@@ -57,6 +57,58 @@ To stop new triage jobs, remove the Hermes webhook from the Alertmanager receive
 
 To roll back webhook delivery, first remove the Hermes webhook and wait for Alertmanager to apply it. Wait for the queue to schedule every accepted receipt and for queued or running **Alertmanager triage** jobs to finish in Cron. The queue has drained when the `batches` table in `/opt/data/alertmanager-inbox/receipts.sqlite3` has no rows with a null `job_id`. Remove the receiver, queue, and private service, then wait for Hermes to be Ready before removing the mounted script keys. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
 
+## Signal for Hermes
+
+Add `SIGNAL_ACCOUNT` and `SIGNAL_ALLOWED_USERS` to the `hermes` item in the Kubernetes vault. Use international phone numbers with the leading `+`. For **Note to Self**, set both fields to the number registered in the Signal app. For a separate bot number, set `SIGNAL_ACCOUNT` to the bot number and `SIGNAL_ALLOWED_USERS` to the human sender's number. Hermes reloads when the secret syncs. [Hermes Signal setup](https://github.com/NousResearch/hermes-agent/blob/v0.23.6/website/docs/user-guide/messaging/signal.md)
+
+To enroll an account, run this from a terminal with cluster access and leave it running. The forward binds to your computer's loopback address.
+
+```sh
+kubectl -n ai port-forward --address 127.0.0.1 deployment/signal-cli 18080:18080
+```
+
+In a second Bash terminal, define the RPC helper.
+
+```bash
+signal_rpc() {
+  local response
+  response=$(curl --noproxy 127.0.0.1 --silent --show-error --fail --max-time 150 \
+    --header 'Content-Type: application/json' --data-binary @- \
+    http://127.0.0.1:18080/api/v1/rpc) || return
+  jq 'if .error then error(.error.message) else .result end' <<< "$response"
+}
+```
+
+For a number registered in the Signal app, generate a QR with `qrencode` and scan it under **Settings → Linked Devices**.
+
+```bash
+if link_uri=$(printf '%s\n' '{"jsonrpc":"2.0","method":"startLink","id":1}' |
+  signal_rpc | jq -er .deviceLinkUri) && printf '%s' "$link_uri" | qrencode -t ANSIUTF8; then
+  printf '%s\n' "$link_uri" |
+    jq -R '{jsonrpc:"2.0",id:2,method:"finishLink",params:{deviceLinkUri:.,deviceName:"Hermes"}}' |
+    signal_rpc >/dev/null
+fi
+unset link_uri
+```
+
+For a fresh number dedicated to Hermes, you can register it directly with an SMS. If Signal asks for a CAPTCHA, register the number in the official app and use the QR flow above.
+
+```bash
+read -rp 'Signal number with country code and +: ' signal_number
+if printf '%s\n' "$signal_number" |
+  jq -R '{jsonrpc:"2.0",id:1,method:"register",params:{account:.}}' |
+  signal_rpc; then
+  read -rsp 'Signal SMS verification code: ' signal_code
+  printf '\n'
+  printf '%s\n%s\n' "$signal_number" "$signal_code" |
+    jq -nR '[inputs] | {jsonrpc:"2.0",id:2,method:"verify",params:{account:.[0],verificationCode:.[1]}}' |
+    signal_rpc
+fi
+unset signal_number signal_code
+```
+
+Close the port forward after enrollment. Open **Channels → Signal → Test** in Hermes, then send a message from the allowlisted Signal account. [Hermes dashboard](https://hermes.chestr.dev)
+
 ## AI services
 
 | Service | Role |

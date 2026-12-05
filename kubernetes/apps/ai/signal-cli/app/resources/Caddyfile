@@ -1,0 +1,36 @@
+{
+	admin off
+	persist_config off
+}
+
+http://:8080 {
+	@live {
+		remote_ip 127.0.0.1 ::1
+		path /livez
+	}
+	handle @live {
+		respond 200
+	}
+
+	@ready {
+		remote_ip 127.0.0.1 ::1
+		path /readyz
+	}
+	handle @ready {
+		rewrite * /api/v1/check
+		reverse_proxy 127.0.0.1:18080 {
+			header_up Host 127.0.0.1:18080
+			header_up -Authorization
+		}
+	}
+
+	handle {
+		basic_auth {
+			hermes {$SIGNAL_RPC_PASSWORD_HASH}
+		}
+		reverse_proxy 127.0.0.1:18080 {
+			header_up Host 127.0.0.1:18080
+			header_up -Authorization
+		}
+	}
+}
