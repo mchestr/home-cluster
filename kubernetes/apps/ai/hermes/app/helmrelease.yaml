@@ -51,6 +51,7 @@ spec:
               TZ: America/Vancouver
               HERMES_DASHBOARD: "1"
               HERMES_DASHBOARD_PORT: &port 9119
+              HERMES_MANAGED_DIR: /etc/hermes-signal
               # Where bootstrap.sh puts them; the pod ServiceAccount is the login.
               KUBECONFIG: /opt/data/home/.kube/config
               TALOSCONFIG: /etc/talos/config
@@ -58,9 +59,6 @@ spec:
             envFrom:
               - secretRef:
                   name: hermes-secret
-              - secretRef:
-                  name: signal-rpc-auth
-                  optional: true
             probes:
               liveness: &probes
                 enabled: true
@@ -329,6 +327,21 @@ spec:
             app:
               - path: /etc/talos/config
                 subPath: talosconfig
+                readOnly: true
+      signal-config:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: signal-rpc-auth
+            optional: true
+            items:
+              - key: .env
+                path: .env
+                mode: 0440
+        advancedMounts:
+          hermes:
+            app:
+              - path: /etc/hermes-signal
                 readOnly: true
       tmp:
         type: emptyDir

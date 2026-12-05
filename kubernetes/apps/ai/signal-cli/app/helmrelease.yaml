@@ -82,6 +82,10 @@ spec:
 
     defaultPodOptions:
       automountServiceAccountToken: false
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
       securityContext:
         runAsUser: 10000
         runAsGroup: 10000
@@ -114,6 +118,31 @@ spec:
             toPorts:
               - ports:
                   - port: "8080"
+                    protocol: TCP
+        egress:
+          - toEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: kube-system
+                  k8s-app: kube-dns
+            toPorts:
+              - ports:
+                  - port: "53"
+                    protocol: ANY
+                rules:
+                  # signal-cli 0.14.10 LiveConfig and libsignal 0.106.1 native chat transport.
+                  dns: &signalEndpoints
+                    - matchName: chat.signal.org
+                    - matchName: grpc.chat.signal.org
+                    - matchName: cdn.signal.org
+                    - matchName: cdn2.signal.org
+                    - matchName: cdn3.signal.org
+                    - matchName: storage.signal.org
+                    - matchName: cdsi.signal.org
+                    - matchName: svr2.signal.org
+          - toFQDNs: *signalEndpoints
+            toPorts:
+              - ports:
+                  - port: "443"
                     protocol: TCP
 
     persistence:
