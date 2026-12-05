@@ -78,10 +78,10 @@ yq eval -i '
   del(.base_url, .api_base, .fallback_model, .fallback_models, .fallback_providers)
 ' "$DATA/config.yaml"
 
-# Cron resolves script paths inside the profile's scripts directory.
+# Give the receiver its scoped PVC directories before the app containers start.
 if ! mkdir -p "$DATA/scripts" ||
   ! triage_model=$(yq -er '.model.default // "" | select(length > 0)' "$DATA/config.yaml") ||
   ! PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" \
-    /alert-triage/alertmanager-triage.py --register "$triage_model"; then
-  echo "hermes: Alertmanager triage registration failed" >&2
+    /alert-triage/alertmanager-triage.py --configure "$triage_model"; then
+  echo "hermes: Alertmanager webhook setup failed" >&2
 fi

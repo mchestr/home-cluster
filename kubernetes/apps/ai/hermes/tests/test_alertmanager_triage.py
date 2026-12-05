@@ -5,7 +5,9 @@ import json
 import sys
 import tempfile
 import time
+import types
 import unittest
+from contextlib import closing, nullcontext
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
@@ -15,96 +17,82 @@ RESOURCES = Path(__file__).resolve().parents[1] / "app" / "resources"
 sys.path.insert(0, str(RESOURCES))
 import alertmanager_evidence as evidence
 
-spec = importlib.util.spec_from_file_location("triage", RESOURCES / "alertmanager-triage.py")
-triage = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(triage)
+
+def load_script(name, filename):
+    spec = importlib.util.spec_from_file_location(name, RESOURCES / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def alert(number, *, reportable=True, starts_at="2026-12-05T08:00:00Z"):
+triage = load_script("triage", "alertmanager-triage.py")
+receiver = load_script("receiver", "alertmanager-receiver.py")
+
+
+def alert(number=1, *, status="firing", app="autobrr"):
     return {
         "fingerprint": f"{number:016x}",
-        "startsAt": starts_at,
-        "labels": {"alertname": "TestAlert"},
-        "reportable": reportable,
+        "startsAt": "2026-12-05T08:00:00Z",
+        "labels": {"alertname": "PSQLError", "severity": "warning", "app": app},
+        "status": status,
     }
 
 
 class AlertTriageTest(unittest.TestCase):
     def setUp(self):
-        data = self.enterContext(tempfile.TemporaryDirectory())
-        self.data_dir = Path(data)
+        self.data_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.cron_dir = self.data_dir / "cron"
         self.cron_dir.mkdir()
-        self.state_file = self.cron_dir / "alertmanager-triage.json"
-        self.job = {
-            "id": "triage-job",
-            "script": triage.SCRIPT,
-            "enabled_toolsets": [],
-            "last_run_at": None,
-            "last_status": None,
-        }
-        self.update_job()
+        self.batch_dir = self.data_dir / "alertmanager-inbox" / ("a" * 32)
+        self.batch_dir.mkdir(parents=True)
 
-    def update_job(self, **changes):
-        self.job.update(changes)
-        (self.cron_dir / "jobs.json").write_text(json.dumps({"jobs": [self.job]}))
-
-    def tick(self, alerts, *, history_error=None):
-        def collect(*, include_suppressed=False):
-            if include_suppressed:
-                if history_error:
-                    raise history_error
-                return alerts
-            return [item for item in alerts if item["reportable"]]
+    def run_batch(self, *, workdir=None, tools=None):
+        jobs = [{"script": triage.SCRIPT, "workdir": str(self.batch_dir), "enabled_toolsets": tools or []}]
+        (self.cron_dir / "jobs.json").write_text(json.dumps({"jobs": jobs}))
+        notifications = evidence.normalize_notifications({"alerts": [alert()]})
+        (self.batch_dir / "alerts.json").write_text(json.dumps(notifications))
 
         output = io.StringIO()
-        with (
-            contextlib.redirect_stdout(output),
-            patch("alertmanager_evidence.collect_alerts", side_effect=collect),
-            patch("alertmanager_evidence.collect_evidence", return_value={"status": "Pending"}),
-        ):
-            triage.run(self.data_dir)
-        return json.loads(output.getvalue()) if output.getvalue() else None
+        with contextlib.redirect_stdout(output), patch.object(evidence, "collect_evidence", return_value={"status": "Pending"}) as collect:
+            triage.run(self.data_dir, workdir=workdir or self.batch_dir)
+        return json.loads(output.getvalue()), collect
 
-    def test_batches_retries_and_acknowledges_success(self):
-        alerts = [alert(number) for number in range(triage.BATCH_SIZE + 1)]
-        self.assertIsNone(self.tick([]))
-        first = self.tick(alerts)
-        self.assertEqual(len(first), triage.BATCH_SIZE)
-        self.update_job(last_run_at="failed attempt", last_status="error")
-        self.assertEqual(self.tick(alerts), first)
-        self.update_job(last_run_at="completed attempt", last_status="ok")
-        self.assertEqual(len(self.tick(alerts)), 1)
-        self.update_job(last_run_at="completed next alert", last_status="ok")
-        self.assertIsNone(self.tick(alerts))
+    def test_pushed_batch_gets_kubernetes_evidence(self):
+        result, collect = self.run_batch()
+        self.assertEqual(result[0]["labels"]["app"], "autobrr")
+        self.assertEqual(result[0]["observations"]["status"], "Pending")
+        collect.assert_called_once()
 
-    def test_recurrence_is_new_but_suppressed_active_keys_are_retained(self):
-        live = alert(1)
-        self.state_file.write_text(json.dumps({
-            "reported": [triage.alert_key(alert(number)) for number in range(8)],
-            "pending": None,
-        }))
-        with patch.object(triage, "HISTORY_LIMIT", 2):
-            self.assertIsNone(self.tick([alert(1, reportable=False)]))
-            state = json.loads(self.state_file.read_text())
-            self.assertEqual(len(state["reported"]), 3)
-            self.assertIn(triage.alert_key(live), state["reported"])
-            self.assertIsNone(self.tick([live]))
-            occurrence = alert(1, starts_at="2026-12-05T08:30:00Z")
-            self.assertEqual(self.tick([occurrence])[0]["startsAt"], occurrence["startsAt"])
+    def test_an_old_scheduled_poll_skips_without_reading_a_source(self):
+        result, collect = self.run_batch(workdir=self.data_dir)
+        self.assertEqual(result, {"wakeAgent": False})
+        collect.assert_not_called()
 
-    def test_a_failed_history_snapshot_does_not_stop_new_reports(self):
-        seen = [triage.alert_key(alert(index)) for index in range(4)]
-        self.state_file.write_text(json.dumps({"reported": seen, "pending": None}))
-        with patch.object(triage, "HISTORY_LIMIT", 2):
-            result = self.tick([alert(5)], history_error=evidence.EvidenceUnavailable("response too large"))
-        self.assertEqual(result[0]["fingerprint"], alert(5)["fingerprint"])
-        self.assertEqual(json.loads(self.state_file.read_text())["reported"], seen)
-
-    def test_disables_the_agent_if_the_tool_allowlist_has_changed(self):
-        self.update_job(enabled_toolsets=["terminal"])
+    def test_disables_agent_if_the_tool_allowlist_has_changed(self):
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(self.tick([alert(1)]), {"wakeAgent": False})
+            result, collect = self.run_batch(tools=["terminal"])
+        self.assertEqual(result, {"wakeAgent": False})
+        collect.assert_not_called()
+
+    def test_migration_pauses_only_the_old_poll_and_preserves_state(self):
+        previous = self.cron_dir / "alertmanager-triage.json"
+        previous.write_text('{"reported": ["retained"]}')
+        cron = types.ModuleType("cron")
+        jobs = types.ModuleType("cron.jobs")
+        jobs.list_jobs = Mock(return_value=[
+            {"id": "poll", "name": "Alertmanager triage", "script": triage.POLL_SCRIPT,
+             "schedule": {"kind": "cron"}, "enabled": True},
+            {"id": "pushed", "name": "Alertmanager triage · test", "script": triage.SCRIPT,
+             "schedule": {"kind": "once"}, "enabled": True},
+            {"id": "other", "name": "Another job", "script": "other.py",
+             "schedule": {"kind": "cron"}, "enabled": True},
+        ])
+        jobs.pause_job = Mock()
+        with patch.dict(sys.modules, {"cron": cron, "cron.jobs": jobs}), contextlib.redirect_stdout(io.StringIO()):
+            triage.configure("gpt-6-sol", self.data_dir)
+        jobs.pause_job.assert_called_once_with("poll", "Replaced by Alertmanager webhook delivery")
+        self.assertEqual((self.batch_dir.parent / "model").read_text().strip(), "gpt-6-sol")
+        self.assertEqual(json.loads(previous.read_text()), {"reported": ["retained"]})
 
 
 class AlertEvidenceTest(unittest.TestCase):
@@ -113,34 +101,21 @@ class AlertEvidenceTest(unittest.TestCase):
         connection.getresponse.side_effect = lambda: time.sleep(0.3)
         with patch.object(evidence, "TIMEOUT", 0.05):
             with self.assertRaisesRegex(evidence.EvidenceUnavailable, "request timed out"):
-                evidence._get_json(connection, "/api/v2/alerts")
+                evidence._get_json(connection, "/api/v1/pods")
         connection.close.assert_called_once()
 
-    def test_keeps_validated_log_app_and_requests_actionable_severities(self):
+    def test_normalization_ignores_resolved_entries_and_disallowed_fields(self):
         alerts = [
-            {
-                **alert(1),
-                "labels": {"alertname": "PSQLError", "severity": "warning", "app": "autobrr"},
-                "status": {"state": "active"},
-            },
-            {
-                **alert(2),
-                "labels": {"alertname": "PSQLError", "severity": "warning", "app": "bad\napp"},
-                "status": {"state": "suppressed", "silencedBy": ["silence"]},
-            },
+            alert(1),
+            alert(2, status="resolved"),
+            {**alert(3, app="bad\napp"), "annotations": {"description": "untrusted text"}},
         ]
-        with patch.object(evidence, "_get_json", return_value=alerts) as get_json:
-            active, = evidence.collect_alerts()
-            params = parse_qs(urlsplit(get_json.call_args.args[1]).query)
-            self.assertEqual(params["silenced"], ["false"])
-            _, suppressed = evidence.collect_alerts(include_suppressed=True)
-        params = parse_qs(urlsplit(get_json.call_args.args[1]).query)
-        self.assertIn('severity=~"critical|error|warning"', params["filter"])
-        self.assertEqual(params["silenced"], ["true"])
+        active, sanitized = evidence.normalize_notifications({"alerts": alerts})
         self.assertEqual(active["labels"]["app"], "autobrr")
-        self.assertTrue(active["reportable"])
-        self.assertNotIn("app", suppressed["labels"])
-        self.assertFalse(suppressed["reportable"])
+        self.assertNotIn("app", sanitized["labels"])
+        self.assertNotIn("annotations", sanitized)
+        with self.assertRaises(ValueError):
+            evidence.normalize_notifications({"alerts": "not an array"})
 
     def test_warning_events_match_the_current_pod_uid(self):
         pod = {"metadata": {"uid": "b47cfe64-d073-4743-a3cd-ccf7887a0608"}, "status": {"phase": "Running"}}
@@ -163,3 +138,73 @@ class AlertEvidenceTest(unittest.TestCase):
         selector, = parse_qs(urlsplit(path).query)["fieldSelector"]
         self.assertIn(f"involvedObject.uid={pod['metadata']['uid']}", selector)
         self.assertEqual(summary["events"]["warnings"], [{"reason": "Unhealthy"}])
+
+
+class AlertReceiverTest(unittest.TestCase):
+    def setUp(self):
+        self.inbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.inbox / "model").write_text("gpt-6-sol\n")
+        self.database = self.enterContext(closing(receiver.open_inbox(self.inbox)))
+        self.jobs = []
+        cron = types.ModuleType("cron")
+        jobs = types.ModuleType("cron.jobs")
+
+        def create_job(**settings):
+            job = {
+                **settings,
+                "id": f"job-{len(self.jobs)}",
+                "schedule": {"kind": "once"},
+                "repeat": {"times": 1},
+                "state": "scheduled",
+            }
+            self.jobs.append(job)
+            return job
+
+        self.rearm = Mock()
+        jobs._jobs_lock = nullcontext
+        jobs.create_job = create_job
+        jobs.list_jobs = lambda **_settings: self.jobs
+        jobs.rearm_oneshot = self.rearm
+        self.enterContext(patch.dict(sys.modules, {"cron": cron, "cron.jobs": jobs}))
+
+    def receive(self, notifications):
+        normalized = evidence.normalize_notifications({"alerts": notifications})
+        return receiver.record_notifications(self.database, normalized)
+
+    def test_repeated_push_creates_one_read_only_job_per_new_batch(self):
+        notifications = [alert(number) for number in range(receiver.BATCH_SIZE + 1)]
+        batches = self.receive(notifications)
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.assertEqual(len(self.jobs), 2)
+        self.assertEqual(self.receive(notifications), batches)
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.assertEqual(len(self.jobs), 2)
+        for job in self.jobs:
+            self.assertEqual(job["enabled_toolsets"], [])
+            self.assertEqual(job["repeat"]["times"], 1)
+            self.assertTrue(job["catch_up"])
+            self.assertTrue((Path(job["workdir"]) / "alerts.json").exists())
+
+    def test_retry_recovers_if_the_job_exists_before_its_receipt_is_updated(self):
+        batch_ids = self.receive([alert()])
+        receiver.schedule_batches(self.database, self.inbox, batch_ids)
+        with self.database:
+            self.database.execute("UPDATE batches SET job_id = NULL")
+        receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
+        self.assertEqual(len(self.jobs), 1)
+        receipt, = self.database.execute("SELECT job_id FROM batches").fetchone()
+        self.assertEqual(receipt, self.jobs[0]["id"])
+
+    def test_repeat_rearms_only_a_failed_job_with_the_expected_policy(self):
+        batches = self.receive([alert()])
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        job, = self.jobs
+        job.update(state="completed", last_run_at="2026-12-05T08:01:00Z", last_status="ok")
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.rearm.assert_not_called()
+        job.update(last_status="error", enabled_toolsets=["terminal"])
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.rearm.assert_not_called()
+        job.update(enabled_toolsets=[])
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.assertEqual(self.rearm.call_args.args[0], job["id"])

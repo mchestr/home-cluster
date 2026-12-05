@@ -63,6 +63,10 @@ spec:
             key: LOGS_HEARTBEAT_URL
           sendResolved: false
     - name: pushover
+      webhookConfigs:
+        - url: http://hermes-alerts.ai.svc.cluster.local:9088/alerts
+          sendResolved: false
+          timeout: 20s
       pushoverConfigs:
         - html: true
           message: |-

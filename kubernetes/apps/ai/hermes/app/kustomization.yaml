@@ -13,7 +13,9 @@ configMapGenerator:
       - ./resources/tools.sha256
     name: hermes-scripts
   - files:
+      - ./resources/alertmanager-receiver.py
       - ./resources/alertmanager-triage.py
+      - alertmanager-push.py=./resources/alertmanager-triage.py
       - ./resources/alertmanager_evidence.py
     name: hermes-alert-triage
 generatorOptions:

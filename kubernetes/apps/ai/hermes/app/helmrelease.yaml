@@ -92,6 +92,36 @@ spec:
                 cpu: 100m
               limits:
                 memory: 4Gi
+          receiver:
+            image: *hermesImage
+            command: ["/opt/hermes/.venv/bin/python", "/alert-triage/alertmanager-receiver.py"]
+            env:
+              HERMES_HOME: /opt/data
+              PYTHONPATH: /opt/hermes
+              PYTHONDONTWRITEBYTECODE: "1"
+            securityContext: *initSecurityContext
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - /opt/hermes/.venv/bin/python
+                      - -c
+                      - |-
+                        from http.client import HTTPConnection
+                        connection = HTTPConnection("127.0.0.1", 9088, timeout=1)
+                        connection.request("GET", "/health")
+                        raise SystemExit(connection.getresponse().status != 200)
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+            resources:
+              requests:
+                cpu: 25m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
 
     defaultPodOptions:
       automountServiceAccountToken: false
@@ -104,9 +134,16 @@ spec:
     service:
       app:
         controller: *app
+        forceRename: *app
         ports:
           http:
             port: *port
+      alerts:
+        controller: *app
+        forceRename: hermes-alerts
+        ports:
+          http:
+            port: 9088
 
     route:
       app:
@@ -122,11 +159,41 @@ spec:
               - name: *app
                 port: *port
 
+    networkpolicies:
+      alerts:
+        type: cilium
+        controller: *app
+        ingress:
+          - fromEntities: [all]
+            toPorts:
+              - ports:
+                  - port: "9119"
+                    protocol: TCP
+          - fromEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: observability
+                  k8s:app.kubernetes.io/name: alertmanager
+                  k8s:alertmanager: kube-prometheus-stack
+                  k8s:io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-alertmanager
+            toPorts:
+              - ports:
+                  - port: "9088"
+                    protocol: TCP
+
     persistence:
       data:
         existingClaim: *app
-        globalMounts:
-          - path: /opt/data
+        advancedMounts:
+          hermes:
+            install-tools: &dataMount
+              - path: /opt/data
+            setup: *dataMount
+            app: *dataMount
+            receiver:
+              - path: /opt/data/cron
+                subPath: cron
+              - path: /opt/data/alertmanager-inbox
+                subPath: alertmanager-inbox
       tools:
         type: emptyDir
         advancedMounts:
@@ -168,14 +235,22 @@ spec:
         type: emptyDir
         medium: Memory
         sizeLimit: 1Gi
-        globalMounts:
-          - path: /dev/shm
+        advancedMounts:
+          hermes:
+            install-tools: &shmMount
+              - path: /dev/shm
+            setup: *shmMount
+            app: *shmMount
       scripts:
         type: configMap
         name: hermes-scripts
-        globalMounts:
-          - path: /scripts
-            readOnly: true
+        advancedMounts:
+          hermes:
+            install-tools: &scriptsMount
+              - path: /scripts
+                readOnly: true
+            setup: *scriptsMount
+            app: *scriptsMount
       alert-triage-scripts:
         type: custom
         volumeSpec:
@@ -185,6 +260,9 @@ spec:
         advancedMounts:
           hermes:
             setup:
+              - path: /alert-triage
+                readOnly: true
+            receiver:
               - path: /alert-triage
                 readOnly: true
             app:
