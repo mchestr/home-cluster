@@ -49,11 +49,18 @@ class AlertTriageTest(unittest.TestCase):
         self.job.update(changes)
         (self.cron_dir / "jobs.json").write_text(json.dumps({"jobs": [self.job]}))
 
-    def tick(self, alerts):
+    def tick(self, alerts, *, history_error=None):
+        def collect(*, include_suppressed=False):
+            if include_suppressed:
+                if history_error:
+                    raise history_error
+                return alerts
+            return [item for item in alerts if item["reportable"]]
+
         output = io.StringIO()
         with (
             contextlib.redirect_stdout(output),
-            patch("alertmanager_evidence.collect_alerts", return_value=alerts),
+            patch("alertmanager_evidence.collect_alerts", side_effect=collect),
             patch("alertmanager_evidence.collect_evidence", return_value={"status": "Pending"}),
         ):
             triage.run(self.data_dir)
@@ -86,6 +93,14 @@ class AlertTriageTest(unittest.TestCase):
             occurrence = alert(1, starts_at="2026-12-05T08:30:00Z")
             self.assertEqual(self.tick([occurrence])[0]["startsAt"], occurrence["startsAt"])
 
+    def test_a_failed_history_snapshot_does_not_stop_new_reports(self):
+        seen = [triage.alert_key(alert(index)) for index in range(4)]
+        self.state_file.write_text(json.dumps({"reported": seen, "pending": None}))
+        with patch.object(triage, "HISTORY_LIMIT", 2):
+            result = self.tick([alert(5)], history_error=evidence.EvidenceUnavailable("response too large"))
+        self.assertEqual(result[0]["fingerprint"], alert(5)["fingerprint"])
+        self.assertEqual(json.loads(self.state_file.read_text())["reported"], seen)
+
     def test_disables_the_agent_if_the_tool_allowlist_has_changed(self):
         self.update_job(enabled_toolsets=["terminal"])
         with contextlib.redirect_stderr(io.StringIO()):
@@ -115,9 +130,13 @@ class AlertEvidenceTest(unittest.TestCase):
             },
         ]
         with patch.object(evidence, "_get_json", return_value=alerts) as get_json:
-            active, suppressed = evidence.collect_alerts()
+            active, = evidence.collect_alerts()
+            params = parse_qs(urlsplit(get_json.call_args.args[1]).query)
+            self.assertEqual(params["silenced"], ["false"])
+            _, suppressed = evidence.collect_alerts(include_suppressed=True)
         params = parse_qs(urlsplit(get_json.call_args.args[1]).query)
         self.assertIn('severity=~"critical|error|warning"', params["filter"])
+        self.assertEqual(params["silenced"], ["true"])
         self.assertEqual(active["labels"]["app"], "autobrr")
         self.assertTrue(active["reportable"])
         self.assertNotIn("app", suppressed["labels"])
