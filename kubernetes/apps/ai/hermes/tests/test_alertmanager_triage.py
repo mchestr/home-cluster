@@ -75,6 +75,20 @@ class AlertTriageTest(unittest.TestCase):
         self.assertEqual(result, {"wakeAgent": False})
         collect.assert_not_called()
 
+    def test_batch_reader_rejects_symlinks_and_unexpected_fields(self):
+        inbox = self.batch_dir.parent
+        batch_file = self.batch_dir / "alerts.json"
+        input_file = self.data_dir / "other.json"
+        notifications = evidence.normalize_notifications({"alerts": [alert()]})
+        input_file.write_text(json.dumps(notifications))
+        batch_file.symlink_to(input_file)
+        with self.assertRaises(OSError):
+            triage.read_batch(inbox, self.batch_dir.name)
+        batch_file.unlink()
+        batch_file.write_text(json.dumps([{**notifications[0], "raw": "untrusted"}]))
+        with self.assertRaises(ValueError):
+            triage.read_batch(inbox, self.batch_dir.name)
+
     def test_migration_pauses_only_the_old_poll_and_preserves_state(self):
         previous = self.cron_dir / "alertmanager-triage.json"
         previous.write_text('{"reported": ["retained"]}')
@@ -150,7 +164,10 @@ class AlertReceiverTest(unittest.TestCase):
         cron = types.ModuleType("cron")
         jobs = types.ModuleType("cron.jobs")
         executions = types.ModuleType("cron.executions")
-        executions.live_executions = lambda _job_ids: {}
+        self.execution_db = self.enterContext(closing(sqlite3.connect(":memory:")))
+        self.execution_db.row_factory = sqlite3.Row
+        self.execution_db.execute("CREATE TABLE executions (job_id TEXT, status TEXT)")
+        executions._transaction = lambda: nullcontext(self.execution_db)
 
         def create_job(**settings):
             job = {
@@ -191,13 +208,15 @@ class AlertReceiverTest(unittest.TestCase):
 
     def test_retry_recovers_if_the_job_exists_before_its_receipt_is_updated(self):
         batch_ids = self.receive([alert()])
-        receiver.schedule_batches(self.database, self.inbox, batch_ids)
-        with self.database:
-            self.database.execute("UPDATE batches SET job_id = NULL")
+        with patch.object(receiver, "mark_scheduled", side_effect=RuntimeError("receipt commit interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "receipt commit interrupted"):
+                receiver.schedule_batches(self.database, self.inbox, batch_ids)
+        self.assertEqual(self.database.execute("SELECT job_id FROM batches").fetchone(), (None,))
         receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
         self.assertEqual(len(self.jobs), 1)
         receipt, = self.database.execute("SELECT job_id FROM batches").fetchone()
         self.assertEqual(receipt, self.jobs[0]["id"])
+        self.assertEqual(json.loads((Path(self.jobs[0]["workdir"]) / "alerts.json").read_text())[0]["labels"]["app"], "autobrr")
 
     def test_repeat_rearms_only_a_failed_job_with_the_expected_policy(self):
         batches = self.receive([alert()])
@@ -273,10 +292,20 @@ class AlertReceiverTest(unittest.TestCase):
         self.assertTrue((self.inbox / retained / "alerts.json").exists())
         self.assertFalse((self.inbox / retired).exists())
 
+    def test_pruning_uses_durable_running_state_across_containers(self):
+        batch, = self.receive([alert()])
+        receiver.schedule_batches(self.database, self.inbox, [batch])
+        removed_job = self.jobs.pop()
+        self.execution_db.execute("INSERT INTO executions VALUES (?, 'running')", (removed_job["id"],))
+        with self.database:
+            self.database.execute("UPDATE batches SET received_at = 1")
+        receiver.prune_receipts(self.database, self.inbox)
+        self.assertTrue((self.inbox / batch / "alerts.json").exists())
+
     def test_pending_recovery_isolates_a_failure_and_stops_retrying_when_empty(self):
         first, = self.receive([alert(1)])
         second, = self.receive([alert(2)])
-        server = object.__new__(receiver.Receiver)
+        server = object.__new__(receiver.Queue)
         schedule = receiver.schedule_batches
 
         def first_batch_unavailable(database, inbox, batch_ids):
@@ -292,3 +321,51 @@ class AlertReceiverTest(unittest.TestCase):
             server.recover_pending()
         self.assertIsNone(server.retry_at)
         self.assertEqual([Path(job["workdir"]).name for job in self.jobs], [second, first])
+
+    def test_admission_limit_commits_a_prefix_and_deduplicates_replay(self):
+        notifications = [alert(number) for number in range(receiver.BATCH_SIZE + 1)]
+        with patch.object(receiver, "MAX_PENDING_BATCHES", 1):
+            with self.assertRaises(receiver.AdmissionLimited) as limited:
+                self.receive(notifications)
+            receiver.schedule_batches(self.database, self.inbox, limited.exception.batch_ids)
+            batches = self.receive(notifications)
+            receiver.schedule_batches(self.database, self.inbox, batches)
+        self.assertEqual(len(self.jobs), 2)
+        self.assertEqual(self.database.execute("SELECT count(*) FROM occurrences").fetchone()[0], len(notifications))
+
+    def test_active_capacity_preserves_unscheduled_receipts(self):
+        first, = self.receive([alert(1)])
+        second, = self.receive([alert(2)])
+        with patch.object(receiver, "MAX_ACTIVE_JOBS", 1):
+            receiver.schedule_batches(self.database, self.inbox, [first])
+            with self.assertRaises(receiver.QueueBusy) as busy:
+                receiver.schedule_batches(self.database, self.inbox, [second])
+            self.assertTrue(busy.exception.pending)
+        self.assertEqual(self.database.execute("SELECT job_id FROM batches WHERE id = ?", (second,)).fetchone(), (None,))
+
+
+class WebhookFrontendTest(unittest.TestCase):
+    def test_frontend_only_relays_normalized_evidence(self):
+        raw = {**alert(), "annotations": {"description": "untrusted instructions"}}
+        body = json.dumps({"alerts": [raw]}).encode()
+        wire = Mock()
+        wire.makefile.return_value = io.BytesIO(
+            b"POST /alerts HTTP/1.1\r\nHost: hermes-alerts\r\nContent-Type: application/json\r\n"
+            + f"Content-Length: {len(body)}\r\n\r\n".encode()
+            + body
+        )
+        response = Mock(status=202)
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        with (
+            patch.object(receiver, "open_inbox") as inbox,
+            patch.object(receiver, "RelayConnection") as relay,
+        ):
+            relay.return_value.getresponse.return_value = response
+            receiver.FrontendHandler(wire, ("alertmanager", 12345), Mock())
+        inbox.assert_not_called()
+        request = relay.return_value.request.call_args
+        self.assertEqual(request.args, ("POST", "/alerts"))
+        forwarded = json.loads(request.kwargs["body"])["alerts"]
+        self.assertEqual(forwarded, [alert()])
+        self.assertTrue(b"".join(call.args[0] for call in wire.sendall.call_args_list).startswith(b"HTTP/1.0 202"))

@@ -1,16 +1,21 @@
 """Receive Alertmanager notifications and enqueue read-only Hermes triage jobs."""
 
+import http.client
 import json
 import logging
 import os
 import re
 import signal
+import socket
 import sqlite3
+import stat
+import sys
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from socketserver import UnixStreamServer
 from time import monotonic, time
 from uuid import uuid4
 
@@ -18,10 +23,14 @@ from alertmanager_evidence import normalize_notifications
 
 
 INBOX = Path("/opt/data/alertmanager-inbox")
+RELAY_SOCKET = Path("/alertmanager-relay/queue.sock")
 SCRIPT = "alertmanager/alertmanager-push.py"
 BATCH_SIZE = 6
 MAX_BODY_BYTES = 1024 * 1024
 REQUEST_SECONDS = 10
+RELAY_SECONDS = 15
+MAX_ACTIVE_JOBS = 24
+MAX_PENDING_BATCHES = 128
 MAX_RETRY_SECONDS = 60
 PRUNE_INTERVAL_SECONDS = 3600
 # Keep deduplication receipts for at least 30 days and as long as their native job exists.
@@ -35,6 +44,22 @@ observable recovery check. Mark each change as awaiting approval. For further
 investigation or a fix, ask the operator to open an interactive Hermes chat with
 the alertmanager-triage skill and this report. If collection failed, report the
 source failure and the evidence gap. Never imply a command or change was applied."""
+
+
+class AdmissionLimited(Exception):
+    def __init__(self, batch_ids):
+        super().__init__("The triage inbox has reached its pending receipt limit")
+        self.batch_ids = batch_ids
+
+
+class QueueBusy(Exception):
+    def __init__(self, *, pending):
+        super().__init__("The triage queue has reached its active job limit")
+        self.pending = pending
+
+
+class RequestDeadline(RuntimeError):
+    """The operation deadline, independent of any individual socket timeout."""
 
 
 def open_inbox(path):
@@ -67,6 +92,7 @@ def open_inbox(path):
             if "received_at" not in columns:
                 database.execute("ALTER TABLE batches ADD COLUMN received_at REAL NOT NULL DEFAULT 0")
             database.execute("CREATE INDEX IF NOT EXISTS batch_received_at ON batches(received_at)")
+            database.execute("CREATE INDEX IF NOT EXISTS pending_batches ON batches(job_id) WHERE job_id IS NULL")
             database.execute("UPDATE batches SET received_at = ? WHERE received_at = 0", (time(),))
     except BaseException:
         database.close()
@@ -93,6 +119,10 @@ def record_notifications(database, alerts, model):
         new_occurrences = list(new_alerts.items())
         if new_occurrences and not model:
             raise ValueError("The triage model is not configured")
+        pending = database.execute("SELECT count(*) FROM batches WHERE job_id IS NULL").fetchone()[0]
+        available = max(0, MAX_PENDING_BATCHES - pending) * BATCH_SIZE
+        limited = len(new_occurrences) > available
+        new_occurrences = new_occurrences[:available]
         received_at = time()
         for offset in range(0, len(new_occurrences), BATCH_SIZE):
             batch = new_occurrences[offset:offset + BATCH_SIZE]
@@ -102,6 +132,8 @@ def record_notifications(database, alerts, model):
             database.executemany("INSERT INTO occurrences VALUES (?, ?, ?)",
                                  [(*key, batch_id) for key, _ in batch])
             batch_ids[batch_id] = None
+    if limited:
+        raise AdmissionLimited(list(batch_ids))
     return list(batch_ids)
 
 
@@ -132,6 +164,16 @@ def write_batch(workdir, alerts_json):
         temporary.unlink(missing_ok=True)
 
 
+def active_push_job(job, inbox):
+    if job.get("script") != SCRIPT or not isinstance(job.get("workdir"), str):
+        return False
+    workdir = Path(job["workdir"])
+    return workdir.parent == inbox and BATCH_ID.fullmatch(workdir.name) is not None and bool(
+        job.get("enabled", job.get("state") != "completed")
+        or any(job.get(key) for key in ("run_claim", "fire_claim", "live_execution"))
+    )
+
+
 def schedule_batches(database, inbox, batch_ids):
     from cron.jobs import _jobs_lock, create_job, list_jobs, rearm_oneshot
 
@@ -144,7 +186,8 @@ def schedule_batches(database, inbox, batch_ids):
             workdir = inbox / batch_id
             name = f"Alertmanager triage · {batch_id[:8]}"
             # A previous attempt may have created the job and died before saving its ID.
-            matches = [job for job in list_jobs(include_disabled=True)
+            jobs = list_jobs(include_disabled=True)
+            matches = [job for job in jobs
                        if job.get("workdir") == str(workdir) or (job_id is not None and job.get("id") == job_id)]
             if len(matches) > 1:
                 raise ValueError("Multiple triage jobs refer to the same receipt")
@@ -180,7 +223,7 @@ def schedule_batches(database, inbox, batch_ids):
             if job_id is not None:
                 if not policy_matches or job["id"] != job_id:
                     continue
-                if alerts_json:  # A scheduled pre-migration receipt may still have an inline copy.
+                if alerts_json and alerts_json != "[]":  # A pre-migration receipt may have an inline copy.
                     write_batch(workdir, alerts_json)
                     mark_scheduled(database, batch_id, job_id, model)
                 # A repeat delivery may revive a failed report. Leave pending, completed,
@@ -191,11 +234,23 @@ def schedule_batches(database, inbox, batch_ids):
                     and not any(job.get(key) for key in ("next_run_at", "run_claim", "fire_claim", "live_execution"))
                     and (workdir / "alerts.json").is_file()
                 ):
+                    if sum(active_push_job(job, inbox) for job in jobs) >= MAX_ACTIVE_JOBS:
+                        raise QueueBusy(pending=False)
                     rearm_oneshot(job_id, run_at)
                 continue
             if job is not None and not policy_matches:
                 raise ValueError("An existing triage job does not match the required policy")
-            write_batch(workdir, alerts_json)
+            if job is None and sum(active_push_job(job, inbox) for job in jobs) >= MAX_ACTIVE_JOBS:
+                raise QueueBusy(pending=True)
+            evidence = workdir / "alerts.json"
+            durable_evidence = (
+                not workdir.is_symlink() and not evidence.is_symlink()
+                and evidence.is_file() and evidence.stat().st_size > 0
+            )
+            if not durable_evidence:
+                if not alerts_json or alerts_json == "[]":
+                    raise ValueError("The triage receipt has no saved evidence")
+                write_batch(workdir, alerts_json)
             if job is None:
                 job = create_job(schedule=run_at, repeat=1, **policy)
             mark_scheduled(database, batch_id, job["id"], model)
@@ -213,12 +268,12 @@ def mark_scheduled(database, batch_id, job_id, model):
 
 
 def request_deadline(_number, _frame):
-    raise TimeoutError("Alertmanager request timed out")
+    raise RequestDeadline("Alertmanager request timed out")
 
 
 @contextmanager
-def deadline():
-    signal.setitimer(signal.ITIMER_REAL, REQUEST_SECONDS)
+def deadline(seconds=REQUEST_SECONDS):
+    signal.setitimer(signal.ITIMER_REAL, seconds)
     try:
         yield
     finally:
@@ -231,7 +286,7 @@ def prune_receipts(database, inbox):
                                (cutoff,)).fetchall()
     if not expired:
         return
-    from cron.executions import live_executions
+    from cron.executions import _transaction
     from cron.jobs import _jobs_lock, list_jobs
 
     with _jobs_lock(), database:
@@ -239,7 +294,11 @@ def prune_receipts(database, inbox):
         jobs = list_jobs(include_disabled=True)
         active_ids = {job.get("id") for job in jobs}
         active_workdirs = {job.get("workdir") for job in jobs}
-        active_ids.update(live_executions([job_id for _, job_id in expired if job_id not in active_ids]))
+        # The execution ledger is shared with Hermes, but the scheduler's PID namespace is not.
+        with _transaction() as executions:
+            active_ids.update(row[0] for row in executions.execute(
+                "SELECT DISTINCT job_id FROM executions WHERE status IN ('claimed', 'running')"
+            ))
         for batch_id, job_id in expired:
             workdir = inbox / batch_id
             if not BATCH_ID.fullmatch(batch_id) or job_id in active_ids or str(workdir) in active_workdirs:
@@ -259,19 +318,27 @@ def prune_receipts(database, inbox):
             database.execute("DELETE FROM batches WHERE id = ?", (batch_id,))
 
 
-class Receiver(HTTPServer):
-    retry_at = None
-    retry_delay = 1
-    retry_cursor = 0
-    prune_at = 0
+class BoundedServer:
+    request_seconds = REQUEST_SECONDS
 
     def finish_request(self, request, address):
-        request.settimeout(REQUEST_SECONDS)
-        with deadline():
+        request.settimeout(self.request_seconds)
+        with deadline(self.request_seconds):
             super().finish_request(request, address)
 
     def handle_error(self, _request, _address):
         logging.warning("Alertmanager receiver could not finish the connection")
+
+
+class Receiver(BoundedServer, HTTPServer):
+    request_seconds = RELAY_SECONDS
+
+
+class Queue(BoundedServer, UnixStreamServer):
+    retry_at = None
+    retry_delay = 1
+    retry_cursor = 0
+    prune_at = 0
 
     def request_retry(self):
         if self.retry_at is None:
@@ -287,7 +354,10 @@ class Receiver(HTTPServer):
                     self.retry_cursor = rowid
                     try:
                         schedule_batches(database, INBOX, [batch_id])
-                    except TimeoutError:
+                    except QueueBusy:
+                        retry = True
+                        break
+                    except (RequestDeadline, TimeoutError):
                         raise
                     except Exception as error:
                         retry = True
@@ -357,30 +427,91 @@ class Handler(BaseHTTPRequestHandler):
             if len(body) != length:
                 return self.respond(HTTPStatus.BAD_REQUEST)
             alerts = normalize_notifications(json.loads(body))
-        except TimeoutError:
+        except (RequestDeadline, TimeoutError):
             return self.respond(HTTPStatus.SERVICE_UNAVAILABLE)
         except (ValueError, RecursionError):
             return self.respond(HTTPStatus.BAD_REQUEST)
+        self.respond(self.enqueue(alerts))
 
-        batch_ids = []
+    def enqueue(self, alerts):
+        if not alerts:
+            return HTTPStatus.ACCEPTED
+        limited = False
         try:
-            model = read_model(INBOX) if alerts else None
+            try:
+                model = read_model(INBOX)
+            except (OSError, ValueError):
+                model = None
             with closing(open_inbox(INBOX)) as database:
-                batch_ids = record_notifications(database, alerts, model)
+                try:
+                    batch_ids = record_notifications(database, alerts, model)
+                except AdmissionLimited as error:
+                    batch_ids = error.batch_ids
+                    limited = True
                 schedule_batches(database, INBOX, batch_ids)
+        except QueueBusy as error:
+            self.server.request_retry()
+            limited = limited or not error.pending
         except Exception as error:
-            if batch_ids:
-                self.server.request_retry()
+            self.server.request_retry()
             logging.warning("Alertmanager triage could not enqueue the notification (%s)", type(error).__name__)
-            return self.respond(HTTPStatus.SERVICE_UNAVAILABLE)
-        self.respond(HTTPStatus.ACCEPTED)
+            return HTTPStatus.SERVICE_UNAVAILABLE
+        return HTTPStatus.SERVICE_UNAVAILABLE if limited else HTTPStatus.ACCEPTED
+
+
+class RelayConnection(http.client.HTTPConnection):
+    def connect(self):
+        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            connection.settimeout(self.timeout)
+            connection.connect(str(RELAY_SOCKET))
+        except BaseException:
+            connection.close()
+            raise
+        self.sock = connection
+
+
+class FrontendHandler(Handler):
+    def enqueue(self, alerts):
+        if not alerts:
+            return HTTPStatus.ACCEPTED
+        # Forward evidence only. The queue repeats normalization and owns the job policy.
+        body = json.dumps({"alerts": [{**alert, "status": "firing"} for alert in alerts]},
+                          separators=(",", ":")).encode("utf-8")
+        try:
+            with closing(RelayConnection("localhost", timeout=REQUEST_SECONDS + 1)) as connection:
+                connection.request("POST", "/alerts", body=body, headers={"Content-Type": "application/json"})
+                with connection.getresponse() as response:
+                    accepted = response.status == HTTPStatus.ACCEPTED
+        except (RequestDeadline, OSError, http.client.HTTPException):
+            logging.warning("Alertmanager receiver could not reach the triage queue")
+            return HTTPStatus.SERVICE_UNAVAILABLE
+        return HTTPStatus.ACCEPTED if accepted else HTTPStatus.SERVICE_UNAVAILABLE
+
+
+def serve_queue():
+    try:
+        previous = RELAY_SOCKET.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISSOCK(previous.st_mode) or previous.st_uid != os.geteuid():
+            raise ValueError("The triage queue socket path is occupied")
+        RELAY_SOCKET.unlink()
+    with Queue(str(RELAY_SOCKET), Handler) as server:
+        server.serve_notifications()
 
 
 def main():
     os.umask(0o077)
     signal.signal(signal.SIGALRM, request_deadline)
-    with Receiver(("0.0.0.0", 9088), Handler) as server:
-        server.serve_notifications()
+    if sys.argv[1:] == ["--queue"]:
+        serve_queue()
+    elif len(sys.argv) == 1:
+        with Receiver(("0.0.0.0", 9088), FrontendHandler) as server:
+            server.serve_forever()
+    else:
+        sys.exit("Usage: alertmanager-receiver.py [--queue]")
 
 
 if __name__ == "__main__":

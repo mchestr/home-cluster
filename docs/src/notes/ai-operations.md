@@ -45,17 +45,17 @@ The Codex pod holds privileged cluster credentials, so the [runtime setup runboo
 
 ## Hermes alert triage
 
-Alertmanager pushes firing alert groups to the internal Hermes receiver alongside Pushover. The receiver queues one-shot jobs for new warning, error, and critical alerts. A read-only collector gathers workload conditions and warning event reasons. Each model run uses the existing ChatGPT sign-in and has an empty tool allowlist. [Hermes Cron](https://hermes.chestr.dev/cron)
+Alertmanager pushes firing alert groups to the internal Hermes receiver alongside Pushover. Cilium limits webhook access to the Alertmanager workload. The receiver forwards alert data through a Unix socket to a separate job writer, which validates it and queues one-shot jobs for new warning, error, and critical alerts. A read-only collector gathers workload conditions and warning event reasons. Each model run uses the existing ChatGPT sign-in and has an empty tool allowlist. [Hermes Cron](https://hermes.chestr.dev/cron)
 
 Find reports titled **Alertmanager triage** under **Sessions → Automation**. Bring a report into an interactive Hermes chat with the `alertmanager-triage` skill to investigate further. Hermes presents the exact change and waits for approval before applying it. Git-managed fixes go through a PR. [Hermes Sessions](https://hermes.chestr.dev/sessions)
 
-The Skills page also lists the repository’s `.agents/skills` when the local checkout matches the `mchestr/home-cluster` origin. [Hermes Skills](https://hermes.chestr.dev/skills)
+The Skills page also lists `.agents/skills` from a read-only export of the verified `mchestr/home-cluster` `origin/main` revision. [Hermes Skills](https://hermes.chestr.dev/skills)
 
-If reports are missing after a firing alert, check the Alertmanager notification status and `kubectl -n ai logs deploy/hermes -c receiver` for delivery or queue errors.
+If reports are missing after a firing alert, check the Alertmanager notification status, then the Hermes `receiver` and `queue` container logs.
 
 To stop new triage jobs, remove the Hermes webhook from the Alertmanager receiver through Git. Jobs already queued can be checked in Cron.
 
-To roll back the receiver, first remove its webhook, container, and private service. Keep the script ConfigMap keys until Hermes is ready. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
+To roll back webhook delivery, first remove the Hermes webhook and wait for Alertmanager to apply it. Wait for the queue to schedule every accepted receipt and for queued or running **Alertmanager triage** jobs to finish in Cron. The queue has drained when the `batches` table in `/opt/data/alertmanager-inbox/receipts.sqlite3` has no rows with a null `job_id`. Remove the receiver, queue, and private service, then wait for Hermes to be Ready before removing the mounted script keys. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
 
 ## AI services
 
