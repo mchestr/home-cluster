@@ -9,5 +9,4 @@ configMapGenerator:
 generatorOptions:
   disableNameSuffixHash: true
 resources:
-  - ./externalsecret.yaml
   - ./helmrelease.yaml

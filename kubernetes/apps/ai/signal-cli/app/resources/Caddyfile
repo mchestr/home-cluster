@@ -1,28 +1,30 @@
 {
 	admin off
 	persist_config off
+	auto_https off
 }
 
 http://:8080 {
-	@live {
-		remote_ip 127.0.0.1 ::1
-		path /livez
-	}
-	handle @live {
+	bind 127.0.0.1
+	handle /livez {
 		respond 200
 	}
 
-	@ready {
-		remote_ip 127.0.0.1 ::1
-		path /readyz
-	}
-	handle @ready {
+	handle /readyz {
 		rewrite * /api/v1/check
 		reverse_proxy 127.0.0.1:18080 {
 			header_up Host 127.0.0.1:18080
 			header_up -Authorization
 		}
 	}
+
+	handle {
+		respond 404
+	}
+}
+
+https://signal-cli.ai.svc.cluster.local:8443 {
+	tls /etc/signal-tls/tls.crt /etc/signal-tls/tls.key
 
 	@hermes expression `(method('GET') && path('/api/v1/check', '/api/v1/events')) || (method('POST') && path('/api/v1/rpc'))`
 	handle @hermes {
