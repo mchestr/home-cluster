@@ -42,6 +42,15 @@ spec:
             # Replaces the s6 entrypoint, which this one-shot step does not need.
             command: ["bash", "/scripts/bootstrap.sh"]
             securityContext: *initSecurityContext
+          signal-trust:
+            image: *hermesImage
+            command:
+              - sh
+              - -ec
+              - |
+                defaults=$(/opt/hermes/.venv/bin/python -m certifi)
+                cat "$defaults" /signal-tls/tls.crt > /signal-trust/ca-certificates.pem
+            securityContext: *initSecurityContext
         containers:
           app:
             image: *hermesImage
@@ -52,6 +61,7 @@ spec:
               HERMES_DASHBOARD: "1"
               HERMES_DASHBOARD_PORT: &port 9119
               HERMES_MANAGED_DIR: /etc/hermes-signal
+              SSL_CERT_FILE: /signal-trust/ca-certificates.pem
               # Where bootstrap.sh puts them; the pod ServiceAccount is the login.
               KUBECONFIG: /opt/data/home/.kube/config
               TALOSCONFIG: /etc/talos/config
@@ -333,7 +343,6 @@ spec:
         volumeSpec:
           secret:
             secretName: signal-rpc-auth
-            optional: true
             items:
               - key: .env
                 path: .env
@@ -342,6 +351,28 @@ spec:
           hermes:
             app:
               - path: /etc/hermes-signal
+                readOnly: true
+      signal-tls:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: signal-cli-tls
+            items:
+              - key: tls.crt
+                path: tls.crt
+        advancedMounts:
+          hermes:
+            signal-trust:
+              - path: /signal-tls
+                readOnly: true
+      signal-trust:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            signal-trust:
+              - path: /signal-trust
+            app:
+              - path: /signal-trust
                 readOnly: true
       tmp:
         type: emptyDir

@@ -23,7 +23,7 @@ spec:
               repository: ghcr.io/asamk/signal-cli
               tag: 0.14.10-native@sha256:5a9a2a10db8ef3351bb713804e82f6ca7eb0a82340148839c2681720bc825d61
             # Multi-account mode lets the administrator link a phone after startup.
-            args: ["daemon", "--http", "127.0.0.1:18080", "--no-receive-stdout"]
+            args: ["daemon", "--http", "127.0.0.1:18080", "--no-receive-stdout", "--ignore-attachments"]
             securityContext: &containerSecurity
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
@@ -100,8 +100,8 @@ spec:
         controller: *app
         forceRename: *app
         ports:
-          http:
-            port: 8080
+          https:
+            port: 8443
 
     networkpolicies:
       proxy:
@@ -117,7 +117,7 @@ spec:
                   k8s:io.cilium.k8s.policy.serviceaccount: hermes
             toPorts:
               - ports:
-                  - port: "8080"
+                  - port: "8443"
                     protocol: TCP
         egress:
           - toEndpoints:
@@ -159,6 +159,23 @@ spec:
           signal-cli:
             proxy:
               - path: /etc/caddy
+                readOnly: true
+      proxy-tls:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: signal-cli-tls
+            items:
+              - key: tls.crt
+                path: tls.crt
+                mode: 0440
+              - key: tls.key
+                path: tls.key
+                mode: 0440
+        advancedMounts:
+          signal-cli:
+            proxy:
+              - path: /etc/signal-tls
                 readOnly: true
       daemon-tmp:
         type: emptyDir
