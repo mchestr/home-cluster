@@ -1,0 +1,160 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app hermes
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  values:
+    serviceAccount:
+      hermes: {}
+    controllers:
+      hermes:
+        # The state directory has one writer (SQLite), so never run two pods.
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        serviceAccount:
+          identifier: hermes
+        initContainers:
+          install-tools:
+            image:
+              repository: docker.io/library/busybox
+              tag: "1.38"
+            command: ["sh", "/scripts/install-tools.sh"]
+            securityContext: &initSecurityContext
+              runAsUser: 10000
+              runAsGroup: 10000
+              runAsNonRoot: true
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+          # app-template starts init containers in name order, so this name must
+          # sort after install-tools.
+          setup:
+            image:
+              repository: docker.io/nousresearch/hermes-agent
+              tag: v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+            # Replaces the s6 entrypoint, which this one-shot step does not need.
+            command: ["bash", "/scripts/bootstrap.sh"]
+            envFrom:
+              - secretRef:
+                  name: hermes-secret
+            securityContext: *initSecurityContext
+        containers:
+          app:
+            image:
+              repository: docker.io/nousresearch/hermes-agent
+              tag: v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+            # Use args, not command: the image entrypoint starts s6-overlay.
+            args: ["gateway", "run"]
+            env:
+              TZ: America/Vancouver
+              HERMES_DASHBOARD: "1"
+              HERMES_DASHBOARD_PORT: &port 9119
+              # Where bootstrap.sh puts them; the pod ServiceAccount is the login.
+              KUBECONFIG: /opt/data/home/.kube/config
+              TALOSCONFIG: /etc/talos/config
+              GIT_CONFIG_GLOBAL: /opt/data/home/.gitconfig
+            envFrom:
+              - secretRef:
+                  name: hermes-secret
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: *port
+                  initialDelaySeconds: 0
+                  periodSeconds: 10
+                  timeoutSeconds: 1
+                  failureThreshold: 3
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: *port
+                  periodSeconds: 5
+                  failureThreshold: 60
+            # The s6-overlay init starts as root, chowns /opt/data, then drops
+            # to the hermes user (uid 10000), so it needs these capabilities.
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+                add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+            resources:
+              requests:
+                cpu: 100m
+              limits:
+                memory: 4Gi
+
+    defaultPodOptions:
+      automountServiceAccountToken: true
+      securityContext:
+        fsGroup: 10000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+
+    service:
+      app:
+        controller: *app
+        ports:
+          http:
+            port: *port
+
+    route:
+      app:
+        hostnames: ["{{ .Release.Name }}.chestr.dev"]
+        annotations:
+          gatus.home-operations.com/enabled: "false"
+        parentRefs:
+          - name: envoy-internal
+            namespace: networking
+            sectionName: https
+        rules:
+          - backendRefs:
+              - name: *app
+                port: *port
+
+    persistence:
+      data:
+        existingClaim: *app
+        globalMounts:
+          - path: /opt/data
+      # Browser tools need a larger shared memory than the 64Mi default.
+      shm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 1Gi
+        globalMounts:
+          - path: /dev/shm
+      scripts:
+        type: configMap
+        name: hermes-scripts
+        globalMounts:
+          - path: /scripts
+            readOnly: true
+      talosconfig:
+        type: secret
+        name: hermes-secret
+        advancedMounts:
+          hermes:
+            app:
+              - path: /etc/talos/config
+                subPath: talosconfig
+                readOnly: true
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

@@ -1,0 +1,18 @@
+---
+# cluster-admin, as for claude-code. The guard is the approval prompt of each
+# untrusted MCP server and approvals.mode: manual, not RBAC.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: &app hermes
+  labels:
+    app.kubernetes.io/instance: *app
+    app.kubernetes.io/name: *app
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: *app
+    namespace: ai
