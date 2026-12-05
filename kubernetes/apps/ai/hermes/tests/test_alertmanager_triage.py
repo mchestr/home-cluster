@@ -212,7 +212,9 @@ class AlertReceiverTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "receipt commit interrupted"):
                 receiver.schedule_batches(self.database, self.inbox, batch_ids)
         self.assertEqual(self.database.execute("SELECT job_id FROM batches").fetchone(), (None,))
-        receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
+        with patch.object(receiver, "write_batch", wraps=receiver.write_batch) as write:
+            receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
+        write.assert_called_once()
         self.assertEqual(len(self.jobs), 1)
         receipt, = self.database.execute("SELECT job_id FROM batches").fetchone()
         self.assertEqual(receipt, self.jobs[0]["id"])
@@ -342,6 +344,18 @@ class AlertReceiverTest(unittest.TestCase):
                 receiver.schedule_batches(self.database, self.inbox, [second])
             self.assertTrue(busy.exception.pending)
         self.assertEqual(self.database.execute("SELECT job_id FROM batches WHERE id = ?", (second,)).fetchone(), (None,))
+
+    def test_mixed_delivery_requires_a_retry_if_failed_job_cannot_be_rearmed(self):
+        failed, = self.receive([alert(1)])
+        active, = self.receive([alert(2)])
+        receiver.schedule_batches(self.database, self.inbox, [failed, active])
+        self.jobs[0].update(state="completed", last_run_at="2026-12-05T08:01:00Z", last_status="error")
+        pending, = self.receive([alert(3)])
+        with patch.object(receiver, "MAX_ACTIVE_JOBS", 1):
+            with self.assertRaises(receiver.QueueBusy) as busy:
+                receiver.schedule_batches(self.database, self.inbox, [pending, failed])
+        self.assertFalse(busy.exception.pending)
+        self.rearm.assert_not_called()
 
 
 class WebhookFrontendTest(unittest.TestCase):

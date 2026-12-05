@@ -177,6 +177,8 @@ def active_push_job(job, inbox):
 def schedule_batches(database, inbox, batch_ids):
     from cron.jobs import _jobs_lock, create_job, list_jobs, rearm_oneshot
 
+    pending_capacity = False
+    retry_capacity = False
     for batch_id in batch_ids:
         # Keep the job identity and policy check in the same lock as creation or re-arming.
         with _jobs_lock(), database:
@@ -235,25 +237,24 @@ def schedule_batches(database, inbox, batch_ids):
                     and (workdir / "alerts.json").is_file()
                 ):
                     if sum(active_push_job(job, inbox) for job in jobs) >= MAX_ACTIVE_JOBS:
-                        raise QueueBusy(pending=False)
-                    rearm_oneshot(job_id, run_at)
+                        retry_capacity = True
+                    else:
+                        rearm_oneshot(job_id, run_at)
                 continue
             if job is not None and not policy_matches:
                 raise ValueError("An existing triage job does not match the required policy")
             if job is None and sum(active_push_job(job, inbox) for job in jobs) >= MAX_ACTIVE_JOBS:
-                raise QueueBusy(pending=True)
-            evidence = workdir / "alerts.json"
-            durable_evidence = (
-                not workdir.is_symlink() and not evidence.is_symlink()
-                and evidence.is_file() and evidence.stat().st_size > 0
-            )
-            if not durable_evidence:
-                if not alerts_json or alerts_json == "[]":
-                    raise ValueError("The triage receipt has no saved evidence")
-                write_batch(workdir, alerts_json)
+                pending_capacity = True
+                continue
+            if not alerts_json or alerts_json == "[]":
+                raise ValueError("The triage receipt has no saved evidence")
+            # Re-sync even a previously renamed file before removing the inline receipt.
+            write_batch(workdir, alerts_json)
             if job is None:
                 job = create_job(schedule=run_at, repeat=1, **policy)
             mark_scheduled(database, batch_id, job["id"], model)
+    if retry_capacity or pending_capacity:
+        raise QueueBusy(pending=not retry_capacity)
 
 
 def read_model(inbox):
