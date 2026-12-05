@@ -110,10 +110,9 @@ spec:
                       - /opt/hermes/.venv/bin/python
                       - -c
                       - |-
-                        from http.client import HTTPConnection
-                        connection = HTTPConnection("127.0.0.1", 9088, timeout=1)
-                        connection.request("GET", "/health")
-                        raise SystemExit(connection.getresponse().status != 200)
+                        from socket import create_connection
+
+                        create_connection(("127.0.0.1", 9088), timeout=1).close()
                   periodSeconds: 10
                   timeoutSeconds: 2
             resources:

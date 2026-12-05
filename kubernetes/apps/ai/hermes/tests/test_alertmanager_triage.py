@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import sqlite3
 import sys
 import tempfile
 import time
@@ -148,6 +149,8 @@ class AlertReceiverTest(unittest.TestCase):
         self.jobs = []
         cron = types.ModuleType("cron")
         jobs = types.ModuleType("cron.jobs")
+        executions = types.ModuleType("cron.executions")
+        executions.live_executions = lambda _job_ids: {}
 
         def create_job(**settings):
             job = {
@@ -165,11 +168,12 @@ class AlertReceiverTest(unittest.TestCase):
         jobs.create_job = create_job
         jobs.list_jobs = lambda **_settings: self.jobs
         jobs.rearm_oneshot = self.rearm
-        self.enterContext(patch.dict(sys.modules, {"cron": cron, "cron.jobs": jobs}))
+        self.enterContext(patch.dict(sys.modules, {"cron": cron, "cron.jobs": jobs, "cron.executions": executions}))
 
     def receive(self, notifications):
         normalized = evidence.normalize_notifications({"alerts": notifications})
-        return receiver.record_notifications(self.database, normalized)
+        model = (self.inbox / "model").read_text().strip()
+        return receiver.record_notifications(self.database, normalized, model=model)
 
     def test_repeated_push_creates_one_read_only_job_per_new_batch(self):
         notifications = [alert(number) for number in range(receiver.BATCH_SIZE + 1)]
@@ -208,3 +212,83 @@ class AlertReceiverTest(unittest.TestCase):
         job.update(enabled_toolsets=[])
         receiver.schedule_batches(self.database, self.inbox, batches)
         self.assertEqual(self.rearm.call_args.args[0], job["id"])
+
+    def test_admitted_batch_keeps_its_model_across_config_changes(self):
+        batches = self.receive([alert()])
+        (self.inbox / "model").write_text("different-model\n")
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        job, = self.jobs
+        self.assertEqual(job["model"], "gpt-6-sol")
+        job.update(state="completed", last_run_at="2026-12-05T08:01:00Z", last_status="error")
+        receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
+        self.assertEqual(self.rearm.call_args.args[0], job["id"])
+
+    def test_delivery_read_timeout_requests_retry(self):
+        class TimedOutBody(io.BytesIO):
+            def read(self, _size):
+                raise TimeoutError("body did not arrive")
+
+        wire = Mock()
+        wire.makefile.return_value = TimedOutBody(
+            b"POST /alerts HTTP/1.1\r\nHost: hermes-alerts\r\nContent-Type: application/json\r\n"
+            b"Content-Length: 100\r\n\r\n"
+        )
+        receiver.Handler(wire, ("localhost", 12345), Mock())
+        response = b"".join(call.args[0] for call in wire.sendall.call_args_list)
+        self.assertTrue(response.startswith(b"HTTP/1.0 503"), response)
+
+    def test_migrates_deployed_receipts_without_breaking_the_prior_writer(self):
+        old_inbox = self.inbox / "old-format"
+        old_inbox.mkdir()
+        with closing(sqlite3.connect(old_inbox / "receipts.sqlite3")) as database:
+            database.executescript("""
+                CREATE TABLE batches (id TEXT PRIMARY KEY, alerts_json TEXT NOT NULL, job_id TEXT);
+                CREATE TABLE occurrences (
+                    fingerprint TEXT NOT NULL, starts_at TEXT NOT NULL,
+                    batch_id TEXT NOT NULL REFERENCES batches(id), PRIMARY KEY (fingerprint, starts_at)
+                );
+                INSERT INTO batches VALUES ('old-batch', 'old-evidence', 'old-job');
+                INSERT INTO occurrences VALUES ('old-fingerprint', 'old-start', 'old-batch');
+            """)
+        with closing(receiver.open_inbox(old_inbox)) as database, database:
+            old_batch, = database.execute(
+                "SELECT alerts_json, job_id, received_at FROM batches WHERE id = 'old-batch'"
+            ).fetchall()
+            self.assertEqual(old_batch[:2], ("old-evidence", "old-job"))
+            self.assertGreater(old_batch[2], 0)
+            self.assertEqual(database.execute("SELECT batch_id FROM occurrences").fetchone(), ("old-batch",))
+            database.execute("INSERT INTO batches (id, alerts_json) VALUES ('rollback-writer', '[]')")
+
+    def test_pruning_preserves_pending_receipts_and_jobs_with_evidence(self):
+        retained, = self.receive([alert(1)])
+        retired, = self.receive([alert(2)])
+        pending, = self.receive([alert(3)])
+        receiver.schedule_batches(self.database, self.inbox, [retained, retired])
+        self.jobs.pop()
+        with self.database:
+            self.database.execute("UPDATE batches SET received_at = 1")
+        receiver.prune_receipts(self.database, self.inbox)
+        remaining = {row[0] for row in self.database.execute("SELECT id FROM batches")}
+        self.assertEqual(remaining, {retained, pending})
+        self.assertTrue((self.inbox / retained / "alerts.json").exists())
+        self.assertFalse((self.inbox / retired).exists())
+
+    def test_pending_recovery_isolates_a_failure_and_stops_retrying_when_empty(self):
+        first, = self.receive([alert(1)])
+        second, = self.receive([alert(2)])
+        server = object.__new__(receiver.Receiver)
+        schedule = receiver.schedule_batches
+
+        def first_batch_unavailable(database, inbox, batch_ids):
+            if batch_ids == [first]:
+                raise OSError("the first receipt is temporarily unavailable")
+            schedule(database, inbox, batch_ids)
+
+        with patch.object(receiver, "INBOX", self.inbox):
+            with patch.object(receiver, "schedule_batches", side_effect=first_batch_unavailable), self.assertLogs(level="WARNING"):
+                server.recover_pending()
+            self.assertIsNotNone(server.retry_at)
+            self.assertEqual([Path(job["workdir"]).name for job in self.jobs], [second])
+            server.recover_pending()
+        self.assertIsNone(server.retry_at)
+        self.assertEqual([Path(job["workdir"]).name for job in self.jobs], [second, first])

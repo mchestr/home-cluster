@@ -49,9 +49,13 @@ Alertmanager pushes firing alert groups to the internal Hermes receiver alongsid
 
 Find reports titled **Alertmanager triage** under **Sessions → Automation**. Bring a report into an interactive Hermes chat with the `alertmanager-triage` skill to investigate further. Hermes presents the exact change and waits for approval before applying it. Git-managed fixes go through a PR. [Hermes Sessions](https://hermes.chestr.dev/sessions)
 
+The Skills page also lists the repository’s `.agents/skills` when the local checkout matches the `mchestr/home-cluster` origin. [Hermes Skills](https://hermes.chestr.dev/skills)
+
 If reports are missing after a firing alert, check the Alertmanager notification status and `kubectl -n ai logs deploy/hermes -c receiver` for delivery or queue errors.
 
 To stop new triage jobs, remove the Hermes webhook from the Alertmanager receiver through Git. Jobs already queued can be checked in Cron.
+
+For a deliberate rollback, first remove the webhook and receiver sidecar while retaining the receiver script keys. Wait for Hermes to be Ready before removing those keys. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
 
 When reverting the receiver, remove its container and service first and wait for Hermes to be ready. Keep the script ConfigMap keys until that rollout finishes so the existing pod template can still start during the change.
 
