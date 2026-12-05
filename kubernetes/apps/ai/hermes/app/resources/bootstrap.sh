@@ -6,6 +6,7 @@ DATA=/opt/data
 BIN=$DATA/.local/bin
 REPO=$DATA/home-cluster
 REPO_URL=https://github.com/mchestr/home-cluster.git
+repo_revision=
 export PATH="$BIN:$PATH"
 . /scripts/tools.env
 
@@ -28,21 +29,23 @@ export GIT_CONFIG_GLOBAL="$DATA/home/.gitconfig"
 sync_repo() {
   local changes
   local -x GIT_TERMINAL_PROMPT=0
-  local -a public_git=(git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c submodule.recurse=false)
+  local -a public_git=(git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c submodule.recurse=false)
   local -a repo_git=("${public_git[@]}" -C "$REPO")
 
   if [[ ! -e "$REPO/.git" ]]; then
-    "${public_git[@]}" clone --branch main "$REPO_URL" "$REPO"
-    return $?
-  fi
-  if [[ $("${repo_git[@]}" remote get-url origin) != "$REPO_URL" ]]; then
+    if ! "${public_git[@]}" clone --branch main "$REPO_URL" "$REPO"; then
+      echo "hermes: home-cluster clone failed, skipping repository skills" >&2
+      return 0
+    fi
+  elif [[ $("${repo_git[@]}" remote get-url origin) != "$REPO_URL" ]]; then
     echo "hermes: skipping home-cluster sync because origin differs from the configured repository" >&2
     return 0
-  fi
-  if ! "${repo_git[@]}" fetch --quiet --no-tags --no-recurse-submodules "$REPO_URL" '+refs/heads/main:refs/remotes/origin/main'; then
+  elif ! "${repo_git[@]}" fetch --quiet --no-tags --no-recurse-submodules "$REPO_URL" '+refs/heads/main:refs/remotes/origin/main'; then
     echo "hermes: home-cluster fetch failed, using the existing checkout" >&2
     return 0
   fi
+  repo_revision=$("${repo_git[@]}" rev-parse --verify 'refs/remotes/origin/main^{commit}') || return 0
+
   if [[ $("${repo_git[@]}" symbolic-ref --quiet HEAD) != refs/heads/main ]]; then
     echo "hermes: preserving the home-cluster checkout outside main"
     return 0
@@ -66,14 +69,45 @@ sync_repo() {
 
 sync_repo
 
-# Dashboard catalog discovery does not depend on the working directory.
-repo_skills=$REPO/.agents/skills
+# Publish the fetched skills separately from the writable checkout.
+repo_skills_root=/repo-skills
+repo_skills=$repo_skills_root/.agents/skills
+export_repo_skills() {
+  local tree modes mode objects stage
+  local -a repo_git=(git --no-replace-objects -C "$REPO")
+  tree=$("${repo_git[@]}" rev-parse --verify "$repo_revision:.agents/skills") || return 1
+  [[ $("${repo_git[@]}" cat-file -t "$tree") == tree ]] || return 1
+  modes=$("${repo_git[@]}" ls-tree -r --format='%(objectmode)' "$tree") || return 1
+  while IFS= read -r mode; do
+    case "$mode" in
+      100644|100755) ;;
+      *) return 1 ;;
+    esac
+  done <<< "$modes"
+
+  objects=$("${repo_git[@]}" rev-parse --path-format=absolute --git-path objects) || return 1
+  stage=$(mktemp -d "$repo_skills_root/.stage.XXXXXXXX") || return 1
+  # Read the pinned tree without the checkout's local attributes or filters.
+  if ! git init --quiet --bare --template= "$stage/archive.git" ||
+     ! mkdir -p "$stage/.agents/skills" ||
+     ! GIT_OBJECT_DIRECTORY="$objects" GIT_ATTR_NOSYSTEM=1 git --no-replace-objects \
+       --git-dir="$stage/archive.git" -c core.attributesFile=/dev/null archive --format=tar "$tree" |
+       tar -xf - --no-same-owner --no-same-permissions -C "$stage/.agents/skills" ||
+     ! rm -rf -- "$repo_skills_root/.agents" ||
+     ! mv -T -- "$stage/.agents" "$repo_skills_root/.agents"; then
+    rm -rf -- "$stage"
+    return 1
+  fi
+  rm -rf -- "$stage"
+}
+
 register_repo_skills=false
-if [[ -e "$REPO/.git" && -d "$repo_skills" && -r "$repo_skills" && -x "$repo_skills" ]] &&
-   [[ $(realpath -e -- "$repo_skills") == "$repo_skills" ]] &&
-   [[ $(git -C "$REPO" remote get-url origin 2>/dev/null) == "$REPO_URL" ]] &&
-   [[ $(git -C "$REPO" ls-tree -d --name-only HEAD -- .agents/skills 2>/dev/null) == .agents/skills ]]; then
-  register_repo_skills=true
+if [[ -n "$repo_revision" ]]; then
+  if export_repo_skills; then
+    register_repo_skills=true
+  else
+    echo "hermes: could not export verified repository skills" >&2
+  fi
 fi
 
 # Merge the Git-owned keys and replace provider settings left by LiteLLM.

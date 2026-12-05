@@ -95,7 +95,7 @@ spec:
           receiver:
             image: *hermesImage
             command: ["/opt/hermes/.venv/bin/python", "/alert-triage/alertmanager-receiver.py"]
-            env:
+            env: &alertEnvironment
               HERMES_HOME: /opt/data
               PYTHONPATH: /opt/hermes
               PYTHONDONTWRITEBYTECODE: "1"
@@ -110,9 +110,41 @@ spec:
                       - /opt/hermes/.venv/bin/python
                       - -c
                       - |-
-                        from socket import create_connection
+                        from pathlib import Path
 
-                        create_connection(("127.0.0.1", 9088), timeout=1).close()
+                        # Check the pod's IPv4 listener without entering its accept queue.
+                        listener = f"00000000:{9088:04X}"
+                        lines = Path("/proc/net/tcp").read_text().splitlines()[1:]
+                        rows = (line.split() for line in lines)
+                        # Linux TCP state 0A means LISTEN.
+                        listening = any(row[1] == listener and row[3] == "0A" for row in rows)
+                        raise SystemExit(not listening)
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+            resources:
+              requests:
+                cpu: 25m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+          queue:
+            image: *hermesImage
+            command: ["/opt/hermes/.venv/bin/python", "/alert-triage/alertmanager-receiver.py", "--queue"]
+            env: *alertEnvironment
+            securityContext: *initSecurityContext
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - /opt/hermes/.venv/bin/python
+                      - -c
+                      - |-
+                        from pathlib import Path
+
+                        raise SystemExit(not Path("/alertmanager-relay/queue.sock").is_socket())
                   periodSeconds: 10
                   timeoutSeconds: 2
             resources:
@@ -188,11 +220,29 @@ spec:
               - path: /opt/data
             setup: *dataMount
             app: *dataMount
-            receiver:
+            queue:
               - path: /opt/data/cron
                 subPath: cron
               - path: /opt/data/alertmanager-inbox
                 subPath: alertmanager-inbox
+      alert-relay:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            receiver:
+              - path: /alertmanager-relay
+                readOnly: true
+            queue:
+              - path: /alertmanager-relay
+      repo-skills:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            setup:
+              - path: /repo-skills
+            app:
+              - path: /repo-skills
+                readOnly: true
       tools:
         type: emptyDir
         advancedMounts:
@@ -261,9 +311,10 @@ spec:
             setup:
               - path: /alert-triage
                 readOnly: true
-            receiver:
+            receiver: &alertScriptsMount
               - path: /alert-triage
                 readOnly: true
+            queue: *alertScriptsMount
             app:
               - path: /opt/data/scripts/alertmanager
                 readOnly: true
@@ -278,5 +329,19 @@ spec:
                 readOnly: true
       tmp:
         type: emptyDir
-        globalMounts:
-          - path: /tmp
+        advancedMounts:
+          hermes:
+            install-tools: &tmpMount
+              - path: /tmp
+            setup: *tmpMount
+            app: *tmpMount
+      alert-receiver-tmp:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            receiver: *tmpMount
+      alert-queue-tmp:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            queue: *tmpMount

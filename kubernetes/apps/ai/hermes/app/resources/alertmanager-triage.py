@@ -1,8 +1,11 @@
 """Prepare push delivery and gather evidence for a queued Alertmanager report."""
 
 import json
+import os
 import re
+import stat
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -11,6 +14,7 @@ HERMES_STATE_DIR = Path("/opt/data")
 SCRIPT = "alertmanager/alertmanager-push.py"
 POLL_SCRIPT = "alertmanager/alertmanager-triage.py"
 BATCH_ID = re.compile(r"[a-f0-9]{32}")
+MAX_BATCH_BYTES = 64 * 1024
 
 
 def configure(model, data_dir=HERMES_STATE_DIR):
@@ -39,11 +43,37 @@ def configure(model, data_dir=HERMES_STATE_DIR):
             print("Paused the previous Alertmanager polling job")
 
 
+def read_batch(inbox, batch_id):
+    from alertmanager_evidence import normalize_notifications
+
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with ExitStack() as files:
+        inbox_fd = os.open(inbox, directory_flags)
+        files.callback(os.close, inbox_fd)
+        batch_fd = os.open(batch_id, directory_flags, dir_fd=inbox_fd)
+        files.callback(os.close, batch_fd)
+        descriptor = os.open("alerts.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=batch_fd)
+        with os.fdopen(descriptor, "rb") as evidence:
+            if not stat.S_ISREG(os.fstat(evidence.fileno()).st_mode):
+                raise ValueError("Expected a regular alert evidence file")
+            body = evidence.read(MAX_BATCH_BYTES + 1)
+    if len(body) > MAX_BATCH_BYTES:
+        raise ValueError("Alert evidence is too large")
+    alerts = json.loads(body)
+    if not isinstance(alerts, list) or not 1 <= len(alerts) <= 6 or not all(isinstance(alert, dict) for alert in alerts):
+        raise ValueError("Expected a batch of one to six pushed alerts")
+    normalized = normalize_notifications({"alerts": [{**alert, "status": "firing"} for alert in alerts]})
+    if normalized != alerts:
+        raise ValueError("The alert evidence does not match the normalized schema")
+    return normalized
+
+
 def run(data_dir=HERMES_STATE_DIR, *, workdir=None):
     from alertmanager_evidence import collect_evidence
 
-    batch_dir = (workdir or Path.cwd()).resolve()
-    if batch_dir.parent != (data_dir / "alertmanager-inbox").resolve() or not BATCH_ID.fullmatch(batch_dir.name):
+    inbox = data_dir.absolute() / "alertmanager-inbox"
+    batch_dir = (workdir or Path.cwd()).absolute()
+    if batch_dir.parent != inbox or not BATCH_ID.fullmatch(batch_dir.name):
         # An old polling job left in the store cannot start a model turn.
         print('{"wakeAgent": false}')
         return
@@ -58,9 +88,12 @@ def run(data_dir=HERMES_STATE_DIR, *, workdir=None):
         print('{"wakeAgent": false}')
         return
 
-    alerts = json.loads((batch_dir / "alerts.json").read_text(encoding="utf-8"))
-    if not isinstance(alerts, list) or not 1 <= len(alerts) <= 6:
-        raise ValueError("Expected a batch of one to six pushed alerts")
+    try:
+        alerts = read_batch(inbox, batch_dir.name)
+    except (OSError, ValueError, RecursionError):
+        print("Alertmanager triage could not validate the batch evidence", file=sys.stderr)
+        print('{"wakeAgent": false}')
+        return
     print(json.dumps([{**alert, "observations": collect_evidence(alert)} for alert in alerts]))
 
 
