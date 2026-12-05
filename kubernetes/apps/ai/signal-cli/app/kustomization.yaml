@@ -6,6 +6,9 @@ configMapGenerator:
   - name: signal-cli-caddy
     files:
       - ./resources/Caddyfile
+  - name: signal-cli-rpc-guard
+    files:
+      - ./resources/rpc-guard.py
 generatorOptions:
   disableNameSuffixHash: true
 resources:
