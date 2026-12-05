@@ -24,7 +24,8 @@ http://:8080 {
 		}
 	}
 
-	handle {
+	@hermes expression `(method('GET') && path('/api/v1/check', '/api/v1/events')) || (method('POST') && path('/api/v1/rpc'))`
+	handle @hermes {
 		basic_auth {
 			hermes {$SIGNAL_RPC_PASSWORD_HASH}
 		}
@@ -32,5 +33,9 @@ http://:8080 {
 			header_up Host 127.0.0.1:18080
 			header_up -Authorization
 		}
+	}
+
+	handle {
+		respond 404
 	}
 }
