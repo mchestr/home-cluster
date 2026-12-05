@@ -10,6 +10,9 @@ auth:
   adopt_external_logins: false
 terminal:
   cwd: /opt/data/home-cluster
+platforms:
+  whatsapp:
+    enabled: false
 approvals:
   mode: manual
   deny:

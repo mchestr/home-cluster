@@ -120,6 +120,8 @@ REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval 
   load("/tmp/config-managed.yaml") as $managed |
   (. * $managed) |
   .model = $managed.model |
+  .platforms.whatsapp = $managed.platforms.whatsapp |
+  del(.whatsapp) |
   del(.base_url, .api_base, .fallback_model, .fallback_models, .fallback_providers) |
   strenv(REPO_SKILLS) as $repo_skills |
   .skills.external_dirs as $current |
@@ -128,6 +130,16 @@ REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval 
     ($dirs | map(select(. != $repo_skills))) + [$repo_skills | select(env(REGISTER_REPO_SKILLS))]
   )
 ' "$DATA/config.yaml"
+
+if ! PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" - <<'PY'; then
+from hermes_cli.config import load_env, remove_env_value
+
+for key in load_env():
+    if key.startswith("WHATSAPP_") and not key.startswith("WHATSAPP_CLOUD_"):
+        remove_env_value(key)
+PY
+  echo "hermes: could not remove retired WhatsApp settings from .env" >&2
+fi
 
 # Give the receiver its scoped PVC directories before the app containers start.
 if ! mkdir -p "$DATA/scripts" ||
