@@ -55,9 +55,7 @@ If reports are missing after a firing alert, check the Alertmanager notification
 
 To stop new triage jobs, remove the Hermes webhook from the Alertmanager receiver through Git. Jobs already queued can be checked in Cron.
 
-For a deliberate rollback, first remove the webhook and receiver sidecar while retaining the receiver script keys. Wait for Hermes to be Ready before removing those keys. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
-
-When reverting the receiver, remove its container and service first and wait for Hermes to be ready. Keep the script ConfigMap keys until that rollout finishes so the existing pod template can still start during the change.
+To roll back the receiver, first remove its webhook, container, and private service. Keep the script ConfigMap keys until Hermes is ready. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
 
 ## AI services
 
