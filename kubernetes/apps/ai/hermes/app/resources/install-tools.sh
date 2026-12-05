@@ -1,33 +1,97 @@
 #!/bin/sh
-# Installs CLIs to /opt/data/.local/bin (on the Hermes PATH) when their
-# tools.env version changes.
+# Install the pinned Linux amd64 tools, or check their Git checksum records offline.
 set -eu
 
-. /scripts/tools.env
+# Restored state may contain old commands. Installer utilities come from the image.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+scripts=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$scripts/tools.env"
 
-BIN=/opt/data/.local/bin
+bin=${HERMES_TOOLS_BIN_DIR:-/opt/hermes-tools}
+cache=${HERMES_TOOLS_CACHE_DIR:-/opt/data/.local/bin}
 GH=https://github.com
-mkdir -p "$BIN"
 
-# install <name> <version> <url> [binary path in archive]
-install() {
-  [ "$(cat "$BIN/.$1ver" 2>/dev/null)" = "$2" ] && return 0
-  echo "installing $1 $2"
-  if [ -z "${4:-}" ]; then
-    wget -qO "$BIN/$1" "$3"
-  else
-    rm -rf /tmp/x && mkdir -p /tmp/x
-    wget -qO /tmp/x/a.tar "$3"
-    case "$3" in
-      *.zip) unzip -q /tmp/x/a.tar -d /tmp/x ;;
-      *.tar.xz) tar -xJf /tmp/x/a.tar -C /tmp/x ;;
-      *) tar -xzf /tmp/x/a.tar -C /tmp/x ;;
-    esac
-    cp "/tmp/x/$4" "$BIN/$1"
-    rm -rf /tmp/x
+case "$#:${1:-}" in
+  0:) check_only=false ;;
+  1:--check-lock) check_only=true ;;
+  *) echo "usage: $0 [--check-lock]" >&2; exit 2 ;;
+esac
+
+if [ "$check_only" = false ]; then
+  mkdir -p -- "$bin"
+  # The final rename must stay on the same filesystem as the executable.
+  stage=$(mktemp -d -- "$bin/.install-tools.XXXXXXXX")
+  cache_stage=
+  release=
+  trap 'rm -f -- "$release"; rm -rf -- "$stage" "$cache_stage"' EXIT
+  trap 'exit 1' HUP INT TERM
+  if [ "$(realpath -m -- "$cache")" = "$cache" ] && mkdir -p -- "$cache"; then
+    cache_stage=$(mktemp -d -- "$cache/.install-tools.XXXXXXXX") || cache_stage=
   fi
-  chmod +x "$BIN/$1"
-  printf '%s' "$2" > "$BIN/.$1ver"
+  [ -n "$cache_stage" ] || echo "Skipping unavailable tools cache: $cache" >&2
+  # Archives can be large. Keep them off the data PVC.
+  release=$(mktemp -- "${TMPDIR:-/tmp}/hermes-release.XXXXXXXX")
+fi
+
+matches_checksum() {
+  result=$(sha256sum < "$1") && [ "${result%% *}" = "$2" ]
+}
+
+download_verified() {
+  echo "installing $name $version"
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --retry 3 --connect-timeout 15 --max-time 300 --output "$release" "$url"
+  if ! matches_checksum "$release" "$release_sha"; then
+    echo "Release checksum mismatch for $name $version" >&2
+    exit 1
+  fi
+  case "$url" in
+    *.zip) unzip -p "$release" "$member" > "$stage/binary" ;;
+    *.tar.gz|*.tar.xz) tar -xOf "$release" -- "$member" > "$stage/binary" ;;
+    *) cp -- "$release" "$stage/binary" ;;
+  esac
+  if ! matches_checksum "$stage/binary" "$binary_sha"; then
+    echo "Executable checksum mismatch for $name $version" >&2
+    exit 1
+  fi
+}
+
+install() {
+  name=$1
+  version=$2
+  url=$3
+  member=${4:-}
+  if ! sums=$(awk -v name="$name" -v version="$version" '
+    $1 == name {
+      if (++count > 1 || NF != 4 || $2 != version ||
+          length($3) != 64 || $3 ~ /[^0-9a-f]/ ||
+          length($4) != 64 || $4 ~ /[^0-9a-f]/) exit 1
+      print $3, $4
+    }
+    END { if (count != 1) exit 1 }
+  ' "$scripts/tools.sha256"); then
+    echo "Missing or invalid checksum record for $name $version in tools.sha256" >&2
+    exit 1
+  fi
+  [ "$check_only" = false ] || return 0
+  release_sha=${sums% *}
+  binary_sha=${sums#* }
+  cached=$cache/$name
+  target=$bin/$name
+  if [ -n "$cache_stage" ] && [ ! -L "$cached" ] && [ -f "$cached" ] &&
+    cp -- "$cached" "$stage/binary" && matches_checksum "$stage/binary" "$binary_sha"; then
+    chmod 0755 "$stage/binary"
+  else
+    download_verified
+    chmod 0755 "$stage/binary"
+    if [ -n "$cache_stage" ] &&
+      ! (rm -f -- "$cache/.${name}ver" && cp -- "$stage/binary" "$cache_stage/binary" &&
+        mv -T -- "$cache_stage/binary" "$cached"); then
+      echo "Could not cache the verified $name executable" >&2
+    fi
+  fi
+  mv -T -- "$stage/binary" "$target"
 }
 
 install kubectl "$KUBECTL_VERSION" \
@@ -55,6 +119,5 @@ install flate "$FLATE_VERSION" \
 install minijinja-cli "$MINIJINJA_VERSION" \
   "$GH/mitsuhiko/minijinja/releases/download/$MINIJINJA_VERSION/minijinja-cli-x86_64-unknown-linux-musl.tar.xz" \
   minijinja-cli-x86_64-unknown-linux-musl/minijinja-cli
-# For task terraform:*.
 install terraform "$TERRAFORM_VERSION" \
   "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION#v}/terraform_${TERRAFORM_VERSION#v}_linux_amd64.zip" terraform

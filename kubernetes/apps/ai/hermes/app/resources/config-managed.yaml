@@ -2,8 +2,7 @@
 # every start. Other settings and the Hermes OAuth login stay on the PVC.
 # Hermes passes only the env of a server entry to its subprocess, so each
 # stdio server sets KUBECONFIG here.
-# An untrusted MCP server asks for approval before every write-capable tool
-# call. This is the same guard as the Claude Code permission mode.
+# Untrusted MCP servers prompt for tool calls classified as writes.
 model:
   default: gpt-6-sol
   provider: openai-codex
@@ -29,6 +28,7 @@ mcp_servers:
     env:
       KUBECONFIG: /opt/data/home/.kube/config
   memini:
+    trust: untrusted
     url: http://memini.ai.svc.cluster.local:8080/mcp
     headers:
       Authorization: "Bearer ${MEMINI_API_KEY}"
