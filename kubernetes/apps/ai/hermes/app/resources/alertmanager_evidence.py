@@ -26,7 +26,7 @@ REASON = re.compile(r"[a-zA-Z][a-zA-Z0-9_]{0,79}")
 FINGERPRINT = re.compile(r"[a-f0-9]{16}")
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)")
 NAME_LABELS = (
-    "namespace", "exported_namespace", "obj_namespace", "name", "obj_name", "pod", "node", "container",
+    "namespace", "exported_namespace", "obj_namespace", "app", "name", "obj_name", "pod", "node", "container",
     "deployment", "statefulset", "daemonset", "replicaset", "job_name", "persistentvolumeclaim", "service",
 )
 STATUS_COUNTS = ("replicas", "readyReplicas", "availableReplicas", "unavailableReplicas", "active", "succeeded", "failed")

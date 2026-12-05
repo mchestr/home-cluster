@@ -80,4 +80,5 @@ yq eval -i '
 
 # Cron resolves script paths inside the profile's scripts directory.
 mkdir -p "$DATA/scripts"
-PYTHONPATH=/opt/hermes "$HERMES_PYTHON" /scripts/alertmanager-triage.py --register
+triage_model=$(yq -er '.model.default // "" | select(length > 0)' "$DATA/config.yaml")
+PYTHONPATH=/opt/hermes "$HERMES_PYTHON" /scripts/alertmanager-triage.py --register "$triage_model"
