@@ -22,8 +22,47 @@ cat > "$DATA/home/.gitconfig" <<GITCONFIG
 GITCONFIG
 export GIT_CONFIG_GLOBAL="$DATA/home/.gitconfig"
 
-[ -d "$REPO/.git" ] || git clone https://github.com/mchestr/home-cluster.git "$REPO"
-git -C "$REPO" pull --ff-only -q || true
+# Refresh the public repository without hooks or credentials. Preserve local work.
+sync_repo() {
+  local url=https://github.com/mchestr/home-cluster.git changes
+  local -x GIT_TERMINAL_PROMPT=0
+  local -a public_git=(git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c submodule.recurse=false)
+  local -a repo_git=("${public_git[@]}" -C "$REPO")
+
+  if [[ ! -e "$REPO/.git" ]]; then
+    "${public_git[@]}" clone --branch main "$url" "$REPO"
+    return $?
+  fi
+  if [[ $("${repo_git[@]}" remote get-url origin) != "$url" ]]; then
+    echo "hermes: skipping home-cluster sync because origin differs from the configured repository" >&2
+    return 0
+  fi
+  if ! "${repo_git[@]}" fetch --quiet --no-tags --no-recurse-submodules "$url" '+refs/heads/main:refs/remotes/origin/main'; then
+    echo "hermes: home-cluster fetch failed, using the existing checkout" >&2
+    return 0
+  fi
+  if [[ $("${repo_git[@]}" symbolic-ref --quiet HEAD) != refs/heads/main ]]; then
+    echo "hermes: preserving the home-cluster checkout outside main"
+    return 0
+  fi
+  if ! changes=$("${repo_git[@]}" status --porcelain --untracked-files=normal --ignore-submodules=none); then
+    echo "hermes: could not check for local changes in home-cluster, skipping the update" >&2
+    return 0
+  fi
+  if [[ -n $changes ]]; then
+    echo "hermes: preserving local changes in home-cluster"
+    return 0
+  fi
+  if ! "${repo_git[@]}" merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+    echo "hermes: preserving local commits in home-cluster"
+    return 0
+  fi
+  if ! "${repo_git[@]}" merge --quiet --ff-only --no-overwrite-ignore refs/remotes/origin/main; then
+    echo "hermes: could not fast-forward home-cluster, using the existing checkout" >&2
+  fi
+}
+
+sync_repo
 
 # Merge the Git-owned keys and replace provider settings left by LiteLLM.
 if [ ! -s "$DATA/config.yaml" ]; then
@@ -35,5 +74,5 @@ yq eval -i '
   load("/tmp/config-managed.yaml") as $managed |
   (. * $managed) |
   .model = $managed.model |
-  del(.base_url, .api_base, .fallback_model, .fallback_models)
+  del(.base_url, .api_base, .fallback_model, .fallback_models, .fallback_providers)
 ' "$DATA/config.yaml"

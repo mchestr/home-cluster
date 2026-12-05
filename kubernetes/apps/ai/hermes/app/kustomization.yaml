@@ -9,6 +9,7 @@ configMapGenerator:
       - ./resources/install-tools.sh
       - ./resources/kubeconfig.yaml
       - ./resources/tools.env
+      - ./resources/tools.sha256
     name: hermes-scripts
 generatorOptions:
   # Shell scripts and ${VAR} text: no postBuild substitution.
