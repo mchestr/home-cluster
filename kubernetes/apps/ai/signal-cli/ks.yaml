@@ -31,18 +31,6 @@ spec:
       namespace: *namespace
   interval: 30m
   path: ./kubernetes/apps/ai/signal-cli/app
-  patches:
-    - patch: |-
-        apiVersion: v1
-        kind: PersistentVolumeClaim
-        metadata:
-          name: signal-cli
-          annotations:
-            # Preserve the linked Signal device if the Flux resource is pruned.
-            kustomize.toolkit.fluxcd.io/prune: disabled
-      target:
-        version: v1
-        kind: PersistentVolumeClaim
   postBuild:
     substitute:
       APP: *app
