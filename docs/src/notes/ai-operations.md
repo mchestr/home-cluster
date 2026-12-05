@@ -45,13 +45,15 @@ The Codex pod holds privileged cluster credentials, so the [runtime setup runboo
 
 ## Hermes alert triage
 
-The **Alertmanager triage** job checks Alertmanager every two minutes for active warning, error, and critical alerts. A read-only collector sends alert identifiers, resource conditions, and warning event reasons to Hermes. The scheduled model run has an empty tool allowlist and uses the existing ChatGPT sign-in. Pushover still delivers alert notifications. [Hermes Cron](https://hermes.chestr.dev/cron)
+Alertmanager pushes firing alert groups to the internal Hermes receiver alongside Pushover. The receiver queues one-shot jobs for new warning, error, and critical alerts. A read-only collector gathers workload conditions and warning event reasons. Each model run uses the existing ChatGPT sign-in and has an empty tool allowlist. [Hermes Cron](https://hermes.chestr.dev/cron)
 
 Find reports titled **Alertmanager triage** under **Sessions → Automation**. Bring a report into an interactive Hermes chat with the `alertmanager-triage` skill to investigate further. Hermes presents the exact change and waits for approval before applying it. Git-managed fixes go through a PR. [Hermes Sessions](https://hermes.chestr.dev/sessions)
 
-If **Alertmanager triage** is missing from Cron, check `kubectl -n ai logs deploy/hermes -c setup` for a registration error. Hermes chat remains available during a registration failure.
+If reports are missing after a firing alert, check the Alertmanager notification status and `kubectl -n ai logs deploy/hermes -c receiver` for delivery or queue errors.
 
-To stop polling, pause **Alertmanager triage** in Cron. Pause it before rolling back the manifests, because the job record lives on the Hermes volume.
+To stop new triage jobs, remove the Hermes webhook from the Alertmanager receiver through Git. Jobs already queued can be checked in Cron.
+
+When reverting the receiver, remove its container and service first and wait for Hermes to be ready. Keep the script ConfigMap keys until that rollout finishes so the existing pod template can still start during the change.
 
 ## AI services
 

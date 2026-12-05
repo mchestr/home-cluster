@@ -1,4 +1,4 @@
-"""Collect bounded, read-only alert evidence for the Hermes triage job."""
+"""Normalize Alertmanager notifications and collect read-only Kubernetes evidence."""
 
 import http.client
 import json
@@ -10,7 +10,6 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 
-ALERTMANAGER = "alertmanager-operated.observability.svc.cluster.local"
 KUBERNETES = "kubernetes.default.svc"
 SERVICE_ACCOUNT = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 TIMEOUT = 4
@@ -26,9 +25,10 @@ REASON = re.compile(r"[a-zA-Z][a-zA-Z0-9_]{0,79}")
 FINGERPRINT = re.compile(r"[a-f0-9]{16}")
 UID = re.compile(r"[a-zA-Z0-9-]{1,128}")
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)")
+NAMESPACE_LABELS = ("namespace", "exported_namespace", "obj_namespace")
 NAME_LABELS = (
-    "namespace", "exported_namespace", "obj_namespace", "app", "name", "obj_name", "pod", "node", "container",
-    "deployment", "statefulset", "daemonset", "replicaset", "job_name", "persistentvolumeclaim", "service",
+    "app", "name", "obj_name", "pod", "node", "container", "deployment", "statefulset", "daemonset", "replicaset",
+    "job_name", "persistentvolumeclaim", "service",
 )
 STATUS_COUNTS = ("replicas", "readyReplicas", "availableReplicas", "unavailableReplicas", "active", "succeeded", "failed")
 CONDITIONS = {
@@ -133,45 +133,32 @@ def _timestamp(value):
     return None
 
 
-def collect_alerts(*, include_suppressed=False):
-    """Return firing alerts, optionally including suppressed alerts for history."""
-    include = "true" if include_suppressed else "false"
-    params = urlencode({
-        "active": "true", "inhibited": include, "silenced": include, "unprocessed": "false",
-        "filter": f'severity=~"{"|".join(SEVERITY_ORDER)}"',
-    })
-    try:
-        response = _get_json(http.client.HTTPConnection(ALERTMANAGER, 9093, timeout=TIMEOUT),
-            f"/api/v2/alerts?{params}")
-    except EvidenceUnavailable as error:
-        raise EvidenceUnavailable(f"Alertmanager: {error}") from None
-    if not isinstance(response, list):
-        raise EvidenceUnavailable("Alertmanager: expected an alert list")
+def normalize_notifications(payload):
+    """Return actionable firing alerts from a grouped Alertmanager webhook."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("alerts"), list):
+        raise ValueError("expected an Alertmanager notification with an alerts array")
 
     alerts = []
-    for item in map(_object, response):
-        status = _object(item.get("status"))
-        state = status.get("state")
+    for item in map(_object, payload["alerts"]):
         labels = _object(item.get("labels"))
         severity, alertname = labels.get("severity"), labels.get("alertname")
         fingerprint, starts_at = item.get("fingerprint"), item.get("startsAt")
         start = _timestamp(starts_at)
-        if (state not in ("active", "suppressed")
+        if (item.get("status") != "firing"
                 or not isinstance(severity, str) or severity not in SEVERITY_ORDER
                 or not _valid(IDENTIFIER, alertname) or alertname in IGNORED_ALERTS
                 or not _valid(FINGERPRINT, fingerprint) or start is None):
             continue
         safe_labels = {"alertname": alertname, "severity": severity}
+        safe_labels.update({key: labels[key] for key in NAMESPACE_LABELS if _valid(NAMESPACE, labels.get(key))})
         safe_labels.update({key: labels[key] for key in NAME_LABELS if _name(labels.get(key))})
         for key in ("cluster", "group", "job", "kind", "name", "reason"):
             if _valid(IDENTIFIER, labels.get(key)):
                 safe_labels[key] = labels[key]
         if labels.get("role") in ("source", "destination"):
             safe_labels["role"] = labels["role"]
-        reportable = state == "active" and not (status.get("inhibitedBy") or status.get("silencedBy"))
-        if reportable or include_suppressed:
-            alerts.append((SEVERITY_ORDER[severity], start, fingerprint,
-                {"fingerprint": fingerprint, "startsAt": starts_at, "labels": safe_labels, "reportable": reportable}))
+        alerts.append((SEVERITY_ORDER[severity], start, fingerprint,
+            {"fingerprint": fingerprint, "startsAt": starts_at, "labels": safe_labels}))
     return [row[3] for row in sorted(alerts, key=lambda row: row[:3])]
 
 
