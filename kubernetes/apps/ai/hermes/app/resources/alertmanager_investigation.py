@@ -112,7 +112,8 @@ def _broker_endpoints():
 
 
 def _broker(alert):
-    result = {"observedAt": _now(), "service": "default/mosquitto", "port": 1883}
+    result = {"observedAt": _now(), "service": "default/mosquitto", "port": 1883,
+              "scope": "Current Kubernetes endpoint readiness. Historical broker connectivity remains unverified."}
     try:
         result["endpoints"], pods = _broker_endpoints()
     except EvidenceUnavailable as error:
