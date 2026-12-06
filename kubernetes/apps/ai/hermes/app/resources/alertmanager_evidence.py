@@ -340,7 +340,7 @@ def _pod_candidates(app, namespace):
             if (_valid(NAMESPACE, ns) and (not namespace or namespace == ns) and _name(name)
                     and _object(meta.get("labels")).get(key) == app):
                 candidates[(ns, name)] = pod
-    return candidates, partial, errors
+    return dict(sorted(candidates.items())), partial, errors
 
 
 def _kube_next_check(resources):
@@ -392,7 +392,8 @@ def collect_kubernetes(alert, sources):
                 return result
         if len(pods) > MAX_PODS:
             result["partial"] = True
-        for (ns, name), pod in sorted(pods.items())[:MAX_PODS]:
+        # Log sources arrive in incident-window order, ahead of recent samples.
+        for (ns, name), pod in list(pods.items())[:MAX_PODS]:
             target = ("Pod", ns, name, f"/api/v1/namespaces/{ns}/pods/{name}")
             result["resources"].append(_resource_evidence(target, pod))
     alert_start = _timestamp(alert.get("startsAt"))
