@@ -5,7 +5,7 @@ import json
 import re
 import signal
 import ssl
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -30,7 +30,10 @@ NAME_LABELS = (
     "app", "name", "obj_name", "pod", "node", "container", "deployment", "statefulset", "daemonset", "replicaset",
     "job_name", "persistentvolumeclaim", "service",
 )
-STATUS_COUNTS = ("replicas", "readyReplicas", "availableReplicas", "unavailableReplicas", "active", "succeeded", "failed")
+STATUS_COUNTS = ("replicas", "readyReplicas", "availableReplicas", "unavailableReplicas", "desiredNumberScheduled",
+                 "numberReady", "numberUnavailable", "active", "succeeded", "failed")
+POD_LABELS = ("app.kubernetes.io/instance", "app.kubernetes.io/name", "app")
+MAX_PODS = 2
 CONDITIONS = {
     "Available", "Bound", "Complete", "ContainersReady", "Degraded", "DiskPressure", "Failed", "FailureTarget",
     "Initialized", "MemoryPressure", "NetworkUnavailable", "PIDPressure", "PodReadyToStartContainers",
@@ -207,6 +210,8 @@ def _condition(condition):
     result = {"type": kind, "status": value}
     if _valid(REASON, condition.get("reason")):
         result["reason"] = condition["reason"]
+    if _timestamp(condition.get("lastTransitionTime")):
+        result["lastTransitionTime"] = condition["lastTransitionTime"]
     return result
 
 
@@ -220,19 +225,27 @@ def _status_summary(status):
     if conditions:
         summary["conditions"] = conditions
     containers = []
-    for item in map(_object, _array(status.get("containerStatuses"))[:6]):
+    statuses = [(item, False) for item in _array(status.get("containerStatuses"))[:6]]
+    statuses.extend((item, True) for item in _array(status.get("initContainerStatuses"))[:4])
+    for item, init in statuses:
+        item = _object(item)
         if not _name(item.get("name")):
             continue
         container = {"name": item["name"]}
+        if init:
+            container["init"] = True
         if isinstance(item.get("ready"), bool):
             container["ready"] = item["ready"]
         if type(count := item.get("restartCount")) is int and 0 <= count <= 1000000:
             container["restartCount"] = count
         for key, state, stage in (("waitingReason", "state", "waiting"), ("terminatedReason", "state", "terminated"),
                                   ("lastTerminatedReason", "lastState", "terminated")):
-            reason = _object(_object(item.get(state)).get(stage)).get("reason")
+            details = _object(_object(item.get(state)).get(stage))
+            reason = details.get("reason")
             if _valid(REASON, reason):
                 container[key] = reason
+            if stage == "terminated" and _timestamp(details.get("finishedAt")):
+                container["lastTerminationTime" if state == "lastState" else "terminationTime"] = details["finishedAt"]
         containers.append(container)
     if containers:
         summary["containers"] = containers
@@ -265,24 +278,38 @@ def _event_summary(kind, namespace, name, uid):
         if type(count) is int and 0 < count <= 1000000:
             event["count"] = count
         events.append(event)
-    events.sort(key=lambda event: event.get("lastSeen", ""), reverse=True)
+    events.sort(key=lambda event: (_timestamp(event.get("lastSeen")) or datetime.min.replace(tzinfo=timezone.utc)),
+                reverse=True)
     return {"warnings": events[:5], "partial": bool(_object(response.get("metadata")).get("continue"))}
 
 
-def collect_evidence(alert):
-    """Read status and warnings for the known object named by safe alert labels."""
-    target = _target(_object(alert.get("labels")))
-    if target is None:
-        return {"status": "no supported resource could be identified"}
+def _controller(metadata):
+    for owner in map(_object, _array(metadata.get("ownerReferences"))):
+        if owner.get("controller") is True and _valid(REASON, owner.get("kind")) and _name(owner.get("name")):
+            return {"kind": owner["kind"], "name": owner["name"]}
+    return None
+
+
+def _resource_evidence(target, resource=None):
     kind, namespace, name, path = target
     result = {"resource": {"kind": kind, "namespace": namespace, "name": name}}
-    try:
-        resource = _kubernetes_get(path)
-    except EvidenceUnavailable as error:
-        result["status"] = str(error)
-        return result
+    if resource is None:
+        try:
+            resource = _kubernetes_get(path)
+        except EvidenceUnavailable as error:
+            result["status"] = str(error)
+            return result
     result["status"] = _status_summary(_object(resource.get("status")))
-    uid = _object(resource.get("metadata")).get("uid")
+    if kind in ("Deployment", "StatefulSet", "ReplicaSet"):
+        desired = _object(resource.get("spec")).get("replicas")
+        if type(desired) is int and 0 <= desired <= 1000000:
+            result["status"]["desiredReplicas"] = desired
+    metadata = _object(resource.get("metadata"))
+    if controller := _controller(metadata):
+        result["controller"] = controller
+    if _timestamp(metadata.get("creationTimestamp")):
+        result["createdAt"] = metadata["creationTimestamp"]
+    uid = metadata.get("uid")
     if not _valid(UID, uid):
         result["events"] = "resource UID unavailable"
         return result
@@ -290,4 +317,90 @@ def collect_evidence(alert):
         result["events"] = _event_summary(kind, namespace, name, uid)
     except EvidenceUnavailable as error:
         result["events"] = str(error)
+    return result
+
+
+def _pod_candidates(app, namespace):
+    """Sample exact label matches. Preserve ambiguity across labels and namespaces."""
+    base = f"/api/v1/namespaces/{namespace}/pods" if namespace else "/api/v1/pods"
+    candidates, partial, errors = {}, False, []
+    for key in POD_LABELS:
+        query = urlencode({"labelSelector": f"{key}={app}", "limit": MAX_PODS + 1})
+        try:
+            page = _kubernetes_get(f"{base}?{query}")
+            if not isinstance(page.get("items"), list):
+                raise EvidenceUnavailable("expected a pod list")
+        except EvidenceUnavailable as error:
+            errors.append(f"{key}: {error}")
+            continue
+        partial |= bool(_object(page.get("metadata")).get("continue"))
+        for pod in map(_object, page["items"][:MAX_PODS + 1]):
+            meta = _object(pod.get("metadata"))
+            ns, name = meta.get("namespace"), meta.get("name")
+            if (_valid(NAMESPACE, ns) and (not namespace or namespace == ns) and _name(name)
+                    and _object(meta.get("labels")).get(key) == app):
+                candidates[(ns, name)] = pod
+    return candidates, partial, errors
+
+
+def _kube_next_check(resources):
+    for resource in resources:
+        identity = resource["resource"]
+        target = "/".join(filter(None, [identity["namespace"], identity["name"]]))
+        for container in _object(resource.get("status")).get("containers", []):
+            if container.get("restartCount", 0) > 0:
+                return f"Check the previous {container['name']} container logs for {target} around the alert time."
+            if container.get("ready") is False and not container.get("init"):
+                return f"Check the {container['name']} container status and readiness events for {target} around the alert time."
+        if isinstance(resource.get("status"), str):
+            return f"Check historical logs and events for {identity['kind']} {target} at the alert time."
+    return None
+
+
+def collect_kubernetes(alert, sources):
+    """Join current Kubernetes status to the alert, matching logs, or scoped label lookup."""
+    labels = _object(alert.get("labels"))
+    result = {"observedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "resources": []}
+    named = _target(labels)
+    namespace = labels.get("exported_namespace") or labels.get("namespace")
+    if named:
+        result["matchedBy"] = "alert resource labels"
+        result["resources"].append(_resource_evidence(named))
+    else:
+        pods = {}
+        for source in map(_object, _array(sources)[:8]):
+            ns, name = source.get("namespace"), source.get("pod")
+            if _valid(NAMESPACE, ns) and (not namespace or ns == namespace) and _name(name):
+                pods[(ns, name)] = None
+        if pods:
+            result["matchedBy"] = "matching log sources"
+        else:
+            app = labels.get("app")
+            if not _valid(NAMESPACE, app) or (namespace is not None and not _valid(NAMESPACE, namespace)):
+                result["status"] = "no scoped pod or supported resource identified"
+                return result
+            result["matchedBy"] = f"exact Kubernetes app label matching {app}"
+            pods, partial, errors = _pod_candidates(app, namespace)
+            if partial:
+                result["partial"] = True
+            if errors:
+                result["lookupErrors"] = errors
+            if partial or len(pods) > 1 or errors:
+                result["attribution"] = "label lookup is incomplete or ambiguous; sampled pods are candidates"
+            if not pods:
+                result["status"] = "no matching pod observed"
+                return result
+        if len(pods) > MAX_PODS:
+            result["partial"] = True
+        for (ns, name), pod in sorted(pods.items())[:MAX_PODS]:
+            target = ("Pod", ns, name, f"/api/v1/namespaces/{ns}/pods/{name}")
+            result["resources"].append(_resource_evidence(target, pod))
+    alert_start = _timestamp(alert.get("startsAt"))
+    if alert_start:
+        for resource in result["resources"]:
+            for event in _object(resource.get("events")).get("warnings", []):
+                if seen := _timestamp(event.get("lastSeen")):
+                    event["secondsFromAlertStart"] = int((seen - alert_start).total_seconds())
+    if check := _kube_next_check(result["resources"]):
+        result["nextCheck"] = check
     return result

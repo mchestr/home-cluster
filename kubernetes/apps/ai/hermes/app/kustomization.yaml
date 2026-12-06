@@ -16,6 +16,9 @@ configMapGenerator:
       - ./resources/alertmanager-triage.py
       - alertmanager-push.py=./resources/alertmanager-triage.py
       - ./resources/alertmanager_evidence.py
+      - ./resources/alertmanager_investigation.py
+      - ./resources/alertmanager_logs.py
+      - ./resources/alertmanager_metrics.py
     name: hermes-alert-triage
 generatorOptions:
   # Shell scripts and ${VAR} text: no postBuild substitution.

@@ -54,7 +54,7 @@ class AlertTriageTest(unittest.TestCase):
         (self.batch_dir / "alerts.json").write_text(json.dumps(notifications))
 
         output = io.StringIO()
-        with contextlib.redirect_stdout(output), patch.object(evidence, "collect_evidence", return_value={"status": "Pending"}) as collect:
+        with contextlib.redirect_stdout(output), patch("alertmanager_investigation.collect_investigation", return_value={"status": "Pending"}) as collect:
             triage.run(self.data_dir, workdir=workdir or self.batch_dir)
         return json.loads(output.getvalue()), collect
 
@@ -148,7 +148,7 @@ class AlertEvidenceTest(unittest.TestCase):
             ],
         }
         with patch.object(evidence, "_kubernetes_get", side_effect=[pod, events]) as kube:
-            summary = evidence.collect_evidence({"labels": {"namespace": "default", "pod": "app"}})
+            summary, = evidence.collect_kubernetes({"labels": {"namespace": "default", "pod": "app"}}, [])["resources"]
         path = kube.call_args.args[0]
         selector, = parse_qs(urlsplit(path).query)["fieldSelector"]
         self.assertIn(f"involvedObject.uid={pod['metadata']['uid']}", selector)
@@ -277,6 +277,16 @@ class AlertReceiverTest(unittest.TestCase):
         self.assertEqual(job["model"], "gpt-6-sol")
         job.update(state="completed", last_run_at="2026-12-05T08:01:00Z", last_status="error")
         receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
+        self.assertEqual(self.rearm.call_args.args[0], job["id"])
+
+    def test_previous_signal_brief_can_retry_without_creating_another_job(self):
+        batch, = self.receive([alert()])
+        receiver.schedule_batches(self.database, self.inbox, [batch])
+        job, = self.jobs
+        job.update(prompt=receiver.PREVIOUS_SIGNAL_PROMPT.format(incident=batch[:8]), state="completed",
+                   last_run_at="2026-12-05T08:01:00Z", last_status="error")
+        receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
+        self.assertEqual(len(self.jobs), 1)
         self.assertEqual(self.rearm.call_args.args[0], job["id"])
 
     def test_delivery_read_timeout_requests_retry(self):
