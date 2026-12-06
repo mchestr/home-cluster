@@ -227,9 +227,8 @@ spec:
         existingClaim: *app
         advancedMounts:
           hermes:
-            install-tools: &dataMount
+            setup: &dataMount
               - path: /opt/data
-            setup: *dataMount
             app: *dataMount
             queue:
               - path: /opt/data/cron
@@ -259,13 +258,12 @@ spec:
         advancedMounts:
           hermes:
             install-tools:
-              # The installer can still validate and reuse the PVC's tool cache.
               - path: /opt/hermes-tools
-            setup: &verifiedTools
+            setup: &toolsMount
               # Overlay the default PATH entry for the rest of the pod.
               - path: /opt/data/.local/bin
                 readOnly: true
-            app: *verifiedTools
+            app: *toolsMount
       kube-api:
         # The chart's projected type omits downwardAPI in version 5.3.0.
         type: custom
