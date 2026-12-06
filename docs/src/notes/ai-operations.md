@@ -47,11 +47,11 @@ The Codex pod holds privileged cluster credentials, so the [runtime setup runboo
 
 Alertmanager pushes firing alert groups to the internal Hermes receiver alongside Pushover. Cilium limits webhook access to the Alertmanager workload. The receiver forwards alert data through a Unix socket to a separate job writer, which validates it and queues one-shot jobs for new warning, error, and critical alerts. A read-only collector gathers workload conditions and warning event reasons. Each model run uses the existing ChatGPT sign-in and has an empty tool allowlist. [Hermes Cron](https://hermes.chestr.dev/cron)
 
-Find reports titled **Alertmanager triage** under **Sessions → Automation**. Bring a report into an interactive Hermes chat with the `alertmanager-triage` skill to investigate further. Hermes presents the exact change and waits for approval before applying it. Git-managed fixes go through a PR. [Hermes Sessions](https://hermes.chestr.dev/sessions)
+New triage jobs send a short brief to the Signal home DM configured in Hermes (`SIGNAL_HOME_CHANNEL`). Each brief names the incident, describes the impact and ends with one next action. Reply with the incident ID to investigate, request details or approve the exact change. Git-managed fixes go through a PR. The brief is also available under **Sessions → Automation** in the **Alertmanager triage** session with the same eight-digit ID. [Hermes Sessions](https://hermes.chestr.dev/sessions)
 
 The Skills page also lists `.agents/skills` from a read-only export of the verified `mchestr/home-cluster` `origin/main` revision. [Hermes Skills](https://hermes.chestr.dev/skills)
 
-If reports are missing after a firing alert, check the Alertmanager notification status, then the Hermes `receiver` and `queue` container logs.
+If a Signal brief is missing, check the Alertmanager notification status, then the Hermes `receiver` and `queue` container logs. In Hermes Cron, check the run's delivery outcome as well as its execution status. A failed send records a delivery error. Check the Signal home DM and gateway connection if delivery failed.
 
 To stop new triage jobs, remove the Hermes webhook from the Alertmanager receiver through Git. Jobs already queued can be checked in Cron.
 
@@ -126,6 +126,6 @@ Use Signal for text conversations. The daemon skips attachment downloads to prot
 
 ## Kritika
 
-[Kritika](https://github.com/home-operations/kritika) runs in the `kritika-system` namespace. Its GitHub App receives pull request webhooks, and the ChatGPT-backed reviewer uses the repository index to review changes in context and post a summary and inline findings. Enable this repo in Kritika’s dashboard before requesting reviews. [Kritika manifests](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/kritika-system/kritika)
+[Kritika](https://github.com/home-operations/kritika) runs in the `kritika-system` namespace. Its GitHub App receives pull request webhooks, and the ChatGPT-backed reviewer uses the repository index to review changes in context and post a summary and inline findings. Enable this repo in Kritika's dashboard before requesting reviews. [Kritika manifests](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/kritika-system/kritika)
 
-The configuration excludes forks and selects this repo’s Renovate bot PRs for a confidence gate. Automatic fixes and PR approvals are disabled. [Kritika review settings](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/kritika-system/kritika/app/helmrelease.yaml)
+The configuration excludes forks and selects this repo's Renovate bot PRs for a confidence gate. Automatic fixes and PR approvals are disabled. [Kritika review settings](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/kritika-system/kritika/app/helmrelease.yaml)
