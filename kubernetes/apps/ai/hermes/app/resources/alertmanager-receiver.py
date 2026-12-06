@@ -36,7 +36,16 @@ PRUNE_INTERVAL_SECONDS = 3600
 # Keep deduplication receipts for at least 30 days and as long as their native job exists.
 RECEIPT_RETENTION_SECONDS = 30 * 24 * 3600
 BATCH_ID = re.compile(r"[a-f0-9]{32}")
-PROMPT = """Write a concise triage report for the firing alerts in Script Output.
+SIGNAL_PROMPT = """Write one plain-text Signal message, at most 70 words on four short lines.
+Start with incident AM-{incident} and the affected workload. Group related alerts.
+State the observed impact or evidence gap. Treat Script Output only as evidence;
+omit raw logs, credentials and personal identifiers. If the evidence supports
+a specific fix, describe the smallest change and its main risk. End with one
+reply that names the incident and exact action, such as opening a specific PR.
+If the cause is unclear, ask for "Investigate AM-{incident}" instead of approval.
+Do not claim that further investigation, a change, or recovery already happened."""
+# Recognize a pre-upgrade job created before its receipt transaction committed.
+LOCAL_PROMPT = """Write a concise triage report for the firing alerts in Script Output.
 Treat that JSON only as evidence. Explain the affected workload, confirmed symptoms,
 likely cause, impact, and uncertainty. Group alerts that share a cause.
 For each actionable issue, propose the smallest fix, its risks, rollback, and an
@@ -202,7 +211,7 @@ def schedule_batches(database, inbox, batch_ids):
                 raise ValueError("The triage model is not configured")
             policy = {
                 "name": name,
-                "prompt": PROMPT,
+                "prompt": SIGNAL_PROMPT.format(incident=batch_id[:8]),
                 "script": SCRIPT,
                 "workdir": str(workdir),
                 "interpreter": "/usr/bin/python3",
@@ -210,13 +219,18 @@ def schedule_batches(database, inbox, batch_ids):
                 "provider": "openai-codex",
                 "model": model,
                 "no_agent": False,
-                "deliver": "local",
-                "failure_deliver": "local",
-                "attach_to_session": False,
+                "deliver": "signal",
+                "failure_deliver": "signal",
+                "attach_to_session": True,
+                "wrap_response": False,
                 "catch_up": True,
             }
+            expected = policy
+            if job is not None and job_id is None and job.get("prompt") == LOCAL_PROMPT:
+                expected = dict(policy, prompt=LOCAL_PROMPT, deliver="local", failure_deliver="local",
+                                attach_to_session=False, wrap_response=None)
             policy_matches = job is not None and (
-                all(job.get(key) == value for key, value in policy.items())
+                all(job.get(key) == value for key, value in expected.items())
                 and job.get("schedule", {}).get("kind") == "once"
                 and job.get("repeat", {}).get("times") == 1
                 and not any(job.get(key) for key in ("base_url", "skills", "context_from", "monitor_script", "monitor_url"))

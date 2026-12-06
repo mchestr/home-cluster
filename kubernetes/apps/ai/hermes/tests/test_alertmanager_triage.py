@@ -197,13 +197,21 @@ class AlertReceiverTest(unittest.TestCase):
         batches = self.receive(notifications)
         receiver.schedule_batches(self.database, self.inbox, batches)
         self.assertEqual(len(self.jobs), 2)
-        self.assertEqual(self.receive(notifications), batches)
-        receiver.schedule_batches(self.database, self.inbox, batches)
+        # The same occurrences may arrive in a different order or more than once.
+        replay = self.receive([*reversed(notifications), notifications[0]])
+        self.assertEqual(replay, batches)
+        receiver.schedule_batches(self.database, self.inbox, replay)
         self.assertEqual(len(self.jobs), 2)
-        for job in self.jobs:
+        self.rearm.assert_not_called()
+        for batch, job in zip(batches, self.jobs, strict=True):
             self.assertEqual(job["enabled_toolsets"], [])
             self.assertEqual(job["repeat"]["times"], 1)
             self.assertTrue(job["catch_up"])
+            self.assertEqual(job["deliver"], "signal")
+            self.assertEqual(job["failure_deliver"], "signal")
+            self.assertIs(job["attach_to_session"], True)
+            self.assertIs(job["wrap_response"], False)
+            self.assertIn(batch[:8], job["prompt"])
             self.assertTrue((Path(job["workdir"]) / "alerts.json").exists())
 
     def test_retry_recovers_if_the_job_exists_before_its_receipt_is_updated(self):
@@ -230,9 +238,29 @@ class AlertReceiverTest(unittest.TestCase):
         job.update(last_status="error", enabled_toolsets=["terminal"])
         receiver.schedule_batches(self.database, self.inbox, batches)
         self.rearm.assert_not_called()
-        job.update(enabled_toolsets=[])
+        job.update(enabled_toolsets=[], deliver="all")
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.rearm.assert_not_called()
+        job.update(deliver="signal")
         receiver.schedule_batches(self.database, self.inbox, batches)
         self.assertEqual(self.rearm.call_args.args[0], job["id"])
+
+    def test_orphaned_local_job_is_recovered_without_sending_a_signal_message(self):
+        batches = self.receive([alert()])
+        with patch.object(receiver, "mark_scheduled", side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                receiver.schedule_batches(self.database, self.inbox, batches)
+        local_job, = self.jobs
+        local_job.update(prompt=receiver.LOCAL_PROMPT, deliver="local", failure_deliver="local",
+                         attach_to_session=False)
+        local_job.pop("wrap_response")
+
+        receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
+
+        self.assertEqual(len(self.jobs), 1)
+        self.assertEqual(local_job["deliver"], "local")
+        self.assertEqual(self.database.execute("SELECT job_id FROM batches").fetchone(), (local_job["id"],))
+        self.rearm.assert_not_called()
 
     def test_admitted_batch_keeps_its_model_across_config_changes(self):
         batches = self.receive([alert()])
