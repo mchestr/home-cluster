@@ -18,10 +18,10 @@ install -D -m 644 /scripts/alertmanager-triage.md "$DATA/skills/operations/alert
 # git push through GITHUB_TOKEN. The credential is read at use, not written here.
 cat > "$DATA/home/.gitconfig" <<GITCONFIG
 [user]
-	name = Mike Chester
-	email = mike@chester.io
+    name = Mike Chester
+    email = mike@chester.io
 [credential "https://github.com"]
-	helper = !$BIN/gh auth git-credential
+    helper = !$BIN/gh auth git-credential
 GITCONFIG
 export GIT_CONFIG_GLOBAL="$DATA/home/.gitconfig"
 
@@ -120,6 +120,8 @@ REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval 
   load("/tmp/config-managed.yaml") as $managed |
   (. * $managed) |
   .model = $managed.model |
+  .dashboard.oauth = $managed.dashboard.oauth |
+  del(.dashboard.basic_auth) |
   .platforms.whatsapp = $managed.platforms.whatsapp |
   del(.whatsapp) |
   del(.base_url, .api_base, .fallback_model, .fallback_models, .fallback_providers) |
@@ -131,15 +133,19 @@ REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval 
   )
 ' "$DATA/config.yaml"
 
-if ! PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" - <<'PY'; then
+PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" - <<'PY'
 from hermes_cli.config import load_env, remove_env_value
 
 for key in load_env():
-    if key.startswith("WHATSAPP_") and not key.startswith("WHATSAPP_CLOUD_"):
+    # The dashboard reads nonempty dotenv overrides before its managed configuration.
+    if key.startswith(("HERMES_DASHBOARD_BASIC_AUTH_", "HERMES_DASHBOARD_OIDC_")) or key in (
+        "HERMES_DASHBOARD_OAUTH_CLIENT_ID", "HERMES_DASHBOARD_PUBLIC_URL",
+    ):
+        if not remove_env_value(key):
+            raise SystemExit(f"hermes: could not clear saved dashboard override {key}")
+    elif key.startswith("WHATSAPP_") and not key.startswith("WHATSAPP_CLOUD_"):
         remove_env_value(key)
 PY
-  echo "hermes: could not remove retired WhatsApp settings from .env" >&2
-fi
 
 # Give the receiver its scoped PVC directories before the app containers start.
 if ! mkdir -p "$DATA/scripts" ||

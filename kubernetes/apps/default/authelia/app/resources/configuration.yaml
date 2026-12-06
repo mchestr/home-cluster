@@ -119,6 +119,12 @@ identity_providers:
         id_token: ['groups', 'email', 'email_verified', 'alt_emails', 'preferred_username', 'name']
 
     authorization_policies:
+      hermes-dashboard:
+        default_policy: deny
+        rules:
+          - policy: two_factor
+            subject:
+              - group:admin
       # Waitlist is for invitees as well as admins: password only (no second factor to enrol), and only
       # for these groups. The other clients still want two_factor, but any lldap user can enrol a second factor,
       # so restrict them to their own groups before inviting anyone (waitlist README, "Before inviting").
@@ -167,6 +173,23 @@ identity_providers:
           - https://grafana.chestr.dev/login/generic_oauth
         userinfo_signed_response_alg: none
         claims_policy: default
+      - client_name: Hermes Dashboard
+        client_id: hermes-dashboard
+        public: true
+        require_pkce: true
+        pkce_challenge_method: S256
+        token_endpoint_auth_method: none
+        authorization_policy: hermes-dashboard
+        scopes:
+          - openid
+          - profile
+          - email
+        grant_types:
+          - authorization_code
+        response_types:
+          - code
+        redirect_uris:
+          - https://hermes.chestr.dev/auth/callback
       - client_name: Immich
         client_id: '{{ env "IMMICH_OAUTH_CLIENT_ID" }}'
         require_pkce: true

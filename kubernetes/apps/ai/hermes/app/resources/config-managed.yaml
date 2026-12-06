@@ -8,6 +8,16 @@ model:
   provider: openai-codex
 auth:
   adopt_external_logins: false
+dashboard:
+  public_url: https://hermes.chestr.dev
+  # Envoy terminates TLS. Cilium limits dashboard pod traffic to the internal gateway.
+  trusted_proxies: ["10.244.0.0/16"]
+  oauth:
+    provider: self-hosted
+    self_hosted:
+      issuer: https://auth.chestr.dev
+      client_id: hermes-dashboard
+      scopes: openid profile email
 terminal:
   cwd: /opt/data/home-cluster
 platforms:
