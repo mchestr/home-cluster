@@ -214,8 +214,8 @@ spec:
               - ports: &dashboardPorts
                   - port: "9119"
                     protocol: TCP
-          # The local kubelet reads /api/health for all three dashboard probes.
-          - fromEntities: [host]
+          # The kubelet probes locally. Cross-node Envoy requests can be SNATed to a control-plane node.
+          - fromEntities: [host, kube-apiserver]
             toPorts:
               - ports: *dashboardPorts
           - fromEndpoints:
