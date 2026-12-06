@@ -65,17 +65,9 @@ Only enable MCP writes after you verify that the app requests approval for a wri
 ## Tool updates
 
 The installer mounts only the tool directory from the home volume. Only the Codex container receives the Kubernetes API token.
-At startup the installer checks each executable against `resources/tools.sha256`. It downloads a replacement when verification fails.
-It checks the download and the extracted executable before it replaces the installed file.
-
-1. Update the tool version in `resources/tools.env`.
-2. Verify the Linux amd64 release file against the publisher's release digest.
-3. Calculate the SHA-256 digest of the executable from that verified file.
-4. Update the matching version and both digests in `resources/tools.sha256`.
-5. Run `sh kubernetes/apps/ai/codex/app/resources/install-tools.sh --check-lock` from the repository root.
-
-The checksum file covers 12 native tools.
-The two npm packages have separate version pins in `resources/tools.env`.
+Each new pod downloads the pinned Linux amd64 releases over HTTPS and replaces each executable after extraction.
+Renovate updates native tool versions and the two npm package versions in `resources/tools.env`.
+The Codex startup check runs the installer in the application image.
 
 Flux manages the scripts ConfigMap separately from the Helm release.
 To roll back an installer change, revert both the scripts and their container image together in Git.
