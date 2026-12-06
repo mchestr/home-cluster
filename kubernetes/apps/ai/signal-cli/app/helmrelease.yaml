@@ -1,0 +1,228 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app signal-cli
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  values:
+    controllers:
+      signal-cli:
+        # signal-cli holds an exclusive lock on the account database.
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          daemon:
+            image:
+              repository: ghcr.io/asamk/signal-cli
+              tag: 0.14.10-native@sha256:5a9a2a10db8ef3351bb713804e82f6ca7eb0a82340148839c2681720bc825d61
+            # Multi-account mode lets the administrator link a phone after startup.
+            args: ["daemon", "--http", "127.0.0.1:18080", "--no-receive-stdout", "--ignore-attachments"]
+            securityContext: &containerSecurity
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: {drop: ["ALL"]}
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+          proxy:
+            image:
+              repository: docker.io/library/caddy
+              tag: 2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+            args: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+            env:
+              SIGNAL_RPC_PASSWORD_HASH:
+                valueFrom:
+                  secretKeyRef:
+                    name: signal-rpc-auth
+                    key: SIGNAL_RPC_PASSWORD_HASH
+              XDG_DATA_HOME: /tmp
+              XDG_CONFIG_HOME: /tmp
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  exec: &ready
+                    command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+                  periodSeconds: 5
+                  timeoutSeconds: 2
+                  failureThreshold: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec: *ready
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/livez"]
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+            securityContext: *containerSecurity
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+          rpc-guard:
+            image:
+              repository: docker.io/nousresearch/hermes-agent
+              tag: v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+            command: ["/opt/hermes/.venv/bin/python", "/scripts/rpc-guard.py"]
+            env:
+              PYTHONDONTWRITEBYTECODE: "1"
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - /opt/hermes/.venv/bin/python
+                      - -c
+                      - |
+                        import socket
+                        with socket.create_connection(("127.0.0.1", 18081), timeout=1):
+                            pass
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+            securityContext: *containerSecurity
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      securityContext:
+        runAsUser: 10000
+        runAsGroup: 10000
+        runAsNonRoot: true
+        fsGroup: 10000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+
+    service:
+      proxy:
+        controller: *app
+        forceRename: *app
+        ports:
+          https:
+            port: 8443
+
+    networkpolicies:
+      proxy:
+        type: cilium
+        controller: *app
+        ingress:
+          - fromEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: ai
+                  k8s:app.kubernetes.io/controller: hermes
+                  k8s:app.kubernetes.io/instance: hermes
+                  k8s:app.kubernetes.io/name: hermes
+                  k8s:io.cilium.k8s.policy.serviceaccount: hermes
+            toPorts:
+              - ports:
+                  - port: "8443"
+                    protocol: TCP
+        egress:
+          - toEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: kube-system
+                  k8s-app: kube-dns
+            toPorts:
+              - ports:
+                  - port: "53"
+                    protocol: ANY
+                rules:
+                  # signal-cli 0.14.10 LiveConfig and libsignal 0.106.1 native chat transport.
+                  dns: &signalEndpoints
+                    - matchName: chat.signal.org
+                    - matchName: grpc.chat.signal.org
+                    - matchName: cdn.signal.org
+                    - matchName: cdn2.signal.org
+                    - matchName: cdn3.signal.org
+                    - matchName: storage.signal.org
+                    - matchName: cdsi.signal.org
+                    - matchName: svr2.signal.org
+          - toFQDNs: *signalEndpoints
+            toPorts:
+              - ports:
+                  - port: "443"
+                    protocol: TCP
+
+    persistence:
+      data:
+        existingClaim: *app
+        advancedMounts:
+          signal-cli:
+            daemon:
+              - path: /var/lib/signal-cli
+      proxy-config:
+        type: configMap
+        name: signal-cli-caddy
+        advancedMounts:
+          signal-cli:
+            proxy:
+              - path: /etc/caddy
+                readOnly: true
+      rpc-guard-scripts:
+        type: configMap
+        name: signal-cli-rpc-guard
+        advancedMounts:
+          signal-cli:
+            rpc-guard:
+              - path: /scripts
+                readOnly: true
+      proxy-tls:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: signal-cli-tls
+            items:
+              - key: tls.crt
+                path: tls.crt
+                mode: 0440
+              - key: tls.key
+                path: tls.key
+                mode: 0440
+        advancedMounts:
+          signal-cli:
+            proxy:
+              - path: /etc/signal-tls
+                readOnly: true
+      daemon-tmp:
+        type: emptyDir
+        advancedMounts:
+          signal-cli:
+            daemon:
+              - path: /tmp
+      proxy-tmp:
+        type: emptyDir
+        advancedMounts:
+          signal-cli:
+            proxy:
+              - path: /tmp

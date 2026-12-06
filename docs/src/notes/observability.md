@@ -1,5 +1,23 @@
 # Observability
 
+Find the right signal for an incident. Prometheus tracks metrics, VictoriaLogs stores logs, and Alertmanager routes alerts from both.
+
+<figure class="diagram">
+<div class="diagram-scroll diagram-scroll--wide" role="region" aria-label="Metrics and logs converge in Alertmanager" tabindex="0">
+
+```mermaid
+flowchart LR
+    accTitle: Metrics and logs converge in Alertmanager
+    accDescr: Prometheus evaluates metric rules. Fluent Bit ships logs to VictoriaLogs, and VMAlert evaluates log rules. Both alert paths go to Alertmanager and then Pushover.
+    Metrics["Prometheus"] --> Alerts["Alertmanager"]:::path-highlight
+    Fluent["Fluent Bit"] --> Logs["VictoriaLogs"] --> VMAlert["VMAlert"] --> Alerts
+    Alerts --> Push["Pushover"]
+```
+
+</div>
+<figcaption>Metrics and logs have separate collection and evaluation paths, with one shared alert destination.</figcaption>
+</figure>
+
 ## In-Cluster Monitoring
 
 ### Metrics

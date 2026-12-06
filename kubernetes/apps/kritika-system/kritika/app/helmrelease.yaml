@@ -1,0 +1,142 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kritika
+spec:
+  releaseName: kritika
+  chartRef:
+    kind: OCIRepository
+    name: kritika
+  interval: 30m
+  maxHistory: 2
+  upgrade:
+    # The leader migrates Postgres on startup.
+    strategy:
+      name: RetryOnFailure
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              group: cilium.io
+              version: v2
+              kind: CiliumNetworkPolicy
+              name: kritika
+            patch: |-
+              - op: replace
+                path: /spec/ingress/0
+                value:
+                  fromEndpoints:
+                    - matchLabels:
+                        k8s:io.kubernetes.pod.namespace: networking
+                      matchExpressions:
+                        - key: gateway.envoyproxy.io/owning-gateway-name
+                          operator: In
+                          values: [envoy-internal, envoy-external]
+                  toPorts:
+                    - ports:
+                        - port: '8080'
+                          protocol: TCP
+              - op: add
+                path: /spec/ingress/-
+                value:
+                  # This cluster SNATs cross-node gateway traffic to the control-plane node.
+                  fromEntities: [kube-apiserver]
+                  toPorts:
+                    - ports:
+                        - port: '8080'
+                          protocol: TCP
+              - op: add
+                path: /spec/egress/-
+                value:
+                  toEntities: [world]
+                  toPorts:
+                    - ports:
+                        - port: '443'
+                          protocol: TCP
+  values:
+    deploymentAnnotations:
+      secret.reloader.stakater.com/auto: "true"
+    config:
+      webUrl: https://kritika.chestr.dev
+      auth:
+        admin:
+          password: {env: KRITIKA_AUTH_ADMIN_PASSWORD}
+      apps:
+        github:
+          # Enable only mchestr/home-cluster in the Repositories dashboard.
+          accounts: [mchestr]
+          clientId: {env: KRITIKA_GITHUB_CLIENT_ID}
+          privateKey: {env: KRITIKA_GITHUB_PRIVATE_KEY}
+          webhookSecret: {env: KRITIKA_GITHUB_WEBHOOK_SECRET}
+      providers:
+        chatgpt: {type: chatgpt}
+        openai:
+          type: openai
+          apiKey: {env: KRITIKA_OPENAI_API_KEY}
+      embedding:
+        model: openai/text-embedding-3-small
+        dims: 1536
+      review:
+        model: chatgpt/~sol-latest
+        fallback: chatgpt/~astra-latest
+        apply: false
+        approve: false
+      confidence:
+        model: chatgpt/~sol-latest
+        threshold: 4
+        gate:
+          when:
+            - name: renovate
+              expr: '!pr.fork && pr.bot && pr.author == "bortybot[bot]" && pr.headRef.startsWith("renovate/")'
+      trigger:
+        exclude:
+          - name: forks
+            expr: pr.fork
+      egress:
+        # The GitHub connection already allows github.com and api.github.com.
+        # Renovate links through GitHub's redirector and frequently updates GHCR artifacts.
+        allow:
+          - codeload.github.com
+          - ghcr.io
+          - objects.githubusercontent.com
+          - pkg-containers.githubusercontent.com
+          - raw.githubusercontent.com
+          - redirect.github.com
+          - release-assets.githubusercontent.com
+    envFrom:
+      - secretRef:
+          name: kritika-secret
+    database:
+      app:
+        existingSecret: kritika-postgres-runtime
+      owner:
+        existingSecret: kritika-postgres-app
+    runner:
+      admissionPolicy:
+        enabled: true
+      podTemplate:
+        spec:
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+    httpRoute:
+      enabled: true
+      hostnames: [kritika.chestr.dev]
+      annotations:
+        gatus.home-operations.com/enabled: "false"
+      parentRefs:
+        - name: envoy-internal
+          namespace: networking
+          sectionName: https
+    networkPolicy:
+      type: cilium
+      # The server's Postgres, DNS and API rules come from the chart.
+      egressPorts: []
+      postgres:
+        podSelector:
+          cnpg.io/cluster: kritika-postgres

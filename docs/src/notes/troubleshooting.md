@@ -1,6 +1,16 @@
 # Troubleshooting
 
-Common issues and how to fix them.
+Start with the symptom you can see, then narrow the problem to the workload, Flux, the node, or the network.
+
+## Start with the symptom
+
+| What you see | First place to look |
+| --- | --- |
+| A pod is Pending, ContainerCreating, or restarting | [Pods not starting](#pods-not-starting) |
+| A deployment never reaches the desired state | [Flux issues](#flux-issues) |
+| A node is NotReady or unreachable | [Node issues](#node-issues) |
+| A hostname or service is unreachable | [Network issues](#network-issues) |
+| HTTPS fails or a certificate expires | [Certificate issues](#certificate-issues) |
 
 ## Quick Diagnostics
 
@@ -189,3 +199,7 @@ stern -n <namespace> -l app.kubernetes.io/name=<app>
 2. Check recent git commits - did something change?
 3. Check the component docs ([Talos](https://www.talos.dev/docs/), [Flux](https://fluxcd.io/docs/), [Cilium](https://docs.cilium.io/), [Rook](https://rook.io/docs/rook/latest/))
 4. Ask in the [Kubernetes @Home Discord](https://discord.gg/k8s-at-home)
+
+## Related runbooks
+
+[Observability](observability.md) · [Disaster Recovery](disaster-recovery.md)

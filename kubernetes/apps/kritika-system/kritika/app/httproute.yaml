@@ -1,0 +1,23 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  # Use a distinct name so uninstalling the previous Helm release leaves this route intact.
+  name: kritika-webhook
+  annotations:
+    gatus.home-operations.com/enabled: "false"
+spec:
+  hostnames: [kritika-webhook.chestr.dev]
+  parentRefs:
+    - name: envoy-external
+      namespace: networking
+      sectionName: https
+  rules:
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /hooks/github
+      backendRefs:
+        - name: kritika
+          port: 8080

@@ -1,13 +1,29 @@
 # Home Network Setup
 
-Some notes on my current home network setup.
+Trace how traffic reaches the cluster through Cilium, the two Envoy gateways, and the Cloudflare tunnel. The physical topology also shows how the three Talos nodes reach storage.
 
 ## Network Diagram
 
+<figure class="diagram">
+  <ol class="system-flow">
+    <li><strong>UniFi router</strong><span>Connects the WAN, home LAN, and IoT VLAN.</span></li>
+    <li><strong>Aggregation switch</strong><span>Links the router, servers, and access switches.</span></li>
+    <li><strong>Talos nodes</strong><span>Run Kubernetes and share a Thunderbolt link for Ceph.</span></li>
+  </ol>
+</figure>
+
+<details class="diagram-details">
+<summary>Full topology and device addresses</summary>
+
+<figure class="diagram">
+<div class="diagram-scroll diagram-scroll--wide diagram-scroll--detailed" role="region" aria-label="Physical and logical network topology" tabindex="0">
+
 ```mermaid
 flowchart TB
+    accTitle: Physical and logical network topology
+    accDescr: The UniFi router connects the internet, home and IoT networks, and the aggregation switch. Three Talos nodes share a Thunderbolt ring for Ceph replication.
     subgraph Internet
-        WAN[("🌐 Internet")]
+        WAN[("Internet")]
         CF[Cloudflare Tunnel]
     end
 
@@ -80,24 +96,15 @@ flowchart TB
     UPS --> PDU
     PDU --> Servers
 
-    classDef router fill:#e74c3c,color:white
-    classDef switch fill:#3498db,color:white
-    classDef server fill:#2ecc71,color:white
-    classDef storage fill:#f39c12,color:white
-    classDef iot fill:#9b59b6,color:white
-    classDef service fill:#1abc9c,color:white
-    classDef tbring fill:#e67e22,color:white
-    classDef homelan fill:#95a5a6,color:white
 
-    class UDM router
-    class AGG,POE,AP switch
-    class M0,M1,M2 server
-    class NAS storage
-    class CEPH tbring
-    class HA,Frigate,ESPHome,Zigbee,ZWave iot
-    class MQTT,Plex,QBT,Frigate2,PG,Envoy service
     class Devices homelan
+    class M0,M1,M2,CEPH path-highlight
 ```
+
+</div>
+<figcaption>The Talos nodes share a separate Thunderbolt path for Ceph. The subnet table below identifies the other network boundaries.</figcaption>
+</figure>
+</details>
 
 ## Subnets
 
@@ -113,8 +120,66 @@ I use [Cilium](https://docs.cilium.io/en/stable/network/lb-ipam/) to support Loa
 
 ## Ingress Architecture
 
+<figure class="schematic schematic--ingress" aria-labelledby="ingress-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="ingress-diagram">Trace an incoming request</strong>
+    <button type="button" class="schematic-play" data-diagram-play hidden><i class="fa fa-play" aria-hidden="true"></i> Replay route</button>
+  </figcaption>
+  <fieldset class="schematic-options" data-diagram-controls hidden>
+    <legend>Request origin</legend>
+    <label><input type="radio" name="ingress-route" value="private" checked> LAN or WireGuard</label>
+    <label><input type="radio" name="ingress-route" value="public"> Internet</label>
+  </fieldset>
+  <div class="schematic-panel" data-diagram-panel="private">
+    <ol class="schematic-flow" role="list" aria-label="Private ingress">
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-wifi" aria-hidden="true"></i>
+        <div><strong>Local DNS</strong><span>UniFi resolves the app to a private gateway IP</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-lock" aria-hidden="true"></i>
+        <div><strong>Internal Envoy</strong><span>Asks Authelia to authorize the request</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-cube" aria-hidden="true"></i>
+        <div><strong>Internal app</strong><span>Receives the authorized request</span></div>
+      </li>
+    </ol>
+    <p class="schematic-note"><code>envoy-internal</code> is reachable from the LAN or WireGuard. <a href="#internal-vs-external-gateway">Compare both gateways</a></p>
+  </div>
+  <div class="schematic-panel" data-diagram-panel="public">
+    <ol class="schematic-flow" role="list" aria-label="Public ingress">
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-globe" aria-hidden="true"></i>
+        <div><strong>Cloudflare edge</strong><span>Public DNS resolves to Cloudflare, which forwards traffic through the tunnel</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-exchange" aria-hidden="true"></i>
+        <div><strong>External Envoy</strong><span>Routes the tunneled request to the app</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-cube" aria-hidden="true"></i>
+        <div><strong>Public app</strong><span>Handles its own authentication</span></div>
+      </li>
+    </ol>
+    <p class="schematic-note"><code>envoy-external</code> serves apps on the internet through the Cloudflare tunnel. <a href="#internal-vs-external-gateway">Compare both gateways</a></p>
+  </div>
+</figure>
+
+<details class="diagram-details">
+<summary>Full ingress diagram and DNS routes</summary>
+
+<figure class="diagram">
+<div class="diagram-scroll diagram-scroll--wide diagram-scroll--detailed" role="region" aria-label="Routes through the two Envoy gateways" tabindex="0">
+
 ```mermaid
 flowchart LR
+    accTitle: Routes through the two Envoy gateways
+    accDescr: Public clients use Cloudflare and the tunnel to reach the external gateway. LAN clients reach the gateways through the UniFi router. The internal gateway checks access with Authelia.
     subgraph Internet
         Users["External Users"]
         ExtDNS["External DNS<br/>(Cloudflare)"]
@@ -162,18 +227,15 @@ flowchart LR
 
     Nodes <-->|"BGP<br/>ASN 64514"| UDM
 
-    classDef cloudflare fill:#f38020,color:white
-    classDef gateway fill:#1abc9c,color:white
-    classDef extapps fill:#3498db,color:white
-    classDef intapps fill:#9b59b6,color:white
-    classDef router fill:#e74c3c,color:white
 
-    class CFEdge,CFTunnel,ExtDNS cloudflare
-    class ExtGW,IntGW,Authelia gateway
-    class ExtApps extapps
-    class IntApps intapps
     class UDM router
+    class ExtGW,IntGW path-highlight
 ```
+
+</div>
+<figcaption>Cloudflare serves the public path. The internal gateway uses Authelia for authorization, while public apps handle their own authentication.</figcaption>
+</figure>
+</details>
 
 ### Traffic Flows
 
@@ -218,7 +280,24 @@ Which gateway an app's `HTTPRoute` uses decides who can reach it and what protec
 
 `169.254.255.0/24` is used for the ring network. Each node is connected to the other 2 nodes using the 2 thunderbolt ports on each computer.
 
-![thunderbolt connection](../assets/thunderbolt.png)
+<figure class="schematic schematic--ring" aria-labelledby="ring-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="ring-diagram">Ceph replication over Thunderbolt</strong>
+    <button type="button" class="schematic-play" data-diagram-play hidden><i class="fa fa-play" aria-hidden="true"></i> Trace replication</button>
+  </figcaption>
+  <div class="schematic-cycle">
+    <span class="schematic-cycle-edge schematic-cycle-edge--left" aria-hidden="true"></span>
+    <span class="schematic-cycle-edge schematic-cycle-edge--right" aria-hidden="true"></span>
+    <span class="schematic-cycle-edge schematic-cycle-edge--base" aria-hidden="true"></span>
+    <ul class="schematic-cycle-nodes" aria-label="Thunderbolt nodes and addresses" role="list">
+      <li><strong>m0</strong><span>169.254.255.10/32</span></li>
+      <li><strong>m1</strong><span>169.254.255.11/32</span></li>
+      <li><strong>m2</strong><span>169.254.255.12/32</span></li>
+    </ul>
+    <span class="schematic-cycle-label" aria-hidden="true">Ceph</span>
+  </div>
+  <p class="schematic-note">Each node has a direct, bidirectional link to both peers. <a href="../assets/thunderbolt.png">View the port wiring</a></p>
+</figure>
 
 ### Validating Configuration
 

@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Runs in an init container before every start. Every step is idempotent.
+set -euo pipefail
+
+DATA=/opt/data
+BIN=$DATA/.local/bin
+REPO=$DATA/home-cluster
+REPO_URL=https://github.com/mchestr/home-cluster.git
+repo_revision=
+export PATH="$BIN:$PATH"
+. /scripts/tools.env
+
+install -D -m 600 /scripts/kubeconfig.yaml "$DATA/home/.kube/config"
+# Hermes never overwrites SOUL.md, so Git owns it from here.
+install -D -m 644 /scripts/SOUL.md "$DATA/SOUL.md"
+install -D -m 644 /scripts/alertmanager-triage.md "$DATA/skills/operations/alertmanager-triage/SKILL.md"
+
+# git push through GITHUB_TOKEN. The credential is read at use, not written here.
+cat > "$DATA/home/.gitconfig" <<GITCONFIG
+[user]
+	name = Mike Chester
+	email = mike@chester.io
+[credential "https://github.com"]
+	helper = !$BIN/gh auth git-credential
+GITCONFIG
+export GIT_CONFIG_GLOBAL="$DATA/home/.gitconfig"
+
+# Refresh the public repository without hooks or credentials. Preserve local work.
+sync_repo() {
+  local changes
+  local -x GIT_TERMINAL_PROMPT=0
+  local -a public_git=(git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c submodule.recurse=false)
+  local -a repo_git=("${public_git[@]}" -C "$REPO")
+
+  if [[ ! -e "$REPO/.git" ]]; then
+    if ! "${public_git[@]}" clone --branch main "$REPO_URL" "$REPO"; then
+      echo "hermes: home-cluster clone failed, skipping repository skills" >&2
+      return 0
+    fi
+  elif [[ $("${repo_git[@]}" remote get-url origin) != "$REPO_URL" ]]; then
+    echo "hermes: skipping home-cluster sync because origin differs from the configured repository" >&2
+    return 0
+  elif ! "${repo_git[@]}" fetch --quiet --no-tags --no-recurse-submodules "$REPO_URL" '+refs/heads/main:refs/remotes/origin/main'; then
+    echo "hermes: home-cluster fetch failed, using the existing checkout" >&2
+    return 0
+  fi
+  repo_revision=$("${repo_git[@]}" rev-parse --verify 'refs/remotes/origin/main^{commit}') || return 0
+
+  if [[ $("${repo_git[@]}" symbolic-ref --quiet HEAD) != refs/heads/main ]]; then
+    echo "hermes: preserving the home-cluster checkout outside main"
+    return 0
+  fi
+  if ! changes=$("${repo_git[@]}" status --porcelain --untracked-files=normal --ignore-submodules=none); then
+    echo "hermes: could not check for local changes in home-cluster, skipping the update" >&2
+    return 0
+  fi
+  if [[ -n $changes ]]; then
+    echo "hermes: preserving local changes in home-cluster"
+    return 0
+  fi
+  if ! "${repo_git[@]}" merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+    echo "hermes: preserving local commits in home-cluster"
+    return 0
+  fi
+  if ! "${repo_git[@]}" merge --quiet --ff-only --no-overwrite-ignore refs/remotes/origin/main; then
+    echo "hermes: could not fast-forward home-cluster, using the existing checkout" >&2
+  fi
+}
+
+sync_repo
+
+# Publish the fetched skills separately from the writable checkout.
+repo_skills_root=/repo-skills
+repo_skills=$repo_skills_root/.agents/skills
+export_repo_skills() {
+  local tree modes mode objects stage
+  local -a repo_git=(git --no-replace-objects -C "$REPO")
+  tree=$("${repo_git[@]}" rev-parse --verify "$repo_revision:.agents/skills") || return 1
+  [[ $("${repo_git[@]}" cat-file -t "$tree") == tree ]] || return 1
+  modes=$("${repo_git[@]}" ls-tree -r --format='%(objectmode)' "$tree") || return 1
+  while IFS= read -r mode; do
+    case "$mode" in
+      100644|100755) ;;
+      *) return 1 ;;
+    esac
+  done <<< "$modes"
+
+  objects=$("${repo_git[@]}" rev-parse --path-format=absolute --git-path objects) || return 1
+  stage=$(mktemp -d "$repo_skills_root/.stage.XXXXXXXX") || return 1
+  # Read the pinned tree without the checkout's local attributes or filters.
+  if ! git init --quiet --bare --template= "$stage/archive.git" ||
+     ! mkdir -p "$stage/.agents/skills" ||
+     ! GIT_OBJECT_DIRECTORY="$objects" GIT_ATTR_NOSYSTEM=1 git --no-replace-objects \
+       --git-dir="$stage/archive.git" -c core.attributesFile=/dev/null archive --format=tar "$tree" |
+       tar -xf - --no-same-owner --no-same-permissions -C "$stage/.agents/skills" ||
+     ! rm -rf -- "$repo_skills_root/.agents" ||
+     ! mv -T -- "$stage/.agents" "$repo_skills_root/.agents"; then
+    rm -rf -- "$stage"
+    return 1
+  fi
+  rm -rf -- "$stage"
+}
+
+register_repo_skills=false
+if [[ -n "$repo_revision" ]]; then
+  if export_repo_skills; then
+    register_repo_skills=true
+  else
+    echo "hermes: could not export verified repository skills" >&2
+  fi
+fi
+
+# Merge the Git-owned keys and replace provider settings left by LiteLLM.
+if [ ! -s "$DATA/config.yaml" ]; then
+  printf '{}\n' > "$DATA/config.yaml"
+fi
+sed "s/\${KUBERNETES_MCP_SERVER_VERSION}/$KUBERNETES_MCP_SERVER_VERSION/" \
+  /scripts/config-managed.yaml > /tmp/config-managed.yaml
+REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval -i '
+  load("/tmp/config-managed.yaml") as $managed |
+  (. * $managed) |
+  .model = $managed.model |
+  .platforms.whatsapp = $managed.platforms.whatsapp |
+  del(.whatsapp) |
+  del(.base_url, .api_base, .fallback_model, .fallback_models, .fallback_providers) |
+  strenv(REPO_SKILLS) as $repo_skills |
+  .skills.external_dirs as $current |
+  ([$current | select(tag == "!!str")] + [$current | select(tag == "!!seq") | .[]]) as $dirs |
+  (select(env(REGISTER_REPO_SKILLS) or ($dirs | any_c(. == $repo_skills))) | .skills.external_dirs) = (
+    ($dirs | map(select(. != $repo_skills))) + [$repo_skills | select(env(REGISTER_REPO_SKILLS))]
+  )
+' "$DATA/config.yaml"
+
+if ! PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" - <<'PY'; then
+from hermes_cli.config import load_env, remove_env_value
+
+for key in load_env():
+    if key.startswith("WHATSAPP_") and not key.startswith("WHATSAPP_CLOUD_"):
+        remove_env_value(key)
+PY
+  echo "hermes: could not remove retired WhatsApp settings from .env" >&2
+fi
+
+# Give the receiver its scoped PVC directories before the app containers start.
+if ! mkdir -p "$DATA/scripts" ||
+  ! triage_model=$(yq -er '.model.default // "" | select(length > 0)' "$DATA/config.yaml") ||
+  ! PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" \
+    /alert-triage/alertmanager-triage.py --configure "$triage_model"; then
+  echo "hermes: Alertmanager webhook setup failed" >&2
+fi

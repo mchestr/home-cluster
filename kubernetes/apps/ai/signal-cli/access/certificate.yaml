@@ -1,0 +1,27 @@
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: signal-cli
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: signal-cli
+spec:
+  secretName: signal-cli-tls
+  issuerRef:
+    name: signal-cli
+    kind: Issuer
+  commonName: signal-cli.ai.svc.cluster.local
+  dnsNames:
+    - signal-cli.ai.svc.cluster.local
+  isCA: false
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  usages:
+    - digital signature
+    - server auth

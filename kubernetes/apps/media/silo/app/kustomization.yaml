@@ -11,6 +11,7 @@ generatorOptions:
   disableNameSuffixHash: true
 resources:
   - ./backendtrafficpolicy.yaml
+  - ./ciliumnetworkpolicy.yaml
   - ./externalsecret.yaml
   - ./helmrelease.yaml
   - ./prometheusrule.yaml

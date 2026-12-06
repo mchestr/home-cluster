@@ -1,0 +1,21 @@
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: silo-meilisearch-ingress
+  namespace: media
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: silo
+      app.kubernetes.io/controller: meilisearch
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: media
+            app.kubernetes.io/instance: silo
+            app.kubernetes.io/controller: silo
+      toPorts:
+        - ports:
+            - port: "7700"
+              protocol: TCP

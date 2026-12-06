@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://kritika.home-operations.com/kritika.schema.json
+rules:
+  - id: ai-tool-pins
+    paths: ["kubernetes/apps/ai/codex/**", "kubernetes/apps/ai/hermes/**"]
+    rule: >-
+      For each changed native tool pin in resources/tools.env, verify that the
+      upstream Linux amd64 release includes the asset and archive member used by
+      resources/install-tools.sh. Trace installer and startup changes through
+      the init container and the main container.
+  - id: dependency-compatibility
+    when:
+      - expr: 'pr.headRef.startsWith("renovate/")'
+    rule: >-
+      For each changed dependency, check the upstream changes against the flags,
+      settings, and resources this cluster actually uses. Trace wrapped chart and
+      image updates to the application they ship. Cite the changed file, the
+      affected configuration or consumer, and the expected runtime consequence
+      for each finding. Identify manual migration requirements and checks whose
+      evidence was unavailable.
+  - id: cluster-rollout
+    paths: ["kubernetes/**"]
+    rule: >-
+      Trace changes that affect a rollout through Flux dependencies, rendered
+      Kubernetes resources, and the workload that consumes them. Check renamed
+      and removed storage, Secrets, ConfigMaps, services, and gateway references.
+      Cite the affected consumer and the rollout failure or data impact when
+      reporting a missing dependency, readiness problem, or unsafe migration.

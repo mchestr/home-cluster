@@ -1,0 +1,392 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app hermes
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  values:
+    serviceAccount:
+      hermes: {}
+    controllers:
+      hermes:
+        # The state directory has one writer (SQLite), so never run two pods.
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        serviceAccount:
+          identifier: hermes
+        initContainers:
+          install-tools:
+            image:
+              repository: docker.io/library/node
+              tag: 26-bookworm
+            command: ["sh", "/scripts/install-tools.sh"]
+            securityContext: &initSecurityContext
+              runAsUser: 10000
+              runAsGroup: 10000
+              runAsNonRoot: true
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+          # app-template starts init containers in name order, so this name must
+          # sort after install-tools.
+          setup:
+            image: &hermesImage
+              repository: docker.io/nousresearch/hermes-agent
+              tag: v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+            # Replaces the s6 entrypoint, which this one-shot step does not need.
+            command: ["bash", "/scripts/bootstrap.sh"]
+            securityContext: *initSecurityContext
+          signal-trust:
+            image: *hermesImage
+            command:
+              - sh
+              - -ec
+              - |
+                defaults=$(/opt/hermes/.venv/bin/python -m certifi)
+                cat "$defaults" /signal-tls/tls.crt > /signal-trust/ca-certificates.pem
+            securityContext: *initSecurityContext
+        containers:
+          app:
+            image: *hermesImage
+            # Use args, not command: the image entrypoint starts s6-overlay.
+            args: ["gateway", "run"]
+            env:
+              TZ: America/Vancouver
+              HERMES_DASHBOARD: "1"
+              HERMES_DASHBOARD_PORT: &port 9119
+              HERMES_MANAGED_DIR: /etc/hermes-signal
+              SSL_CERT_FILE: /signal-trust/ca-certificates.pem
+              # Where bootstrap.sh puts them; the pod ServiceAccount is the login.
+              KUBECONFIG: /opt/data/home/.kube/config
+              TALOSCONFIG: /etc/talos/config
+              GIT_CONFIG_GLOBAL: /opt/data/home/.gitconfig
+            envFrom:
+              - secretRef:
+                  name: hermes-secret
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: *port
+                  initialDelaySeconds: 0
+                  periodSeconds: 10
+                  timeoutSeconds: 1
+                  failureThreshold: 3
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: *port
+                  periodSeconds: 5
+                  failureThreshold: 60
+            # The s6-overlay init starts as root, chowns /opt/data, then drops
+            # to the hermes user (uid 10000), so it needs these capabilities.
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+                add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+            resources:
+              requests:
+                cpu: 100m
+              limits:
+                memory: 4Gi
+          receiver:
+            image: *hermesImage
+            command: ["/opt/hermes/.venv/bin/python", "/alert-triage/alertmanager-receiver.py"]
+            env: &alertEnvironment
+              HERMES_HOME: /opt/data
+              PYTHONPATH: /opt/hermes
+              PYTHONDONTWRITEBYTECODE: "1"
+            securityContext: *initSecurityContext
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - /opt/hermes/.venv/bin/python
+                      - -c
+                      - |-
+                        from pathlib import Path
+
+                        # Check the pod's IPv4 listener without entering its accept queue.
+                        listener = f"00000000:{9088:04X}"
+                        lines = Path("/proc/net/tcp").read_text().splitlines()[1:]
+                        rows = (line.split() for line in lines)
+                        # Linux TCP state 0A means LISTEN.
+                        listening = any(row[1] == listener and row[3] == "0A" for row in rows)
+                        raise SystemExit(not listening)
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+            resources:
+              requests:
+                cpu: 25m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+          queue:
+            image: *hermesImage
+            command: ["/opt/hermes/.venv/bin/python", "/alert-triage/alertmanager-receiver.py", "--queue"]
+            env: *alertEnvironment
+            securityContext: *initSecurityContext
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - /opt/hermes/.venv/bin/python
+                      - -c
+                      - |-
+                        from pathlib import Path
+
+                        raise SystemExit(not Path("/alertmanager-relay/queue.sock").is_socket())
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+            resources:
+              requests:
+                cpu: 25m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+
+    service:
+      app:
+        controller: *app
+        forceRename: *app
+        ports:
+          http:
+            port: *port
+      alerts:
+        controller: *app
+        forceRename: hermes-alerts
+        ports:
+          http:
+            port: 9088
+
+    route:
+      app:
+        hostnames: ["{{ .Release.Name }}.chestr.dev"]
+        annotations:
+          gatus.home-operations.com/enabled: "false"
+        parentRefs:
+          - name: envoy-internal
+            namespace: networking
+            sectionName: https
+        rules:
+          - backendRefs:
+              - name: *app
+                port: *port
+
+    networkpolicies:
+      alerts:
+        type: cilium
+        controller: *app
+        ingress:
+          - fromEntities: [all]
+            toPorts:
+              - ports:
+                  - port: "9119"
+                    protocol: TCP
+          - fromEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: observability
+                  k8s:app.kubernetes.io/name: alertmanager
+                  k8s:alertmanager: kube-prometheus-stack
+                  k8s:io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-alertmanager
+            toPorts:
+              - ports:
+                  - port: "9088"
+                    protocol: TCP
+
+    persistence:
+      data:
+        existingClaim: *app
+        advancedMounts:
+          hermes:
+            setup: &dataMount
+              - path: /opt/data
+            app: *dataMount
+            queue:
+              - path: /opt/data/cron
+                subPath: cron
+              - path: /opt/data/alertmanager-inbox
+                subPath: alertmanager-inbox
+      alert-relay:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            receiver:
+              - path: /alertmanager-relay
+                readOnly: true
+            queue:
+              - path: /alertmanager-relay
+      repo-skills:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            setup:
+              - path: /repo-skills
+            app:
+              - path: /repo-skills
+                readOnly: true
+      tools:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            install-tools:
+              - path: /opt/hermes-tools
+            setup: &toolsMount
+              # Overlay the default PATH entry for the rest of the pod.
+              - path: /opt/data/.local/bin
+                readOnly: true
+            app: *toolsMount
+      kube-api:
+        # The chart's projected type omits downwardAPI in version 5.3.0.
+        type: custom
+        volumeSpec:
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+        advancedMounts:
+          hermes:
+            app:
+              - path: /var/run/secrets/kubernetes.io/serviceaccount
+                readOnly: true
+      # Browser tools need a larger shared memory than the 64Mi default.
+      shm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 1Gi
+        advancedMounts:
+          hermes:
+            install-tools: &shmMount
+              - path: /dev/shm
+            setup: *shmMount
+            app: *shmMount
+      scripts:
+        type: configMap
+        name: hermes-scripts
+        advancedMounts:
+          hermes:
+            install-tools: &scriptsMount
+              - path: /scripts
+                readOnly: true
+            setup: *scriptsMount
+            app: *scriptsMount
+      alert-triage-scripts:
+        type: custom
+        volumeSpec:
+          configMap:
+            name: hermes-alert-triage
+            optional: true
+        advancedMounts:
+          hermes:
+            setup:
+              - path: /alert-triage
+                readOnly: true
+            receiver: &alertScriptsMount
+              - path: /alert-triage
+                readOnly: true
+            queue: *alertScriptsMount
+            app:
+              - path: /opt/data/scripts/alertmanager
+                readOnly: true
+      talosconfig:
+        type: secret
+        name: hermes-secret
+        advancedMounts:
+          hermes:
+            app:
+              - path: /etc/talos/config
+                subPath: talosconfig
+                readOnly: true
+      signal-config:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: signal-rpc-auth
+            items:
+              - key: .env
+                path: .env
+                mode: 0440
+        advancedMounts:
+          hermes:
+            app:
+              - path: /etc/hermes-signal
+                readOnly: true
+      signal-tls:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: signal-cli-tls
+            items:
+              - key: tls.crt
+                path: tls.crt
+        advancedMounts:
+          hermes:
+            signal-trust:
+              - path: /signal-tls
+                readOnly: true
+      signal-trust:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            signal-trust:
+              - path: /signal-trust
+            app:
+              - path: /signal-trust
+                readOnly: true
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            install-tools: &tmpMount
+              - path: /tmp
+            setup: *tmpMount
+            app: *tmpMount
+      alert-receiver-tmp:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            receiver: *tmpMount
+      alert-queue-tmp:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            queue: *tmpMount

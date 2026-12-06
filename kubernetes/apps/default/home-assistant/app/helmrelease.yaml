@@ -47,7 +47,7 @@ spec:
           app:
             image:
               repository: ghcr.io/home-operations/home-assistant
-              tag: 2026.11.3
+              tag: 2026.12.0
             envFrom:
               - secretRef:
                   name: home-assistant-secret
@@ -173,6 +173,18 @@ spec:
                   namespaceSelector:
                     matchLabels:
                       kubernetes.io/metadata.name: networking
+              ports:
+                - protocol: TCP
+                  port: *port
+            # The Home Assistant MCP server of hermes (kubernetes/apps/ai/hermes).
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: hermes
+                      app.kubernetes.io/name: hermes
+                  namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: ai
               ports:
                 - protocol: TCP
                   port: *port

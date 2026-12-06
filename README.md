@@ -73,18 +73,21 @@ For observability and monitoring of the cluster the following software is used:
 - [VictoriaMetrics/VictoriaLogs](https://docs.victoriametrics.com/victorialogs/): Database for logs.
 - [prometheus/prometheus](https://github.com/prometheus/prometheus): Time series database for metrics.
 
-### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f9e0/512.gif" alt="🧠" width="16" height="16"> AI
+### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f9e0/512.gif" alt="🧠" width="16" height="16"> AI Operations
 
-Self-hosted AI services, backed by hosted models rather than local GPUs:
+I use AI for most day-to-day work on this cluster, including troubleshooting, deployments, dependency reviews, and documentation. [AI Operations](docs/src/notes/ai-operations.md) covers the setup and how changes are reviewed.
 
-- [anthropics/claude-code](https://github.com/anthropics/claude-code): In-cluster [Remote Control](https://code.claude.com/docs/en/remote-control.md) server, so I can fix the cluster from claude.ai/code or the Claude app. Tools outside the repo allowlist wait for my approval.
-- [BerriAI/litellm](https://github.com/BerriAI/litellm): OpenAI-compatible LLM proxy, managed by [home-operations/litellm-operator](https://github.com/home-operations/litellm-operator) and routing to [OpenRouter](https://openrouter.ai).
-- [eleboucher/memini](https://github.com/eleboucher/memini): Persistent memory for AI agents.
-- [huggingface/text-embeddings-inference](https://github.com/huggingface/text-embeddings-inference): In-cluster embedding model server.
+- [Codex Remote Control](kubernetes/apps/ai/codex/README.md) runs in a pod inside the cluster. I sign in with my ChatGPT subscription and pair it with my phone so I can ask Codex to investigate alerts, prepare fixes, and verify recovery from the ChatGPT app.
+- [Repository skills](.agents/skills/) give Codex repeatable procedures for deployment, Renovate review, Home Assistant, Ceph recovery, and VolSync restores.
+- The [knowledge base](https://github.com/mchestr/knowledgebase) gives Codex past incidents and procedures to consult. We use its `kb-ingest` skill to record new fixes and what confirmed recovery.
+- [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) reports advisory findings on pull requests, and live operations have [separate approval rules](.codex/rules/default.rules).
+- [memini](kubernetes/apps/ai/memini/) stores persistent agent memory and calls the OpenAI API for embeddings and language-model processing.
+- Kritika publishes the `Kritika / Review` merge check and applies a confidence threshold to Renovate pull requests. [Retry a Kritika review](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review)
 
 ### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.gif" alt="🤖" width="16" height="16"> Automation
 
-- [Github Actions](https://docs.github.com/en/actions): every pull request and Renovate branch is built with [flate](https://github.com/home-operations/flate), the rendered diff is risk-assessed before Renovate is allowed to automerge, and new images are pre-pulled onto the nodes
+- GitHub Actions runs Flate on cluster changes and Renovate pull requests. CI posts rendered Kubernetes changes and pre-pulls new images. [CI workflow](.github/workflows/ci.yaml)
+- Codex reviews pull requests using the cluster rules in [AGENTS.md](AGENTS.md#code-review-rules).
 - [Renovate](https://github.com/renovatebot/renovate) keeps the application charts and container images up-to-date
 
 ### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f32a_fe0f/512.gif" alt="🌪" width="16" height="16"> Cloud Dependencies
@@ -93,7 +96,7 @@ Self-hosted AI services, backed by hosted models rather than local GPUs:
 - [AWS SES](https://aws.amazon.com/ses/) for sending emails.
 - [Cloudflare](https://cloudflare.com) tunnels for exposing services & creating certificates & managing domains.
 - [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/) for daily backups.
-- [OpenRouter](https://openrouter.ai) for hosted LLM inference.
+- [OpenAI API](https://platform.openai.com/) for memini's hosted models.
 - [Pushover](https://pushover.net/) for sending alerts.
 
 Total cloud costs yearly is approximately ~$150/year.

@@ -11,94 +11,72 @@ spec:
     name: fluent-bit
   maxHistory: 2
   values:
-    ## https://docs.fluentbit.io/manual/administration/configuring-fluent-bit/classic-mode/configuration-file
+    # Keep the existing DaemonSet name and immutable selector during the chart upgrade.
+    nameOverride: fluent-bit
+    service:
+      enabled: true
+    serviceMonitor:
+      enabled: true
+    dashboards:
+      enabled: true
     config:
-      service: |
-        [SERVICE]
-          Daemon Off
-          Flush {{ .Values.flush }}
-          Log_Level {{ .Values.logLevel }}
-          Parsers_File /fluent-bit/etc/parsers.conf
-          Parsers_File /fluent-bit/etc/conf/custom_parsers.conf
-          HTTP_Server On
-          HTTP_Listen 0.0.0.0
-          HTTP_Port {{ .Values.metricsPort }}
-          Health_Check On
-
-      # The tail input uses this parser to split the CRI line prefix (time, stream, flag) from the
-      # message. Neither the image's parsers.conf nor the chart's default custom parsers define it.
-      customParsers: |
-        [PARSER]
-          name containerd
-          format regex
-          regex ^(?<time>[^ ]+) (?<stream>stdout|stderr) (?<logtag>[^ ]*) (?<log>.*)$
-          time_key time
-          time_format %Y-%m-%dT%H:%M:%S.%L%z
-
-      ## https://docs.fluentbit.io/manual/pipeline/inputs
-      inputs: |
-        [INPUT]
-          name tail
-          alias kubernetes
-          path /var/log/containers/*.log
-          # Waitlist's browser pods: checkout pages and tokens never reach the logs (their pods also carry
-          # fluentbit.io/exclude).
-          exclude_path /var/log/containers/*_waitlist-browsers_*.log
-          parser containerd
-          tag kubernetes.*
-
-      ## https://docs.fluentbit.io/manual/pipeline/filters
-      filters: |
-        [FILTER]
-          name kubernetes
-          alias kubernetes
-          match kubernetes.*
-          buffer_size 0
-          merge_log on
-
-          kube_tag_prefix kubernetes.var.log.containers.
-          k8s-logging.parser on
-          k8s-logging.exclude on
-          namespace_labels off
-          annotations on
-
-        [FILTER]
-          name modify
-          match kubernetes.*
-          add source home-cluster
-
-        [FILTER]
-          name nest
-          match kubernetes.*
-          wildcard pod_name
-          operation lift
-          nested_under kubernetes
-          add_prefix k_
-
-        [FILTER]
-          name nest
-          match kubernetes.*
-          operation lift
-          nested_under k_labels
-          add_prefix k_labels_
-
-        [FILTER]
-          name modify
-          match kubernetes.*
-          rename k_labels_app.kubernetes.io/instance app
-          rename k_labels_app.kubernetes.io/name app
-          rename k_labels_app app
-          rename k_labels_k8s-app app
-          rename k_container_name app
-
-      ## https://docs.fluentbit.io/manual/pipeline/outputs
-      outputs: |
-        [OUTPUT]
-          Name http
-          Match kubernetes.*
-          host victoria-logs-server.observability.svc.cluster.local
-          port 9428
-          uri /insert/jsonline?_stream_fields=stream,k_namespace_name,k_pod_name,app&_msg_field=log&_time_field=date
-          format json_lines
-          json_date_format iso8601
-          compress gzip
+      service:
+        flush: 1
+        health_check: true
+      parsers:
+        - name: containerd
+          format: regex
+          regex: '^(?<time>[^ ]+) (?<stream>stdout|stderr) (?<logtag>[^ ]*) (?<log>.*)$'
+          time_key: time
+          time_format: '%Y-%m-%dT%H:%M:%S.%L%z'
+      pipeline:
+        inputs:
+          - name: tail
+            alias: kubernetes
+            path: /var/log/containers/*.log
+            # Exclude Waitlist browser pods even when their exclusion annotation is missing.
+            exclude_path: /var/log/containers/*_waitlist-browsers_*.log
+            parser: containerd
+            tag: kubernetes.*
+        filters:
+          - name: kubernetes
+            alias: kubernetes
+            match: kubernetes.*
+            buffer_size: 0
+            merge_log: true
+            kube_tag_prefix: kubernetes.var.log.containers.
+            k8s-logging.parser: true
+            k8s-logging.exclude: true
+            namespace_labels: false
+            annotations: true
+          - name: modify
+            match: kubernetes.*
+            add: source home-cluster
+          - name: nest
+            match: kubernetes.*
+            wildcard: pod_name
+            operation: lift
+            nested_under: kubernetes
+            add_prefix: k_
+          - name: nest
+            match: kubernetes.*
+            operation: lift
+            nested_under: k_labels
+            add_prefix: k_labels_
+          - name: modify
+            match: kubernetes.*
+            rename:
+              - k_labels_app.kubernetes.io/instance app
+              - k_labels_app.kubernetes.io/name app
+              - k_labels_app app
+              - k_labels_k8s-app app
+              - k_container_name app
+        outputs:
+          - name: http
+            match: kubernetes.*
+            host: victoria-logs-server.observability.svc.cluster.local
+            port: 9428
+            uri: /insert/jsonline?_stream_fields=stream,k_namespace_name,k_pod_name,app&_msg_field=log&_time_field=date
+            format: json_lines
+            json_date_format: iso8601
+            compress: gzip

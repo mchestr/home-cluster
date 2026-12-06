@@ -8,8 +8,8 @@
   color: "ff9800"
 - name: type/major
   color: "f6412d"
-# Renovate Risk
+# Renovate
 - name: stop-updating
   color: "ee0701"
   description: >-
-    Renovate won't rebase or automerge this PR; added to updates rated high risk
+    Pause Renovate rebases and automerge on this pull request

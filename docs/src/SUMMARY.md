@@ -1,28 +1,28 @@
 # Summary
 
-## Overview
+[Overview](introduction.md)
 
-- [Introduction](introduction.md)
-
-## Getting Started
+# Setup
 
 - [Workstation Setup](notes/workstation-setup.md)
 - [Cluster Bootstrap](notes/bootstrap.md)
 
-## Architecture
+# Architecture
 
+- [Hardware & Services](notes/hardware.md)
 - [Network Architecture](notes/networking.md)
-- [Observability Stack](notes/observability.md)
 - [Storage Operations](notes/storage-operations.md)
+- [Observability](notes/observability.md)
 
-## Operations
+# Runbooks
 
+- [AI Operations](notes/ai-operations.md)
 - [Node Management](notes/node-management.md)
 - [Application Deployment](notes/application-deployment.md)
 - [Secrets Management](notes/secrets-management.md)
 - [Upgrade Procedures](notes/upgrade-procedures.md)
 
-## Reference
+# Recovery
 
 - [Disaster Recovery](notes/disaster-recovery.md)
 - [Troubleshooting](notes/troubleshooting.md)

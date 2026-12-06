@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app signal-cli
+  namespace: &namespace ai
+spec:
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+  components:
+    - ../../../../components/volsync
+  dependsOn:
+    - name: rook-ceph-cluster
+      namespace: rook-ceph
+    - name: signal-cli-access
+      namespace: *namespace
+    - name: onepassword-store
+      namespace: external-secrets
+    - name: volsync
+      namespace: volsync-system
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: *app
+      namespace: *namespace
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      name: *app
+      namespace: *namespace
+  interval: 30m
+  path: ./kubernetes/apps/ai/signal-cli/app
+  postBuild:
+    substitute:
+      APP: *app
+      VOLSYNC_CAPACITY: 2Gi
+      VOLSYNC_SCHEDULE: "30 8 * * *"
+      VOLSYNC_CHECK_SCHEDULE: "0 3 23 * *"
+      APP_UID: "10000"
+      APP_GID: "10000"
+  prune: true
+  retryInterval: 1m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: *namespace
+  timeout: 10m
+  wait: false
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: signal-cli-access
+  namespace: &namespace ai
+spec:
+  dependsOn:
+    - name: cert-manager
+      namespace: cert-manager
+    - name: external-secrets
+      namespace: external-secrets
+  healthChecks:
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: signal-rpc-auth
+      namespace: *namespace
+    - apiVersion: cert-manager.io/v1
+      kind: Certificate
+      name: signal-cli
+      namespace: *namespace
+  interval: 30m
+  path: ./kubernetes/apps/ai/signal-cli/access
+  prune: true
+  retryInterval: 1m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: *namespace
+  timeout: 5m
+  wait: false

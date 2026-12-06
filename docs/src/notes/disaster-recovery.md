@@ -1,13 +1,65 @@
 # Disaster Recovery
 
-Notes on backups, restores, and what to do when things go wrong.
+Choose a recovery path for lost app data, a failed node, or a full cluster rebuild. The source of truth depends on what failed.
 
 ## Backup Strategy
 
-- **Persistent Volumes** - Volsync backs up to Cloudflare R2 daily using Restic
-- **Postgres** - CloudNativePG streams WAL and a daily base backup to R2 (barman); each app's database is also dumped to the NAS every four hours by the `cnpg` component's CronJob
-- **Cluster State** - Everything is in Git, Flux handles the rest
-- **Secrets** - Stored in 1Password, pulled in via external-secrets
+<figure class="schematic schematic--recovery" aria-labelledby="restore-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="restore-diagram">From backup to recovery</strong>
+    <button type="button" class="schematic-play" data-diagram-play hidden><i class="fa fa-play" aria-hidden="true"></i> Replay path</button>
+  </figcaption>
+  <fieldset class="schematic-options" data-diagram-controls hidden>
+    <legend>Choose what to restore</legend>
+    <label><input type="radio" name="restore-route" value="volume" checked> Application volume</label>
+    <label><input type="radio" name="restore-route" value="database"> PostgreSQL</label>
+  </fieldset>
+  <div class="schematic-panel" data-diagram-panel="volume">
+    <ol class="schematic-flow" role="list" aria-label="Application volume recovery">
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-cloud" aria-hidden="true"></i>
+        <div><strong>Restic snapshot</strong><span>Pick a daily snapshot from Cloudflare R2</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-undo" aria-hidden="true"></i>
+        <div><strong>VolSync</strong><span>Restore the PVC while the app is stopped</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-check" aria-hidden="true"></i>
+        <div><strong>App comes back</strong><span>Resume Flux and verify the restored data</span></div>
+      </li>
+    </ol>
+    <p class="schematic-note"><a href="#restore-from-backup">Open the VolSync restore procedure</a></p>
+  </div>
+  <div class="schematic-panel" data-diagram-panel="database">
+    <ol class="schematic-flow" role="list" aria-label="PostgreSQL recovery from R2">
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-cloud" aria-hidden="true"></i>
+        <div><strong>Base backup and WAL</strong><span>Use an available base backup and archived changes from R2</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-database" aria-hidden="true"></i>
+        <div><strong>CloudNativePG</strong><span>Bootstraps a new cluster and replays WAL</span></div>
+        <span class="schematic-wire" aria-hidden="true"></span>
+      </li>
+      <li class="schematic-node">
+        <i class="schematic-icon fa fa-check" aria-hidden="true"></i>
+        <div><strong>Database comes back</strong><span>Verify the recovered database before resuming apps</span></div>
+      </li>
+    </ol>
+    <p class="schematic-note">Use per-app NAS dumps if R2 has no usable backup. <a href="#database-recovery">Open the PostgreSQL recovery procedure</a></p>
+  </div>
+</figure>
+
+| What you lost | Recovery source | Cadence |
+| --- | --- | --- |
+| Application PVC | VolSync and Restic snapshots in Cloudflare R2 | Daily |
+| PostgreSQL | CloudNativePG WAL and base backups in R2, plus per-app database dumps on the NAS | WAL streamed continuously, base backups daily, NAS dumps every four hours |
+| Cluster configuration | Git manifests reconciled by Flux | On reconciliation |
+| Credentials | 1Password, synced through External Secrets | On sync |
 
 ## Volsync Operations
 
@@ -84,6 +136,14 @@ kubectl create job --from=cronjob/<app>-volsync-check <app>-volsync-check-manual
 ```
 
 ## Recovery Scenarios
+
+| Situation | Recovery path |
+| --- | --- |
+| One app has corrupt data | [Restore its persistent volume](#app-data-got-corrupted) |
+| A Talos node failed | [Recover or replace the node](#node-died) |
+| The whole cluster is lost | [Rebuild the cluster in dependency order](#complete-cluster-loss) |
+| PostgreSQL data is missing | [Recover from R2 or the NAS](#database-recovery) |
+| A Kubernetes resource was deleted | [Reconcile the desired state](#accidentally-deleted-something) |
 
 ### App Data Got Corrupted
 

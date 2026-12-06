@@ -1,6 +1,23 @@
 # Application Deployment
 
-How to deploy apps using Flux. The short version is in [`AGENTS.md`](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md); this page walks through it.
+Deploy an app with Flux, from its namespace entry and Helm release to secrets, routing, and reconciliation.
+
+<figure class="diagram">
+<div class="diagram-scroll diagram-scroll--wide" role="region" aria-label="How a change reaches the cluster" tabindex="0">
+
+```mermaid
+flowchart LR
+    accTitle: How a change reaches the cluster
+    accDescr: Git manifests are picked up by a Flux Kustomization, which applies the HelmRelease and secrets. The Helm controller installs the release and creates the workloads.
+    Git["Git manifests"] --> KS["Flux Kustomization"]:::path-highlight
+    KS --> HR["HelmRelease"]
+    KS --> ES["ExternalSecret"]
+    HR --> Workloads["App workloads"]
+```
+
+</div>
+<figcaption>The Flux Kustomization applies the resources in the app directory. The Helm controller installs the release, and External Secrets syncs the credentials.</figcaption>
+</figure>
 
 ## Repo Structure
 
@@ -214,7 +231,10 @@ git commit -m "feat(<app>): add <app>"
 git push
 ```
 
-Open a pull request: CI builds every Kustomization with flate, renders the Helm diff and posts a risk assessment. Flux picks the change up when it lands on `main` (`task kubernetes:reconcile` to hurry it along).
+1. Open a pull request.
+2. Check the Flate Test result, the rendered Helm diff and any Codex findings.
+
+Flux applies the change after merge. The `task kubernetes:reconcile` command starts reconciliation immediately.
 
 ## Choosing a gateway
 
@@ -255,4 +275,4 @@ flux resume hr -n <namespace> <app>
 
 ## Renovate
 
-Renovate automerges minor, patch and digest updates once the risk assessment passes and, where the registry gives a release date, once they are 2 days old; majors, `0.x` minors, core infrastructure and apps with database migrations get a pull request to review. See [upgrade procedures](upgrade-procedures.md).
+Renovate opens a pull request for each dependency update. Eligible updates automerge after CI passes and the configured minimum release age expires. [Upgrade procedures](upgrade-procedures.md#flux-and-helm-charts)
