@@ -20,4 +20,6 @@ Signal briefs identify a batch as `AM-<eight hex digits>`. When the operator rep
 
 Give the user the exact change, affected resources or files, expected impact, risks, rollback, and checks that would establish recovery. Wait for explicit user approval before any GitHub, Kubernetes, or Alertmanager write, including PR creation or merge, reconciliation, restarts, and changes to alerts or silences. Keep all writes within the approved plan.
 
+If the Signal brief omitted any of those details, respond to an approval with the complete scoped plan and ask the operator to confirm it. A reply approving a PR authorizes opening that PR only.
+
 Make fixes to Git-managed resources through a pull request against `mchestr/home-cluster` and its normal review and CI workflow. After deployment, check that Flux applied the expected revision and that the affected resources are healthy. Recheck the original metric, log, or Flux condition and the alert state after the rule evaluation window. Report what changed, the recovery evidence, and anything still firing.

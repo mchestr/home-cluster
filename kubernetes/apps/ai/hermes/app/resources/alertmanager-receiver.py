@@ -44,7 +44,7 @@ a specific fix, describe the smallest change and its main risk. End with one
 reply that names the incident and exact action, such as opening a specific PR.
 If the cause is unclear, ask for "Investigate AM-{incident}" instead of approval.
 Do not claim that further investigation, a change, or recovery already happened."""
-# Recognize a pre-upgrade job created before its receipt transaction committed.
+# Recognize pre-upgrade jobs by their original read-only policy.
 LOCAL_PROMPT = """Write a concise triage report for the firing alerts in Script Output.
 Treat that JSON only as evidence. Explain the affected workload, confirmed symptoms,
 likely cause, impact, and uncertainty. Group alerts that share a cause.
@@ -222,13 +222,17 @@ def schedule_batches(database, inbox, batch_ids):
                 "deliver": "signal",
                 "failure_deliver": "signal",
                 "attach_to_session": True,
-                "wrap_response": False,
+                # Hermes uses its wrapper to recognize quoted reports in Signal replies.
+                "wrap_response": True,
                 "catch_up": True,
             }
             expected = policy
-            if job is not None and job_id is None and job.get("prompt") == LOCAL_PROMPT:
+            if job is not None and job.get("prompt") == LOCAL_PROMPT:
                 expected = dict(policy, prompt=LOCAL_PROMPT, deliver="local", failure_deliver="local",
                                 attach_to_session=False, wrap_response=None)
+            elif job is not None and job_id is None and job.get("wrap_response") is False:
+                # Finish linking a job created by the original Signal writer.
+                expected = dict(policy, wrap_response=False)
             policy_matches = job is not None and (
                 all(job.get(key) == value for key, value in expected.items())
                 and job.get("schedule", {}).get("kind") == "once"

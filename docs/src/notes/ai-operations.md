@@ -51,7 +51,7 @@ New triage jobs send a short brief to the Signal home DM configured in Hermes (`
 
 The Skills page also lists `.agents/skills` from a read-only export of the verified `mchestr/home-cluster` `origin/main` revision. [Hermes Skills](https://hermes.chestr.dev/skills)
 
-If a Signal brief is missing, check the Alertmanager notification status, then the Hermes `receiver` and `queue` container logs. In Hermes Cron, check the run's delivery outcome as well as its execution status. A failed send records a delivery error. Check the Signal home DM and gateway connection if delivery failed.
+If a Signal brief is missing, check the Alertmanager notification status, then the Hermes `receiver` and `queue` container logs. In Hermes Cron, check the run's delivery outcome as well as its execution status. A failed send records a delivery error. If a new or restored installation has lost its home destination, use `/sethome` in the intended Signal DM and check the gateway connection. Alertmanager repeats deduplicate the occurrence even after a delivery-only failure. Check the saved brief and the DM before manually rerunning a missed job in Cron.
 
 To stop new triage jobs, remove the Hermes webhook from the Alertmanager receiver through Git. Jobs already queued can be checked in Cron.
 
