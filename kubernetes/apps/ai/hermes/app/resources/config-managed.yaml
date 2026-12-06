@@ -10,8 +10,8 @@ auth:
   adopt_external_logins: false
 dashboard:
   public_url: https://hermes.chestr.dev
-  # Envoy terminates TLS. Cilium limits dashboard pod traffic to the internal gateway.
-  trusted_proxies: ["10.244.0.0/16"]
+  # Envoy terminates TLS. Its connection can arrive directly or through node SNAT.
+  trusted_proxies: ["10.244.0.0/16", "10.0.40.10", "10.0.40.11", "10.0.40.12"]
   oauth:
     provider: self-hosted
     self_hosted:

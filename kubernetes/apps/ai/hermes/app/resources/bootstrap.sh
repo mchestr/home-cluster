@@ -134,17 +134,22 @@ REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval 
 ' "$DATA/config.yaml"
 
 PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" - <<'PY'
+import sys
+
 from hermes_cli.config import load_env, remove_env_value
 
-for key in load_env():
+for key, value in load_env().items():
     # The dashboard reads nonempty dotenv overrides before its managed configuration.
     if key.startswith(("HERMES_DASHBOARD_BASIC_AUTH_", "HERMES_DASHBOARD_OIDC_")) or key in (
         "HERMES_DASHBOARD_OAUTH_CLIENT_ID", "HERMES_DASHBOARD_PUBLIC_URL",
     ):
-        if not remove_env_value(key):
+        if value.strip() and not remove_env_value(key):
             raise SystemExit(f"hermes: could not clear saved dashboard override {key}")
     elif key.startswith("WHATSAPP_") and not key.startswith("WHATSAPP_CLOUD_"):
-        remove_env_value(key)
+        try:
+            remove_env_value(key)
+        except Exception:
+            print(f"hermes: could not remove retired WhatsApp setting {key}", file=sys.stderr)
 PY
 
 # Give the receiver its scoped PVC directories before the app containers start.
