@@ -192,7 +192,7 @@ Major bumps and `0.x` minor bumps use the `!` suffix (e.g. `feat(container)!:`).
 
 - Renovate opens pull requests for updates. It automerges eligible minor, patch and digest updates after two days, or three days for GitHub Actions. Images and OCI charts outside Docker Hub have no minimum age. Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations need a manual merge. Renovate major updates can automerge. The package rules in `.renovaterc.json5` define the exceptions.
 - Renovate runs in the cluster: `renovate-operator` (`renovate` namespace) starts a Renovate Job every hour for each repo listed in `discoveryFilters` of `renovatejob.yaml`, authenticated as the `bortybot` GitHub App. Its UI at `renovate.chestr.dev` shows runs and logs and can start a run now.
-- `.github/workflows/ci.yaml` reports `CI Success`. Flate Test builds Kustomizations and renders HelmReleases, and Flux Diff posts rendered changes on the PR. CI also tests Codex startup and tool checksum pins when Codex changes.
+- `.github/workflows/ci.yaml` reports `CI Success`. Flate Test builds Kustomizations and renders HelmReleases, and Flux Diff posts rendered changes on the PR. CI also tests Codex startup when Codex changes.
 - Kritika publishes `Kritika / Review` for GitHub to enforce alongside `CI Success`. Its native confidence gate applies a 4/5 threshold to same-repository Renovate PRs. See [Upgrade procedures](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review) for recovery.
 
 ## Code Review Rules
@@ -218,7 +218,7 @@ Major bumps and `0.x` minor bumps use the `!` suffix (e.g. `feat(container)!:`).
 11. Check flags, environment variables, file formats, CRD versions, architectures, ports, paths, UIDs and database migrations.
 12. Record the reason each unused feature or inapplicable upgrade step poses no risk to this cluster.
 13. Identify settings stored on a PVC that need a check in the application.
-14. For native tool updates in Codex, check that `resources/tools.env` and `resources/tools.sha256` pin the same version and include both release and executable digests for that version.
+14. For native tool updates in Codex and Hermes, check the Linux amd64 release asset and archive member used by `resources/install-tools.sh` for the version in `resources/tools.env`.
 
 ### Flate evidence
 
