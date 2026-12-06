@@ -41,7 +41,7 @@ spec:
           main:
             image:
               repository: ghcr.io/mchestr/plex-manager
-              tag: 0.12.0@sha256:f7ccc98e01f3eb1023e4848c4697c011e6b1ec1f6da7f3e82bb4b39aa4342278
+              tag: 0.13.0@sha256:43728058668134b1d009066f572d4f480489f2fcb94eead7427f4527039f8d1b
             env:
               NODE_ENV: production
               # Serves pages only; the worker controller runs the queues, schedulers and Discord bot.
@@ -100,7 +100,7 @@ spec:
           main:
             image:
               repository: ghcr.io/mchestr/plex-manager
-              tag: 0.12.0@sha256:f7ccc98e01f3eb1023e4848c4697c011e6b1ec1f6da7f3e82bb4b39aa4342278
+              tag: 0.13.0@sha256:43728058668134b1d009066f572d4f480489f2fcb94eead7427f4527039f8d1b
             env:
               NODE_ENV: production
               # Runs the queues, schedulers and Discord bot; serves only /api/health and /api/metrics.
