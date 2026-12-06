@@ -357,6 +357,36 @@ def _kube_next_check(resources):
     return None
 
 
+def _find_current_candidate(result, app):
+    # A log stream outlives its pod. Keep that lookup result and look up current
+    # label matches only where the missing pod actually ran. Sample one namespace
+    # and one additional candidate (three label selectors and one events request).
+    if not _valid(NAMESPACE, app):
+        return
+    observed = result["resources"]
+    missing = [r["resource"]["namespace"] for r in observed if r.get("status") == "HTTP 404"]
+    if not missing:
+        return
+    current = {r["resource"]["namespace"] for r in observed if isinstance(r.get("status"), dict)}
+    namespaces = [ns for ns in dict.fromkeys(missing) if ns not in current]
+    if not namespaces:
+        return
+    namespace = namespaces[0]
+    pods, partial, errors = _pod_candidates(app, namespace)
+    seen = {(r["resource"]["namespace"], r["resource"]["name"]) for r in observed}
+    candidates = [(identity, pod) for identity, pod in pods.items() if identity not in seen]
+    lookup = {"namespace": namespace, "app": app, "sampledCandidates": min(1, len(candidates)),
+              "partial": partial or bool(errors) or len(candidates) > 1 or len(namespaces) > 1}
+    result["currentCandidateLookup"] = lookup
+    if errors:
+        lookup["lookupErrors"] = errors
+    for (ns, name), pod in candidates[:1]:
+        target = ("Pod", ns, name, f"/api/v1/namespaces/{ns}/pods/{name}")
+        candidate = _resource_evidence(target, pod)
+        candidate["matchedBy"] = "current app-label candidate; historical pod identity differs"
+        observed.append(candidate)
+
+
 def collect_kubernetes(alert, sources):
     """Join current Kubernetes status to the alert, matching logs, or scoped label lookup."""
     labels = _object(alert.get("labels"))
@@ -396,6 +426,8 @@ def collect_kubernetes(alert, sources):
         for (ns, name), pod in list(pods.items())[:MAX_PODS]:
             target = ("Pod", ns, name, f"/api/v1/namespaces/{ns}/pods/{name}")
             result["resources"].append(_resource_evidence(target, pod))
+        if result["matchedBy"] == "matching log sources":
+            _find_current_candidate(result, labels.get("app"))
     alert_start = _timestamp(alert.get("startsAt"))
     if alert_start:
         for resource in result["resources"]:

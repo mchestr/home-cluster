@@ -33,6 +33,14 @@ def _instant(value):
     return parsed, fraction.ljust(9, "0")[6:]
 
 
+def _reported_state(row):
+    status = _object(row.get("status"))
+    if status.get("state") in ("active", "suppressed", "unprocessed"):
+        return {"status": status["state"], "silenced": bool(status.get("silencedBy")),
+                "inhibited": bool(status.get("inhibitedBy"))}
+    return {"status": "unknown", "error": "missing occurrence state"}
+
+
 def _alert_state(alert):
     result = {"observedAt": _now(), "status": "unknown"}
     alertname = _object(alert.get("labels")).get("alertname")
@@ -49,6 +57,8 @@ def _alert_state(alert):
     if not isinstance(rows, list) or len(rows) > MAX_ALERTS:
         return {**result, "error": "invalid or oversized Alertmanager result"}
     precision_mismatch = False
+    newest = None
+    newer_row = None
     for row in rows:
         if not isinstance(row, dict) or not _valid(FINGERPRINT, row.get("fingerprint")):
             return {**result, "error": "invalid Alertmanager occurrence"}
@@ -60,16 +70,17 @@ def _alert_state(alert):
         if _object(row.get("labels")).get("alertname") != alertname:
             continue
         if actual_start == started:
-            status = _object(row.get("status"))
-            if status.get("state") in ("active", "suppressed", "unprocessed"):
-                return {**result, "status": status["state"], "silenced": bool(status.get("silencedBy")),
-                        "inhibited": bool(status.get("inhibitedBy"))}
-            return {**result, "error": "missing occurrence state"}
+            return {**result, **_reported_state(row)}
         # Alertmanager's HTTP API can render its time to milliseconds, while
         # the original webhook supplies nanoseconds. Avoid claiming it cleared.
         if (actual_start[0].replace(microsecond=actual_start[0].microsecond // 1000 * 1000)
                 == started[0].replace(microsecond=started[0].microsecond // 1000 * 1000)):
             precision_mismatch = True
+        elif actual_start > started and (newest is None or actual_start > newest):
+            newest = actual_start
+            newer_row = row
+    if newer_row is not None:
+        result["newerOccurrence"] = {"startsAt": newer_row["startsAt"], **_reported_state(newer_row)}
     if precision_mismatch:
         return {**result, "error": "fingerprint matched but occurrence start precision differs"}
     return {**result, "status": "not listed", "interpretation": "Absence does not establish workload recovery."}
@@ -128,11 +139,11 @@ def collect_investigation(alert):
     logs = collect_logs(alert)
     kube = collect_kubernetes(alert, logs["sources"])
     result = {"alertmanager": state, "logs": logs, "kubernetes": kube}
-    # Consult the matching Prometheus rule when either log or Kubernetes evidence
+    # Consult the originating rule when either log or Kubernetes evidence
     # is missing. A healthy pod now cannot explain a historical alert on its own.
     has_kube_state = any(_object(resource.get("status")) for resource in kube["resources"])
-    if not logs["sources"] or not has_kube_state:
-        result["prometheus"] = collect_metrics(alert)
+    if not logs["hasIncidentMatches"] or not has_kube_state:
+        result["ruleEvaluation"] = collect_metrics(alert)
     labels = alert["labels"]
     if labels.get("app") and MQTT_CLIENTS.get(labels.get("alertname")) == labels["app"]:
         result["mqttBroker"] = _broker(alert)
