@@ -210,7 +210,7 @@ class AlertReceiverTest(unittest.TestCase):
             self.assertEqual(job["deliver"], "signal")
             self.assertEqual(job["failure_deliver"], "signal")
             self.assertIs(job["attach_to_session"], True)
-            self.assertIs(job["wrap_response"], False)
+            self.assertIs(job["wrap_response"], True)
             self.assertIn(batch[:8], job["prompt"])
             self.assertTrue((Path(job["workdir"]) / "alerts.json").exists())
 
@@ -261,6 +261,13 @@ class AlertReceiverTest(unittest.TestCase):
         self.assertEqual(local_job["deliver"], "local")
         self.assertEqual(self.database.execute("SELECT job_id FROM batches").fetchone(), (local_job["id"],))
         self.rearm.assert_not_called()
+
+        local_job.update(state="completed", last_run_at="2026-12-05T08:01:00Z", last_status="error")
+        receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
+        self.rearm.assert_called_once()
+        self.assertEqual(self.rearm.call_args.args[0], local_job["id"])
+        self.assertEqual(len(self.jobs), 1)
+        self.assertEqual(local_job["deliver"], "local")
 
     def test_admitted_batch_keeps_its_model_across_config_changes(self):
         batches = self.receive([alert()])
