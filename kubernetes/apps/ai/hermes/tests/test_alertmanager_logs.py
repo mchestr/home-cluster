@@ -19,7 +19,7 @@ FRIGATE_ALERT = {"labels": {"alertname": "FrigateMQTTUnreachable", "app": "friga
 def stream(pod="frigate-1"):
     return {"k_namespace_name": "default", "k_pod_name": pod,
             "firstMatch": "2026-12-06T20:16:23Z", "lastMatch": "2026-12-06T20:18:23Z",
-            "matches": "2", "mqttDisconnected": "1", "mqttConnectFailed": "1"}
+            "matches": "2", "mqttDisconnected": "1", "mqttConnectFailed": "1", "stops": "0", "cleanExits": "0"}
 
 
 class LogEvidenceTest(unittest.TestCase):
@@ -28,13 +28,17 @@ class LogEvidenceTest(unittest.TestCase):
 
     def test_rule_matches_before_starts_at_join_to_the_source_pod(self):
         row = {**stream(), "lastConnected": "2026-12-06T20:19:00Z", "_msg": "untrusted raw free text"}
-        with patch.object(logs, "_read", return_value=[row]) as read:
+        with patch.object(logs, "_read", side_effect=[[row], []]) as read:
             result = logs.collect_logs(FRIGATE_ALERT)
-        query, start, end = read.call_args.args
+        query, start, end = read.call_args_list[0].args
         self.assertIn('{app="frigate"}', query)
         self.assertIn('"MQTT disconnected" or "Unable to connect to MQTT server"', query)
         self.assertLess(start, datetime.fromisoformat(row["firstMatch"].replace("Z", "+00:00")))
         self.assertEqual(end, NOW)
+        self.assertEqual([w["kind"] for w in result["windows"]], ["incident", "recent"])
+        self.assertEqual([w["matches"] for w in result["windows"]], [2, 0])
+        self.assertEqual(read.call_args_list[1].args[1], NOW - timedelta(minutes=5))
+        self.assertTrue(result["hasIncidentMatches"])
         self.assertEqual(result["sources"], [{"namespace": "default", "pod": "frigate-1"}])
         observation = result["windows"][0]["streams"][0]
         self.assertEqual(observation["matches"], 2)
@@ -42,11 +46,12 @@ class LogEvidenceTest(unittest.TestCase):
         self.assertNotIn(row["_msg"], str(result))
 
     def test_distinguishes_shutdown_disconnects_from_failures_before_the_stop(self):
-        old = {**stream(), "mqttDisconnected": "2", "mqttConnectFailed": "0",
+        old = {**stream(), "mqttDisconnected": "2", "mqttConnectFailed": "0", "stops": "1", "cleanExits": "1",
                "firstMatch": "2026-12-06T20:16:23Z", "lastMatch": "2026-12-06T20:16:24Z",
                "lastStopRequested": "2026-12-06T20:16:21Z", "lastCleanExit": "2026-12-06T20:16:25Z"}
         new = {"k_namespace_name": "default", "k_pod_name": "frigate-2", "matches": "0",
-               "mqttDisconnected": "0", "mqttConnectFailed": "0", "lastStartRequested": "2026-12-06T20:16:30Z"}
+               "mqttDisconnected": "0", "mqttConnectFailed": "0", "stops": "0", "cleanExits": "0",
+               "lastStartRequested": "2026-12-06T20:16:30Z"}
         with patch.object(logs, "_read", return_value=[old, new]):
             window = logs.collect_logs(FRIGATE_ALERT)["windows"][0]
         self.assertEqual(window["shutdownEvidence"], [{
@@ -54,6 +59,18 @@ class LogEvidenceTest(unittest.TestCase):
             "otherPodsStartingAfterExit": ["frigate-2"]}])
         with patch.object(logs, "_read", return_value=[{**old, "firstMatch": "2026-12-06T20:16:19Z"}, new]):
             self.assertNotIn("shutdownEvidence", logs.collect_logs(FRIGATE_ALERT)["windows"][0])
+        with patch.object(logs, "_read", return_value=[{**old, "stops": "2"}, new]):
+            self.assertNotIn("shutdownEvidence", logs.collect_logs(FRIGATE_ALERT)["windows"][0])
+
+    def test_recent_failure_and_incident_start_marker_do_not_establish_an_incident_match(self):
+        marker = {**stream("replacement"), "matches": "0", "mqttConnectFailed": "0", "mqttDisconnected": "0",
+                  "lastStartRequested": "2026-12-06T20:16:30Z"}
+        current = {**stream(), "firstMatch": "2026-12-06T20:22:30Z", "lastMatch": "2026-12-06T20:23:30Z"}
+        with patch.object(logs, "_read", side_effect=[[marker], [current]]):
+            result = logs.collect_logs(FRIGATE_ALERT)
+        self.assertEqual([w["matches"] for w in result["windows"]], [0, 2])
+        self.assertFalse(result["hasIncidentMatches"])
+        self.assertIn({"namespace": "default", "pod": "replacement"}, result["sources"])
 
     def test_zigbee_uses_its_own_mqtt_rule(self):
         labels = {"alertname": "ZigbeeMQTTUnreachable", "app": "zigbee2mqtt"}

@@ -12,8 +12,23 @@ spec:
       interval: 5m
       rules:
         - alert: *name
-          expr: '("MQTT disconnected" or "Unable to connect to MQTT server") | filter app := "frigate" | stats by (app) count() rows | filter rows :> 1'
+          # A dropped connection can log only once. Suppress a single disconnect
+          # bracketed by one stop and one clean exit of that same Frigate pod.
+          expr: >-
+            {app="frigate"} ("MQTT disconnected" or "Unable to connect to MQTT server"
+            or "service frigate: stopping" or "Frigate exited with code 0")
+            | stats by (app, k_namespace_name, k_pod_name)
+              count() if ("MQTT disconnected" or "Unable to connect to MQTT server") rows,
+              count() if ("Unable to connect to MQTT server") failures,
+              count() if ("service frigate: stopping") stops,
+              count() if ("Frigate exited with code 0") exits,
+              min(_time) if ("service frigate: stopping") stoppedAt,
+              min(_time) if ("MQTT disconnected") disconnectedAt,
+              min(_time) if ("Frigate exited with code 0") exitedAt
+            | filter rows :> 0 and not (rows := "1" and failures := "0" and stops := "1" and exits := "1"
+              and k_namespace_name:* and k_pod_name:* and stoppedAt:lt_field(disconnectedAt) and disconnectedAt:lt_field(exitedAt))
+            | stats by (app) sum(rows) rows
           labels:
             severity: warning
           annotations:
-            description: '{{ $labels.app }} logged {{ $value }} MQTT disconnect or connection-failure messages in five minutes'
+            description: '{{ $labels.app }} logged {{ $value }} MQTT disconnect or connection-failure messages in five minutes that a clean pod shutdown did not explain'

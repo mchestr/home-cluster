@@ -30,16 +30,27 @@ class AlertStateTest(unittest.TestCase):
         self.assertEqual(parse_qs(urlsplit(path).query)["filter"], ['alertname="FrigateMQTTUnreachable"'])
 
     def test_new_occurrence_does_not_establish_original_recovery(self):
-        with patch.object(investigation, "_get_json", return_value=[{**ALERT, "startsAt": "2026-12-06T20:16:24Z"}]):
+        newer = {**ALERT, "startsAt": "2026-12-06T20:16:24Z", "status": {"state": "active"}}
+        with patch.object(investigation, "_get_json", return_value=[newer]):
             result = investigation._alert_state(ALERT)
         self.assertEqual(result["status"], "not listed")
         self.assertIn("does not establish", result["interpretation"])
+        self.assertEqual(result["newerOccurrence"], {"status": "active", "startsAt": newer["startsAt"],
+                                                     "silenced": False, "inhibited": False})
+
+    def test_unrelated_alert_and_older_matching_fingerprint_do_not_count_as_recurrence(self):
+        rows = [{**ALERT, "fingerprint": "0000000000000000", "startsAt": "2026-12-06T20:16:24Z"},
+                {**ALERT, "startsAt": "2026-12-06T20:16:22Z"}]
+        with patch.object(investigation, "_get_json", return_value=rows):
+            result = investigation._alert_state(ALERT)
+        self.assertNotIn("newerOccurrence", result)
 
     def test_same_fingerprint_with_api_time_truncated_to_milliseconds_is_unknown(self):
         with patch.object(investigation, "_get_json", return_value=[{**ALERT, "startsAt": "2026-12-06T20:16:23.123Z"}]):
             result = investigation._alert_state(ALERT)
         self.assertEqual(result["status"], "unknown")
         self.assertIn("precision", result["error"])
+        self.assertNotIn("newerOccurrence", result)
 
     def test_failed_source_and_partial_data_are_unknown(self):
         for raw in (investigation.EvidenceUnavailable("HTTP 503"), [ALERT] * 257, [{}], {**ALERT}):
@@ -55,7 +66,7 @@ class AlertStateTest(unittest.TestCase):
 class InvestigationTest(unittest.TestCase):
     def setUp(self):
         self.state = self.enterContext(patch.object(investigation, "_alert_state", return_value={"status": "active"}))
-        self.logs = self.enterContext(patch.object(investigation, "collect_logs", return_value={"sources": [SOURCE]}))
+        self.logs = self.enterContext(patch.object(investigation, "collect_logs", return_value={"sources": [SOURCE], "hasIncidentMatches": True}))
         self.kube = self.enterContext(patch.object(investigation, "collect_kubernetes",
                                                    return_value={"resources": [{"status": {"phase": "Running"}}]}))
         self.prom = self.enterContext(patch.object(investigation, "collect_metrics", return_value={"status": "rule found"}))
@@ -87,10 +98,10 @@ class InvestigationTest(unittest.TestCase):
         alert = {**ALERT, "labels": {"alertname": "SomeOtherAlert", "app": "frigate"}}
         self.kube.return_value = {"resources": [{"status": "HTTP 404"}]}
         with patch.object(investigation, "_kubernetes_get") as read:
-            self.assertIn("prometheus", investigation.collect_investigation(alert))
+            self.assertIn("ruleEvaluation", investigation.collect_investigation(alert))
             self.kube.return_value = {"resources": [{"status": {"phase": "Running"}}]}
-            self.logs.return_value = {"sources": []}
-            self.assertIn("prometheus", investigation.collect_investigation(alert))
+            self.logs.return_value = {"sources": [SOURCE], "hasIncidentMatches": False}
+            self.assertIn("ruleEvaluation", investigation.collect_investigation(alert))
             read.assert_not_called()
         self.assertEqual(self.prom.call_count, 2)
 

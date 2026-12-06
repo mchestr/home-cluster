@@ -68,6 +68,8 @@ def _query(selector, predicates):
     if predicates is FRIGATE:
         search += " or " + " or ".join(FRIGATE_MARKERS.values())
         stats.extend(f"max(_time) if ({phrase}) {key}" for key, phrase in FRIGATE_MARKERS.items())
+        stats.extend(f"count() if ({FRIGATE_MARKERS[key]}) {count}"
+                     for key, count in (("lastStopRequested", "stops"), ("lastCleanExit", "cleanExits")))
     return (f"{selector} ({search}) | stats by (k_namespace_name,k_pod_name) "
             + ", ".join(stats) + f" | sort by (matches desc,k_namespace_name,k_pod_name) limit {POD_LIMIT + 1}")
 
@@ -114,6 +116,8 @@ def _observation(row, predicates, start, end):
     keys = ["firstMatch", "lastMatch"] if observed["matches"] else []
     if predicates is FRIGATE:
         keys.extend(key for key in FRIGATE_MARKERS if row.get(key))
+        observed["stops"] = _count(row, "stops")
+        observed["cleanExits"] = _count(row, "cleanExits")
     for key in keys:
         ts = _timestamp(row.get(key))
         if ts is None or not start <= ts <= end:
@@ -126,12 +130,13 @@ def _shutdown_evidence(observations):
     """Match the entire observed disconnect range to one short, successful shutdown."""
     correlations = []
     for pod in observations:
-        if (not pod["matches"] or pod["counts"].get("mqttDisconnected") != pod["matches"]
+        if (not pod["matches"] or pod["stops"] != 1 or pod["cleanExits"] != 1
+                or pod["counts"].get("mqttDisconnected") != pod["matches"]
                 or pod["counts"].get("mqttConnectFailed") or "lastStopRequested" not in pod or "lastCleanExit" not in pod):
             continue
         stop, first, last, exit_time = (datetime.fromisoformat(pod[key]) for key in
                                         ("lastStopRequested", "firstMatch", "lastMatch", "lastCleanExit"))
-        if not (stop <= first <= last <= exit_time and exit_time - stop <= timedelta(minutes=2)):
+        if not (stop < first <= last < exit_time and exit_time - stop <= timedelta(minutes=2)):
             continue
         correlation = {"namespace": pod["namespace"], "pod": pod["pod"], "disconnectsDuringCleanShutdown": pod["matches"]}
         for other in observations:
@@ -149,25 +154,20 @@ def collect_logs(alert):
     labels = alert.get("labels")
     scope = _scope(labels) if isinstance(labels, dict) else None
     if scope is None:
-        return {"status": "no pod or app log selector", "sources": []}
+        return {"status": "no pod or app log selector", "hasIncidentMatches": False, "sources": []}
     selector, predicates = scope
     query = _query(selector, predicates)
     now = datetime.now(timezone.utc)
-    recent = now - timedelta(minutes=5)
     started = _timestamp(alert.get("startsAt"))
     windows = []
     if started and now - timedelta(days=14) <= started <= now:
         # Cover the rule evaluation before startsAt and the next two five-minute evaluations.
-        incident = started - timedelta(minutes=10)
-        if started + timedelta(minutes=10) < recent:
-            windows.append((incident, started + timedelta(minutes=10)))
-        else:
-            recent = min(incident, recent)
-    windows.append((recent, now))
+        windows.append(("incident", started - timedelta(minutes=10), min(now, started + timedelta(minutes=10))))
+    windows.append(("recent", now - timedelta(minutes=5), now))
     result = {"basis": "diagnostic error phrases" if predicates is GENERIC else "MQTT alert rule phrases",
-              "windows": [], "sources": []}
-    for start, end in windows:
-        window = {"start": start.isoformat(), "end": end.isoformat()}
+              "hasIncidentMatches": False, "windows": [], "sources": []}
+    for kind, start, end in windows:
+        window = {"kind": kind, "start": start.isoformat(), "end": end.isoformat()}
         result["windows"].append(window)
         try:
             rows = _read(query, start, end)
@@ -175,7 +175,10 @@ def collect_logs(alert):
         except EvidenceUnavailable as error:
             window["unavailable"] = str(error)
             continue
-        window.update(streams=observations, partial=len(rows) > POD_LIMIT)
+        matches = sum(entry["matches"] for entry in observations)
+        window.update(matches=matches, streams=observations, partial=len(rows) > POD_LIMIT)
+        if kind == "incident" and matches:
+            result["hasIncidentMatches"] = True
         if predicates is FRIGATE and (correlations := _shutdown_evidence(observations)):
             window["shutdownEvidence"] = correlations
         for entry in observations:

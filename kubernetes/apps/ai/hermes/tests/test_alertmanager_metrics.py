@@ -32,7 +32,7 @@ class AlertMetricsTest(unittest.TestCase):
         first = {"labels": self.labels, "state": "firing", "value": "1.5e+01", "annotations": {"text": "private"}}
         other = {**first, "labels": {**self.labels, "app": "other"}, "value": "99"}
         result = self.lookup([{"rules": [self.rule([other, first])]}])
-        self.assertEqual(result, {"status": "rule found", "ruleState": "firing", "ruleHealth": "ok",
+        self.assertEqual(result, {"evaluator": "Prometheus", "status": "rule found", "ruleState": "firing", "ruleHealth": "ok",
                                   "lastEvaluation": "2026-12-06T20:20:00Z", "matchingInstancesExamined": 1,
                                   "samples": [{"state": "firing", "value": 15.0}], "partial": False})
 
@@ -40,13 +40,35 @@ class AlertMetricsTest(unittest.TestCase):
         result = self.lookup([{"rules": [self.rule([{"labels": {"alertname": "MQTTFailures"}, "state": "firing"}])]}])
         self.assertEqual(result["ruleState"], "firing")
         self.assertEqual(result["samples"], [])
-        self.assertEqual(self.lookup([]), {"status": "no rule with this name in Prometheus"})
+        self.assertEqual(self.lookup([]), {"evaluator": "Prometheus", "status": "no rule with this name in Prometheus"})
         with patch.object(metrics, "_get_json", side_effect=metrics.EvidenceUnavailable("request timed out")):
-            self.assertEqual(metrics.collect_metrics({"labels": self.labels}), {"status": "request timed out"})
+            self.assertEqual(metrics.collect_metrics({"labels": self.labels}), {"evaluator": "Prometheus", "status": "request timed out"})
 
     def test_multiple_rules_cannot_be_attributed_to_this_alert(self):
         rule = self.rule([])
-        self.assertEqual(self.lookup([{"rules": [rule, rule]}]), {"status": "multiple candidate rule groups"})
+        self.assertEqual(self.lookup([{"rules": [rule, rule]}])["status"], "multiple candidate rule groups")
+
+    def test_mqtt_rule_uses_log_evaluator_and_distinguishes_group_evaluation_from_rule_zero_time(self):
+        name = "FrigateMQTTUnreachable"
+        rule = {"name": name, "type": "alerting", "state": "inactive", "health": "ok",
+                "lastEvaluation": "0001-01-01T00:00:00Z"}
+        group = {"rules": [rule], "lastEvaluation": "2026-12-06T20:46:17Z"}
+        with patch.object(metrics, "_get_json", return_value={"status": "success", "data": {"groups": [group]}}) as get:
+            result = metrics.collect_metrics({"labels": {"alertname": name, "app": "frigate"}})
+        conn, path = get.call_args.args
+        self.assertEqual((conn.host, conn.port), (metrics.VMALERT, 8080))
+        self.assertEqual(parse_qs(urlsplit(path).query)["rule_name[]"], [name])
+        self.assertEqual(result["evaluator"], "vmalert-logs")
+        self.assertEqual(result["ruleState"], "inactive")
+        self.assertEqual(result["groupLastEvaluation"], group["lastEvaluation"])
+        self.assertNotIn("lastEvaluation", result)
+        self.assertEqual(result["samples"], [])
+
+    def test_ignores_excessive_returned_groups_or_rules_if_server_ignores_filters(self):
+        self.assertEqual(self.lookup([{"rules": []}] * (metrics.MAX_GROUPS + 1))["status"],
+                         "rule group response exceeds lookup limit")
+        self.assertEqual(self.lookup([{"rules": [{}] * (metrics.MAX_RULES + 1)}])["status"],
+                         "rule response exceeds lookup limit")
 
     def test_caps_instances_and_samples_and_omits_nonnumeric_or_nonfinite_values(self):
         instances = [{"labels": self.labels, "state": "pending", "value": value}

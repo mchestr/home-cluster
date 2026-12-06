@@ -93,3 +93,30 @@ class KubernetesEvidenceTest(unittest.TestCase):
             for labels in ({}, {"app": "bad,app"}, {"namespace": "../all", "app": "valid"}):
                 self.assertEqual(evidence.collect_kubernetes({"labels": labels}, [])["resources"], [])
             get.assert_not_called()
+
+    def test_deleted_log_source_keeps_its_404_and_samples_current_same_namespace_candidate(self):
+        def get(path):
+            parsed = urlsplit(path)
+            if parsed.path.endswith("/pods/old-pod"):
+                raise evidence.EvidenceUnavailable("HTTP 404")
+            if parsed.path.endswith("/events"):
+                return {"items": []}
+            self.assertEqual(parsed.path, "/api/v1/namespaces/default/pods")
+            key, value = parse_qs(parsed.query)["labelSelector"][0].split("=")
+            self.assertEqual(value, "frigate")
+            return {"items": [pod(name=name, labels={key: value}) for name in ("new-1", "new-2")]}
+
+        with patch.object(evidence, "_kubernetes_get", side_effect=get) as read:
+            result = evidence.collect_kubernetes({"labels": {"app": "frigate"}}, [{"namespace": "default", "pod": "old-pod"}])
+        old, candidate = result["resources"]
+        self.assertEqual((old["resource"]["name"], old["status"]), ("old-pod", "HTTP 404"))
+        self.assertIn("candidate", candidate["matchedBy"])
+        self.assertEqual(candidate["resource"]["name"], "new-1")
+        self.assertTrue(result["currentCandidateLookup"]["partial"])
+        self.assertEqual(read.call_count, 5)
+
+    def test_source_access_failure_does_not_trigger_replacement_discovery(self):
+        with patch.object(evidence, "_kubernetes_get", side_effect=evidence.EvidenceUnavailable("HTTP 403")) as read:
+            result = evidence.collect_kubernetes({"labels": {"app": "frigate"}}, [{"namespace": "default", "pod": "p"}])
+        self.assertNotIn("currentCandidateLookup", result)
+        self.assertEqual(read.call_count, 1)
