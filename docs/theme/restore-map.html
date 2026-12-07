@@ -1,0 +1,67 @@
+<figure class="schematic transit-map" aria-labelledby="restore-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="restore-diagram">From backup to recovery</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace route</button>
+  </figcaption>
+  <fieldset class="metro-routes" hidden>
+    <legend>Choose a route</legend>
+    <label class="metro-teal"><input type="radio" name="restore-route" value="volume" data-tracks="restore-line-volume" data-station="restore-r2" checked> Application volume</label>
+    <label class="metro-amber"><input type="radio" name="restore-route" value="database" data-tracks="restore-line-database" data-station="restore-r2"> PostgreSQL</label>
+  </fieldset>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 360 190" role="group" aria-labelledby="restore-title" aria-describedby="restore-desc">
+      <title id="restore-title">From backup to recovery</title>
+      <desc id="restore-desc">R2 stores volume snapshots and PostgreSQL backups. VolSync restores a claim. CloudNativePG restores a new database cluster and replays archived changes.</desc>
+      <defs>
+        <path id="restore-line-volume" d="M26 92 H54 L93 53 H333"/>
+        <path id="restore-line-database" d="M26 92 H54 L95 133 H333"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-teal" href="#restore-line-volume"/>
+        <use class="metro-amber" href="#restore-line-database"/>
+      </g>
+      <path class="metro-directions" aria-hidden="true" d="M161 51 l2 2 -2 2 M274 51 l2 2 -2 2 M161 131 l2 2 -2 2 M274 131 l2 2 -2 2"/>
+      <a class="metro-station metro-lilac" href="#restore-r2" transform="translate(26 92)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/>
+        <text x="-7" y="-16" text-anchor="start">R2</text>
+      </a>
+      <a class="metro-station metro-teal" href="#restore-snapshot" data-routes="volume" transform="translate(112 53)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="-15">Snapshot</text>
+      </a>
+      <a class="metro-station metro-teal" href="#restore-sync" data-routes="volume" transform="translate(215 53)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="-15">VolSync</text>
+      </a>
+      <a class="metro-station metro-teal" href="#restore-app" data-routes="volume" transform="translate(333 53)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="7" y="-16" text-anchor="end">App data</text>
+      </a>
+      <a class="metro-station metro-amber" href="#restore-backup" data-routes="database" transform="translate(116 133)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="24">Base + WAL</text>
+      </a>
+      <a class="metro-station metro-amber" href="#restore-cnpg" data-routes="database" transform="translate(215 133)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="24">CNPG</text>
+      </a>
+      <a class="metro-station metro-amber" href="#restore-db" data-routes="database" transform="translate(333 133)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="7" y="24" text-anchor="end">Database</text>
+      </a>
+    </svg>
+    <div class="metro-guide">
+      <p class="metro-guide-label">Station guide</p>
+      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+        <div id="restore-r2"><dt>Cloudflare R2</dt><dd>R2 holds Restic volume snapshots and separate PostgreSQL base backups and write-ahead logs.</dd></div>
+        <div id="restore-snapshot"><dt>Restic snapshot</dt><dd>VolSync uses a daily snapshot from the app’s Restic repository.</dd></div>
+        <div id="restore-sync"><dt>Restore the volume</dt><dd>The restore task suspends Flux and stops the workload before VolSync writes to the PVC.</dd></div>
+        <div id="restore-app"><dt>Verify the app</dt><dd>The task resumes Flux after the restore succeeds. Check the recovered data in the app.</dd></div>
+        <div id="restore-backup"><dt>Base backup and WAL</dt><dd>CloudNativePG restores a base backup and replays archived write-ahead logs. Per-app NAS dumps provide a fallback if R2 has no usable backup.</dd></div>
+        <div id="restore-cnpg"><dt>CloudNativePG recovery</dt><dd>CloudNativePG bootstraps a new PostgreSQL cluster from the selected backup.</dd></div>
+        <div id="restore-db"><dt>Verify the database</dt><dd>Check the recovered database before resuming dependent apps.</dd></div>
+      </dl>
+    </div>
+  </div>
+  <p class="schematic-note"><a href="#restore-from-backup">Volume restore procedure</a> · <a href="#database-recovery">PostgreSQL recovery procedure</a></p>
+</figure>

@@ -1,63 +1,42 @@
 # Observability
 
-Find the right signal for an incident. Prometheus tracks metrics, VictoriaLogs stores logs, and Alertmanager routes alerts from both.
+Prometheus and VMAlert send alerts to Alertmanager. Pushover reports alert status. Hermes investigates new firing alerts and sends an incident brief to Signal.
 
-<figure class="diagram">
-<div class="diagram-scroll diagram-scroll--wide" role="region" aria-label="Metrics and logs converge in Alertmanager" tabindex="0">
+{{#include ../../theme/observability-map.html}}
 
-```mermaid
-flowchart LR
-    accTitle: Metrics and logs converge in Alertmanager
-    accDescr: Prometheus evaluates metric rules. Fluent Bit ships logs to VictoriaLogs, and VMAlert evaluates log rules. Both alert paths go to Alertmanager and then Pushover.
-    Metrics["Prometheus"] --> Alerts["Alertmanager"]:::path-highlight
-    Fluent["Fluent Bit"] --> Logs["VictoriaLogs"] --> VMAlert["VMAlert"] --> Alerts
-    Alerts --> Push["Pushover"]
-```
+<span id="in-cluster-monitoring"></span>
 
-</div>
-<figcaption>Metrics and logs have separate collection and evaluation paths, with one shared alert destination.</figcaption>
-</figure>
+## Metrics
 
-## In-Cluster Monitoring
+Prometheus uses `ServiceMonitor`, `PodMonitor`, and `ScrapeConfig` resources to discover targets. It evaluates `PrometheusRule` resources from across the cluster.
 
-### Metrics
+Prometheus keeps up to 14 days of metrics, with a 40 GB limit on a 50 GiB Ceph volume. Grafana and kromgo query `prometheus-operated.observability.svc.cluster.local:9090`. The Grafana operator manages Grafana. [Grafana dashboards](https://grafana.chestr.dev) · [Prometheus queries](https://prometheus.chestr.dev)
 
-Metrics are collected and stored by Prometheus from [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack), using the standard CRDs (ServiceMonitor, PodMonitor, PrometheusRule, ScrapeConfig). Retention is 14 days on a 50Gi Ceph volume. Grafana (via the Grafana operator) and kromgo read from `prometheus-operated.observability.svc.cluster.local:9090`.
+## Logging
 
-### Logging
+Fluent Bit adds pod, namespace, and app labels to container logs. VictoriaLogs keeps 14 days of logs on a 40 GiB Ceph volume. The built-in query page accepts LogsQL. [VictoriaLogs search](https://victoria-logs.chestr.dev/select/vmui/) · [Logging choices](faq.md#why-did-victorialogs-replace-loki)
 
-For log collection I use [FluentBit](https://fluentbit.io/). I used to use vector/promtail but gave fluentbit a try and prefer it over the others. It uses minimal resources (~10 mCPU / 15MB RAM) and is fairly easy to configure for label normalization/cleaning.
+Apps keep log alert rules in `vmrule.yaml`. VMAlert selects rules with the label `vmalert-logs.io/enabled: "true"` and evaluates them against VictoriaLogs. `VMRule` and `VMAlert` require the VictoriaMetrics operator CRDs.
 
-For log storage I use [Victoria Logs](https://docs.victoriametrics.com/victorialogs/). I switched from Loki and much prefer VM Logs over Loki+Grafana for querying.
+## Alerting
 
-Why I switched from Loki:
+Alertmanager groups alerts by alert name, cluster, and job. The default receiver sends firing and resolved notifications to Pushover. It sends firing groups to the internal Hermes webhook. Watchdog alerts have separate heartbeat receivers. [Active alerts](https://alertmanager.chestr.dev) · [Alert routing configuration](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/observability/kube-prometheus-stack/app/alertmanagerconfig.yaml)
 
-1. Loki is just a storage layer with no UI - you need Grafana to visualize logs
-2. Using Grafana to ad-hoc query logs is tedious and slow
-3. Loki is not straightforward to setup
-4. VM Logs has a built-in Prometheus-like query dashboard so ad-hoc log diving is simple
+### Hermes alert triage
 
-### Alerting
+Hermes queues a one-time job for new warning, error, and critical alerts. The collector checks the original alert, incident logs, and current workload state. A model with an empty tool allowlist writes the brief from that evidence.
 
-Prometheus rules go to [AlertManager](https://prometheus.io/docs/alerting/latest/alertmanager/) from kube-prometheus-stack. Log-based alerts are `VMRule` objects (`vmrule.yaml` next to the apps that have them) evaluated by a `VMAlert` against VictoriaLogs and sent to the same AlertManager; those two kinds need the VictoriaMetrics operator's CRDs, so they only work once it is installed.
+The brief goes to the configured Signal conversation. The incident ID starts with `AM-` followed by eight hexadecimal characters. The same eight characters identify the saved brief under **Sessions → Automation**. A reply with the ID can request details or approve a specific proposed change. Git-managed fixes go through a pull request. [Hermes sessions](https://hermes.chestr.dev/sessions) · [Delivery checks and setup](ai-operations.md#hermes-alert-triage)
 
-For push notifications I paid $5 for [PushOver](https://pushover.net/) and it works great.
+Hermes also investigates Sonarr and Radarr import failures using the download queue and import history. [Sonarr and Radarr import triage](ai-operations.md#sonarr-and-radarr-import-triage)
 
 ## Off-Cluster Monitoring
 
-For things not in this repo, I use a few external services.
+| Check | What it measures |
+| --- | --- |
+| <span id="healthchecksio"></span>Alertmanager `Watchdog` | Prometheus keeps this alert firing. Alertmanager sends its heartbeat to Healthchecks.io on a five-minute notification cycle. |
+| `LogPipelineWatchdog` | Every five minutes, VMAlert checks for incoming logs. Alertmanager sends a heartbeat while logs arrive. |
+| Gatus | Gatus sends its own heartbeat to Healthchecks.io every minute. The public status page shows service checks. |
+| <span id="uptimerobot"></span>UptimeRobot | Every five minutes, UptimeRobot checks home network reachability through the Cloudflare A record. <span id="udm-pro-dynamic-dns"></span>The UDM Pro updates this record when the public IP changes. |
 
-### UDM Pro Dynamic DNS
-
-I use Dynamic DNS on my UDM Pro to automatically update an A Record in Cloudflare with my home public IP.
-
-### Healthchecks.io
-
-I have 2 push monitors on [HealthChecks.io](https://healthchecks.io/) to track cluster status externally. They have free push monitors which is why I use it.
-
-1. AlertManager `Watchdog` pings healthchecks.io every 5 minutes - this ensures my alerting is working
-2. Gatus endpoint for my [status page](https://status.chestr.dev) - ensures the status page is available
-
-### UptimeRobot
-
-I use [UptimeRobot](https://uptimerobot.com/) to periodically ping the DNS A record set by my UDM to monitor that my home network is reachable externally. Free for 5 minute pings.
+[Public status page](https://status.chestr.dev) · [External monitoring choices](faq.md#why-monitor-the-cluster-from-outside)

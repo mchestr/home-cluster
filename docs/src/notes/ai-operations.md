@@ -1,6 +1,6 @@
 # AI Operations
 
-I use AI for most of the day-to-day work on this cluster. The most useful part is the [Codex pod](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/codex) running inside it. From the ChatGPT app on my phone, I can hand Codex an alert and let it investigate, propose a fix, and verify recovery.
+I use Codex from my phone to investigate alerts, propose fixes, and verify recovery. Hermes sends incident briefs to Signal when alerts fire. [Alert route map](observability.md#obs-map-caption)
 
 {{#include ../../theme/ai-map.html}}
 
@@ -10,9 +10,12 @@ The pod can inspect Kubernetes and Flux directly. Codex can look at events, logs
 
 ## Codex and my ChatGPT subscription
 
-I sign in to the in-cluster Codex Remote Control server with the OpenAI account that carries my ChatGPT subscription. In the Codex pod, I run `codex login --device-auth`, complete sign-in in a browser, restart the deployment, and pair it with the ChatGPT app. The [Codex setup runbook](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/codex#one-time-bootstrap) covers prerequisites, login, pairing, and verification. For account details, see [using Codex with a ChatGPT plan](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan).
+1. Run `codex login --device-auth` in the Codex pod.
+2. Complete sign-in in a browser with the account that holds your ChatGPT subscription.
+3. Restart the Codex deployment.
+4. Pair the pod with the ChatGPT app.
 
-The subscription covers my Codex sessions. Memini uses a separately configured OpenAI API key for model calls, with credentials supplied through External Secrets.
+The Codex setup runbook covers prerequisites, pairing commands and verification. [Codex setup](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/codex#one-time-bootstrap) · [Which AI services use my ChatGPT sign-in?](faq.md#which-ai-services-use-my-chatgpt-sign-in)
 
 ## Repository skills
 
@@ -30,7 +33,7 @@ Skills live in [`.agents/skills/`](https://github.com/mchestr/home-cluster/tree/
 
 Codex starts an investigation at the [knowledge base index](https://github.com/mchestr/knowledgebase/blob/main/wiki/index.md), then reads the matching incident notes and procedures. If we solve a new problem, Codex offers to record the symptoms, cause, fix, and evidence of recovery. The knowledge base's `kb-ingest` skill turns that record into an issue or a reusable procedure for the next incident.
 
-The skills in this repo carry the steps Codex should follow for repeated work, such as restoring a volume or deploying an app. The [repository instructions](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md) provide cluster conventions across tasks. The wiki keeps the history and context behind those procedures.
+[When to use a repository skill or the knowledge base](faq.md#what-belongs-in-a-repository-skill-or-in-the-knowledge-base)
 
 ## Review and approval gates
 
@@ -51,7 +54,7 @@ To restore Basic sign-in, revert the OIDC manifests and confirm `hermes-secret` 
 
 Alertmanager pushes firing alert groups to the internal Hermes receiver alongside Pushover. Cilium limits webhook access to the Alertmanager workload. The receiver forwards alert data through a Unix socket to a separate job writer, which validates it and queues one-shot jobs for new warning, error, and critical alerts. Before each brief, the collector checks the alert occurrence in Alertmanager and queries VictoriaLogs for the incident window. It uses the log stream's pod and namespace, alert labels or scoped Kubernetes label selectors to find workloads and warning events. It checks the Mosquitto service for supported MQTT alerts and checks the originating rule in VMAlert or Prometheus when evidence is missing. The brief distinguishes what happened during the incident from the current workload state. Each model run uses the existing ChatGPT sign-in and has an empty tool allowlist. [Hermes Cron](https://hermes.chestr.dev/cron)
 
-New triage jobs send a short brief to the Signal home DM configured in Hermes (`SIGNAL_HOME_CHANNEL`). Each brief names the incident, describes the impact and ends with one next action. Reply with the incident ID to investigate, request details or approve the exact change. Git-managed fixes go through a PR. The brief is also available under **Sessions → Automation** in the **Alertmanager triage** session with the same eight-digit ID. [Hermes Sessions](https://hermes.chestr.dev/sessions)
+New triage jobs send a short brief to the Signal home DM configured in Hermes (`SIGNAL_HOME_CHANNEL`). Each brief names the incident, describes the impact and ends with one next action. Reply with the incident ID to investigate, request details or approve the exact change. Git-managed fixes go through a PR. The brief is also available under **Sessions → Automation** in the **Alertmanager triage** session with the same eight hexadecimal characters as the Signal incident ID. [Hermes Sessions](https://hermes.chestr.dev/sessions)
 
 The Skills page also lists `.agents/skills` from a read-only export of the verified `mchestr/home-cluster` `origin/main` revision. [Hermes Skills](https://hermes.chestr.dev/skills)
 
@@ -140,6 +143,7 @@ Use Signal for text conversations. The daemon skips attachment downloads to prot
 | Service | Role |
 | --- | --- |
 | [Codex Remote Control](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/codex) | Runs the operational agent in the `ai` namespace. It can connect to Kubernetes, Flux Operator, memini, and Home Assistant over MCP. |
+| [Hermes](#hermes-alert-triage) | Investigates firing alerts and import failures, then sends incident briefs to Signal. |
 | [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) | Reviews GitHub pull requests and posts findings for the changed code. |
 | [memini](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/memini) | Stores persistent agent memory in the cluster. It calls the OpenAI API for embeddings and language-model processing. |
 | [Knowledge base](https://github.com/mchestr/knowledgebase) | Keeps incident notes and reusable procedures in Git for agents and humans to consult. |

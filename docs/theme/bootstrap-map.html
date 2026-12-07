@@ -1,0 +1,45 @@
+<figure class="schematic transit-map" aria-labelledby="bootstrap-caption" data-tracks="bootstrap-line-boot" data-station="bootstrap-image">
+  <figcaption class="schematic-caption">
+    <strong id="bootstrap-caption">From bare metal to Flux</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace route</button>
+  </figcaption>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 360 144" role="group" aria-labelledby="bootstrap-title" aria-describedby="bootstrap-desc">
+      <title id="bootstrap-title">From bare metal to Flux</title>
+      <desc id="bootstrap-desc">The Talos image boots the nodes. Kubernetes starts before Helmfile installs core services. Flux then reconciles the repository.</desc>
+      <defs>
+        <path id="bootstrap-line-boot" d="M24 50 H168 Q172 50 175 53 L213 91 Q216 94 220 94 H335"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-teal" href="#bootstrap-line-boot"/>
+      </g>
+      <path class="metro-directions" aria-hidden="true" d="M85 48 l2 2 -2 2 M286 92 l2 2 -2 2"/>
+      <a class="metro-station metro-teal" href="#bootstrap-image" transform="translate(24 50)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="-7" y="-16" text-anchor="start">Talos ISO</text>
+      </a>
+      <a class="metro-station metro-teal" href="#bootstrap-control" transform="translate(153 50)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="-15">Kubernetes</text>
+      </a>
+      <a class="metro-station metro-teal" href="#bootstrap-core" transform="translate(233 94)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="24">Core services</text>
+      </a>
+      <a class="metro-station metro-teal" href="#bootstrap-flux" transform="translate(335 94)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="7" y="-16" text-anchor="end">Flux</text>
+      </a>
+    </svg>
+    <div class="metro-guide">
+      <p class="metro-guide-label">Station guide</p>
+      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+        <div id="bootstrap-image"><dt>Secure Boot</dt><dd>The MS-01 boots the Talos Secure Boot image that matches the cluster version and schematic.</dd></div>
+        <div id="bootstrap-control"><dt>Talos bootstrap</dt><dd>After the nodes have their machine configuration, <code>task bootstrap:talos</code> starts the control plane and retrieves the kubeconfig.</dd></div>
+        <div id="bootstrap-core"><dt>Helmfile</dt><dd>The bootstrap task prepares the disks and installs the services that Flux needs.</dd></div>
+        <div id="bootstrap-flux"><dt>Flux reconciliation</dt><dd>Flux reads the repository and applies the cluster configuration.</dd></div>
+      </dl>
+    </div>
+  </div>
+  <p class="schematic-note">During a rebuild, PostgreSQL recovery needs configuration before Flux creates its clusters. <a href="disaster-recovery.html#complete-cluster-loss">Cluster loss procedure</a></p>
+</figure>

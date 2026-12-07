@@ -4,9 +4,9 @@ Three Minisforum MS-01s run Talos Linux and share distributed block storage. Git
 
 ## Hardware
 
-<figure class="article-photo">
-  <a href="../assets/myrack.jpg"><img src="../assets/rack.webp" width="1080" height="1434" loading="lazy" alt="Network switches, KVM, three Minisforum nodes, NAS and battery backup mounted in the home lab rack"></a>
-  <figcaption>The home lab rack. Open the photo for the full-resolution image.</figcaption>
+<figure class="rack-figure">
+  <img src="../assets/rack-map.svg" width="440" height="280" alt="The aggregation switch connects the Talos nodes and NAS. PiKVM provides node console access, and the UPS supplies power through the PDU.">
+  <figcaption><a href="../assets/myrack.jpg">Rack photograph <span aria-hidden="true">→</span></a></figcaption>
 </figure>
 
 | Device | Count | Role |
@@ -27,8 +27,8 @@ Three Minisforum MS-01s run Talos Linux and share distributed block storage. Git
 | Traffic and identity | Cilium, Envoy Gateway, Authelia with LLDAP, cert-manager, external-dns | [Network architecture](networking.md) |
 | Storage and data | Rook-Ceph, OpenEBS, CloudNativePG, Dragonfly, VolSync | [Storage](storage-operations.md) · [Disaster recovery](disaster-recovery.md) |
 | Secrets | 1Password Connect and External Secrets Operator | [Secrets management](secrets-management.md) |
-| Monitoring | Prometheus, Grafana, Fluent Bit, VictoriaLogs, Alertmanager, Gatus | [Observability](observability.md) |
-| AI | Codex Remote Control and memini | [AI operations](ai-operations.md) |
+| Monitoring | Prometheus, Grafana, Fluent Bit, VictoriaLogs, Alertmanager, Hermes, Gatus | [Observability](observability.md) |
+| AI | Codex Remote Control, Hermes and memini | [AI operations](ai-operations.md) |
 
 ## Outside the cluster
 

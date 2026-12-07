@@ -125,17 +125,18 @@ task talos:reboot-node NODE=<node> MODE=powercycle
 
 ### Flux/Helm
 
-A failed Helm upgrade is rolled back automatically to the last good release (configured centrally in `kubernetes/flux/cluster/ks.yaml`). Rollback only triggers if the pod fails its probes before the Helm timeout, so apps need real health probes.
+Flux rolls back a failed upgrade if the pod fails its health probes before the Helm timeout. [Helm release failure policy](application-deployment.md#2-the-helmrelease)
 
-Apps that run database migrations are the exception. They use `RetryOnFailure` instead, because rolling the image back onto a migrated schema breaks them. If one of those fails, fix forward rather than reverting.
+WARNING: The previous app version can fail against a migrated schema. Apps that migrate data use `RetryOnFailure`. [Why these releases retry](faq.md#why-do-some-helm-releases-retry-after-an-upgrade-fails)
 
-Otherwise, just revert the commit and push:
+1. For an app that runs database migrations, fix the failed upgrade in a new revision.
+2. For a release that permits rollback, revert its change in Git.
 
-```bash
-git revert <commit>
-git push
-task kubernetes:reconcile
-```
+   ```bash
+   git revert <commit>
+   git push
+   task kubernetes:reconcile
+   ```
 
 ## If Things Go Wrong
 

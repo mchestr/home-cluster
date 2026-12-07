@@ -334,14 +334,14 @@ html.rust .sidebar {
 .content table thead tr { background: var(--surface); border: 0; }
 .content table tbody tr:nth-child(2n) { background: transparent; }
 
-.content pre:not(.mermaid) {
+.content pre {
     margin-block: 1.5rem 2rem;
     border: 1px solid var(--rule);
     border-radius: 4px;
     background: var(--surface);
 }
 
-.content pre:not(.mermaid) > code {
+.content pre > code {
     padding: 1.15rem 4.9rem 1.15rem 1.4rem;
     border-radius: inherit;
     background: transparent;
@@ -444,8 +444,7 @@ html.rust .sidebar {
     text-decoration: none;
 }
 
-.rack-figure,
-.article-photo { margin: 0; }
+.rack-figure { margin: 0; }
 
 .rack-figure {
     background: var(--surface);
@@ -457,9 +456,6 @@ html.rust .sidebar {
     display: block;
     inline-size: 100%;
     block-size: auto;
-    aspect-ratio: 1.21;
-    object-fit: cover;
-    object-position: center 44%;
 }
 
 .rack-figure figcaption {
@@ -549,88 +545,6 @@ html.rust .sidebar {
     list-style: none;
 }
 
-.diagram {
-    margin: 2.3rem 0;
-    padding: clamp(1.2rem, 2vw, 2rem);
-    border: 1px solid var(--rule);
-    background: var(--surface);
-}
-
-.diagram figcaption { margin-block-start: 1.3rem; }
-.diagram pre { margin: 0; }
-
-.diagram-scroll { overflow: auto; }
-.diagram-scroll[tabindex] { outline-offset: -3px; }
-
-.diagram-scroll pre.mermaid {
-    display: flex;
-    justify-content: center;
-    min-inline-size: 0;
-}
-
-.diagram-scroll .mermaid svg {
-    display: block;
-    flex: none;
-    inline-size: 100%;
-    block-size: auto;
-}
-
-.diagram-scroll--wide pre.mermaid { min-inline-size: var(--diagram-width, 66rem); }
-
-.diagram-scroll--detailed {
-    --diagram-width: 132rem;
-    max-block-size: 70vh;
-}
-
-.diagram-details > summary {
-    width: fit-content;
-    padding-block: 0.5rem;
-    color: var(--accent);
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.diagram-details .diagram { margin-block-start: 1rem; }
-
-.system-flow {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3.4rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.system-flow li {
-    position: relative;
-    display: grid;
-    align-content: start;
-    padding: 1.25rem 1.3rem;
-    border: 1px solid var(--rule);
-    background: var(--bg);
-}
-
-.system-flow li + li::before {
-    content: "→" / "";
-    position: absolute;
-    inset-inline-start: -2.6rem;
-    inset-block-start: 50%;
-    translate: 0 -50%;
-    color: var(--accent);
-    font-size: 1.8rem;
-}
-
-.system-flow strong {
-    font: 650 1.9rem/1.3 var(--display-font);
-    color: var(--fg);
-}
-
-.system-flow span { color: var(--ink-muted); font-size: 1.35rem; }
-
-.article-photo { max-inline-size: 47rem; margin-block: 2rem; }
-.article-photo img { display: block; block-size: auto; }
-.article-photo figcaption { margin-block-start: 0.75rem; }
-
 #sidebar-toggle-anchor:checked ~ .page-wrapper .content .nav-wrapper,
 .content .nav-wrapper {
     display: flex;
@@ -669,7 +583,6 @@ html.rust .sidebar {
 @media screen and (max-width: 57rem) {
     .landing-hero { grid-template-columns: 1fr; }
     .hero-copy h1 { font-size: clamp(4.5rem, 10vw, 7.8rem); }
-    .rack-figure img { aspect-ratio: 1.55; }
 }
 
 @media screen and (max-width: 43rem) {
@@ -678,49 +591,7 @@ html.rust .sidebar {
     #menu-bar .menu-title { white-space: normal; }
     .cluster-facts dt { font-size: 1.15rem; }
     .content .nav-wrapper { flex-wrap: wrap; gap: 0.75rem; }
-    .runbook-index, .chapter-outline ul, .system-flow { grid-template-columns: 1fr; }
-    .system-flow { gap: 2.4rem; }
-    .system-flow li + li::before {
-        content: "↓" / "";
-        inset: -2.7rem auto auto 1.3rem;
-        translate: none;
-    }
-}
-
-@keyframes diagram-step {
-    40% {
-        background-color: var(--accent-wash);
-        border-color: var(--accent);
-        translate: 0 -3px;
-    }
-}
-
-@keyframes diagram-arrow {
-    40% {
-        color: var(--fg);
-        scale: 1.2;
-    }
-}
-
-@keyframes diagram-route {
-    45% { stroke: var(--accent); }
-}
-
-@media screen and (prefers-reduced-motion: no-preference) {
-    .system-flow.diagram-in-view > li {
-        animation: diagram-step 520ms ease-out var(--step-delay, 0ms);
-    }
-
-    .system-flow.diagram-in-view > li:nth-child(2) { --step-delay: 140ms; }
-    .system-flow.diagram-in-view > li:nth-child(3) { --step-delay: 280ms; }
-
-    .system-flow.diagram-in-view > li + li::before {
-        animation: diagram-arrow 420ms ease-out calc(var(--step-delay, 80ms) - 80ms);
-    }
-
-    .diagram-scroll.diagram-in-view .flowchart-link {
-        animation: diagram-route 700ms ease-out;
-    }
+    .runbook-index, .chapter-outline ul { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -740,7 +611,5 @@ html.rust .sidebar {
     .content, .content > main { max-inline-size: none; padding: 0; }
     .skip-link, .chapter-outline, .hero-actions, .content .nav-wrapper,
     .content pre > .buttons { display: none; }
-    .diagram, .rack-figure, .article-photo { break-inside: avoid; }
-    .content .diagram-scroll--wide pre.mermaid { min-inline-size: 0; }
-    .diagram-scroll--detailed { max-block-size: none; }
+    .rack-figure { break-inside: avoid; }
 }

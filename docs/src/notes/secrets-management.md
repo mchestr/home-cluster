@@ -4,21 +4,7 @@ Follow credentials from the 1Password vault into Kubernetes, and learn when boot
 
 ## How It Works
 
-<figure class="diagram">
-<div class="diagram-scroll diagram-scroll--wide" role="region" aria-label="1Password to Kubernetes Secret" tabindex="0">
-
-```mermaid
-flowchart LR
-    accTitle: 1Password to Kubernetes Secret
-    accDescr: The External Secrets Operator reads the vault through 1Password Connect and writes a Kubernetes Secret for the app.
-    Vault["1Password vault"] --> Connect["1Password Connect"]
-    Connect --> ESO["External Secrets Operator"]:::path-highlight
-    ESO --> Secret["Kubernetes Secret"]
-```
-
-</div>
-<figcaption>An ExternalSecret selects the fields to copy from 1Password and names the Kubernetes Secret the app can read.</figcaption>
-</figure>
+{{#include ../../theme/secrets-map.html}}
 
 All my secrets live in the `kubernetes` vault in 1Password. The External Secrets Operator pulls them into the cluster automatically. Two things sit outside that flow:
 

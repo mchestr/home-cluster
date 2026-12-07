@@ -68,7 +68,8 @@ For observability and monitoring of the cluster the following software is used:
 - [fluent/fluent-bit](https://github.com/fluent/fluent-bit): Log processor.
 - [grafana/grafana](https://github.com/grafana/grafana): Data visualization platform.
 - [prometheus/alertmanager](https://github.com/prometheus/alertmanager): Handles processing and sending alerts.
-- [pushover](https://pushover.net): Handles receiving alerts on my devices.
+- Pushover sends alert notifications to my devices. [Pushover](https://pushover.net)
+- Hermes investigates new firing alerts and sends an incident brief to Signal. [Hermes alert triage](docs/src/notes/observability.md#hermes-alert-triage)
 - [TwiN/gatus](https://github.com/TwiN/gatus): High level status dashboard.
 - [VictoriaMetrics/VictoriaLogs](https://docs.victoriametrics.com/victorialogs/): Database for logs.
 - [prometheus/prometheus](https://github.com/prometheus/prometheus): Time series database for metrics.
@@ -120,9 +121,9 @@ This Git repository contains the following directories.
 ## <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/2699_fe0f/512.gif" alt="⚙" width="16" height="16"> Hardware
 
 <details>
-  <summary>Checkout my rack</summary>
+  <summary>Rack connections</summary>
 
-  <img src="https://raw.githubusercontent.com/mchestr/home-cluster/main/docs/src/assets/myrack.jpg" align="center" alt="rack" height="900px"/>
+  <img src="docs/src/assets/rack-map.svg" alt="Network, console and power connections to the Talos nodes and NAS" width="640"/>
 </details>
 
 

@@ -1,0 +1,63 @@
+<figure class="schematic transit-map" aria-labelledby="storage-caption">
+  <figcaption class="schematic-caption">
+    <strong id="storage-caption">Where a volume lives</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace route</button>
+  </figcaption>
+  <fieldset class="metro-routes" hidden>
+    <legend>Choose a route</legend>
+    <label class="metro-teal"><input type="radio" name="storage-route" value="disk" data-tracks="storage-line-claim storage-line-primary" data-station="storage-app" checked> Primary storage</label>
+    <label class="metro-amber"><input type="radio" name="storage-route" value="backup" data-tracks="storage-line-claim storage-line-copy" data-station="storage-claim"> Backup</label>
+  </fieldset>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 360 182" role="group" aria-labelledby="storage-title" aria-describedby="storage-desc">
+      <title id="storage-title">Where a volume lives</title>
+      <desc id="storage-desc">A workload uses a claim backed by ceph-block. Rook-Ceph stores the data on NVMe disks. VolSync copies snapshots to R2 on a separate route.</desc>
+      <defs>
+        <path id="storage-line-claim" d="M22 86 H139"/>
+        <path id="storage-line-primary" d="M139 86 L175 50 H335"/>
+        <path id="storage-line-copy" d="M139 86 L181 128 H335"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-lilac" href="#storage-line-claim"/>
+        <use class="metro-teal" href="#storage-line-primary"/>
+        <use class="metro-amber" href="#storage-line-copy"/>
+      </g>
+      <path class="metro-directions" aria-hidden="true" d="M63 84 l2 2 -2 2 M273 48 l2 2 -2 2 M273 126 l2 2 -2 2"/>
+      <a class="metro-station metro-lilac" href="#storage-app" transform="translate(22 86)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="-7" y="-16" text-anchor="start">App</text>
+      </a>
+      <a class="metro-station metro-lilac" href="#storage-claim" transform="translate(139 86)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/>
+        <text y="24">PVC</text>
+      </a>
+      <a class="metro-station metro-teal" href="#storage-block" data-routes="disk" transform="translate(218 50)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="-15">ceph-block</text>
+      </a>
+      <a class="metro-station metro-teal" href="#storage-disks" data-routes="disk" transform="translate(335 50)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="7" y="-16" text-anchor="end">NVMe</text>
+      </a>
+      <a class="metro-station metro-amber" href="#storage-sync" data-routes="backup" transform="translate(217 128)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="24">VolSync</text>
+      </a>
+      <a class="metro-station metro-amber" href="#storage-r2" data-routes="backup" transform="translate(335 128)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text y="24">R2</text>
+      </a>
+    </svg>
+    <div class="metro-guide">
+      <p class="metro-guide-label">Station guide</p>
+      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+        <div id="storage-app"><dt>Application workload</dt><dd>The workload mounts its persistent volume claim.</dd></div>
+        <div id="storage-claim"><dt>Persistent volume claim</dt><dd>The claim binds the workload to a volume. The VolSync component also backs up participating claims.</dd></div>
+        <div id="storage-block"><dt>Ceph block volume</dt><dd>The ceph-block storage class supplies a Rook-Ceph block volume.</dd></div>
+        <div id="storage-disks"><dt>Rook-Ceph storage</dt><dd>Rook-Ceph stores volume data across the NVMe disks on the three nodes.</dd></div>
+        <div id="storage-sync"><dt>VolSync snapshot</dt><dd>VolSync takes a snapshot and uses Restic to copy the data to Cloudflare R2.</dd></div>
+        <div id="storage-r2"><dt>Cloudflare R2</dt><dd>The off-cluster repository holds the snapshots used for volume recovery.</dd></div>
+      </dl>
+    </div>
+  </div>
+</figure>

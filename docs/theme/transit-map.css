@@ -1,3 +1,71 @@
+.schematic {
+    --schematic-bg: #101924;
+    --schematic-face: #182636;
+    --schematic-line: #536d83;
+    --schematic-fg: #f4f6f8;
+    --schematic-muted: #becbd8;
+
+    container: schematic / inline-size;
+    display: block;
+    margin: 2.2rem 0;
+    padding: clamp(1.4rem, 3vw, 2.6rem);
+    border: 1px solid var(--schematic-line);
+    border-radius: 6px;
+    background-color: var(--schematic-bg);
+    color: var(--schematic-fg);
+}
+
+.content .schematic a:not(.header) {
+    color: var(--schematic-signal);
+    text-decoration-line: underline;
+}
+.schematic :focus-visible { outline-color: var(--schematic-signal); }
+
+.content .schematic-caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem 1.2rem;
+    padding-block-end: 1.25rem;
+    border-block-end: 1px solid var(--schematic-line);
+    color: var(--schematic-fg);
+}
+
+.schematic-caption strong {
+    font: 650 clamp(1.85rem, 3.8cqi, 2.3rem)/1.2 var(--display-font);
+    letter-spacing: -0.025em;
+}
+
+.schematic-play {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-block-size: 4rem;
+    padding: 0.45rem 1.05rem;
+    border: 1px solid var(--schematic-line);
+    border-radius: 3px;
+    font: 650 1.3rem/1.3 var(--display-font);
+    color: var(--schematic-signal);
+    background: var(--schematic-face);
+    cursor: pointer;
+}
+
+.schematic-play i { font-size: 0.85em; }
+.schematic-play:hover { border-color: var(--schematic-signal); }
+
+.content .schematic :not(pre) > code {
+    background: var(--schematic-bg);
+    color: var(--schematic-fg);
+}
+
+.content .schematic-note {
+    margin: 1.4rem 0 0;
+    color: var(--schematic-muted);
+    font-size: 1.35rem;
+    line-height: 1.55;
+}
+
 .transit-map {
     --teal-rail: #81e0cf;
     --amber-rail: #ffb37e;
@@ -5,7 +73,6 @@
     --blue-rail: #a2ceff;
     --ink-map: #101d29;
     --schematic-signal: var(--teal-rail);
-    background-image: none;
 }
 
 .transit-map:has(.metro-amber input:checked) { --schematic-signal: var(--amber-rail); }
@@ -13,6 +80,7 @@
 .transit-map:has(.metro-blue input:checked) { --schematic-signal: var(--blue-rail); }
 
 .metro-routes {
+    min-inline-size: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 0 1.8rem;
@@ -30,7 +98,7 @@
 }
 
 .metro-routes legend { padding: 0; }
-.metro-routes[hidden] { display: none; }
+.metro-routes[hidden], .schematic-play[hidden] { display: none; }
 
 .metro-routes label {
     display: inline-flex;
@@ -131,6 +199,7 @@
 }
 
 .metro-station text[text-anchor="start"] { text-anchor: start; }
+.metro-station text[text-anchor="end"] { text-anchor: end; }
 
 .metro-station:is([aria-current], :hover, :focus-visible) .metro-stop {
     fill: currentColor;
@@ -164,6 +233,7 @@
 .metro-guide-stops div + div { margin-block-start: 1.2rem; }
 .metro-guide-stops div[hidden] { display: none; }
 [data-route] .metro-guide-stops div { margin: 0; }
+.transit-map > .schematic-caption + .metro-layout { margin-block-start: 1.3rem; }
 
 .metro-guide-stops dt {
     color: var(--schematic-fg);
@@ -192,8 +262,17 @@
     .metro-area { font-size: 9px; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .schematic-play { display: none; }
+}
+
 @media print {
     .transit-map {
+        --schematic-bg: #fff;
+        --schematic-face: #fff;
+        --schematic-line: #59636c;
+        --schematic-fg: #182636;
+        --schematic-muted: #374557;
         --blue-rail: #285482;
         --ink-map: #fff;
         --teal-rail: #086255;
@@ -203,7 +282,7 @@
     }
     .metro-layout { display: block; background: none; }
     .metro-map { max-height: 65mm; }
-    .metro-routes, .metro-train, .metro-wake, .metro-guide-label { display: none; }
+    .schematic-play, .metro-routes, .metro-train, .metro-wake, .metro-guide-label { display: none; }
     .metro-guide { border: 0; }
     .metro-guide-stops div[hidden] { display: block; }
     .metro-guide-stops div { break-inside: avoid; }

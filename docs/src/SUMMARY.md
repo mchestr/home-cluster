@@ -26,3 +26,7 @@
 
 - [Disaster Recovery](notes/disaster-recovery.md)
 - [Troubleshooting](notes/troubleshooting.md)
+
+# Reference
+
+- [FAQ](notes/faq.md)
