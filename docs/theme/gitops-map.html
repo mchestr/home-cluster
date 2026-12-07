@@ -66,7 +66,7 @@
     </svg>
     <div class="metro-guide">
       <button type="button" class="metro-guide-toggle" aria-controls="gitops-diagram-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="gitops-diagram-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+      <dl id="gitops-diagram-notes" class="metro-guide-stops">
         <div id="gitops-app-pr"><dt>App pull request</dt><dd>An app pull request changes the manifests under <code>kubernetes/apps/</code>.</dd></div>
         <div id="gitops-checks"><dt>Manifest checks</dt><dd>Flate renders the manifests, and Flux Diff shows the proposed cluster changes.</dd></div>
         <div id="gitops-renovate"><dt>Renovate update</dt><dd>Renovate opens a pull request to update a chart or container image.</dd></div>

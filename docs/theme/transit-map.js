@@ -8,6 +8,11 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
     const guide = figure.querySelector(".metro-guide");
     const toggle = guide.querySelector(".metro-guide-toggle");
     const stops = guide.querySelectorAll(".metro-guide-stops > div");
+    const stationStatus = document.createElement("span");
+    stationStatus.className = "sr-only";
+    stationStatus.setAttribute("role", "status");
+    figure.append(stationStatus);
+
     const play = figure.querySelector("[data-trace]");
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
     let selected;
@@ -81,6 +86,11 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
         station.setAttribute("aria-current", "step");
     }
 
+    function announceStation() {
+        const note = guide.querySelector("[data-selected]");
+        stationStatus.textContent = note.querySelector("dt").textContent + ". " + note.querySelector("dd").textContent;
+    }
+
     function setRoute(route) {
         selected = route;
         if (routes) route.checked = true;
@@ -100,6 +110,7 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
         routes.addEventListener("change", (event) => {
             setRoute(event.target);
             showRouteStart();
+            if (toggle.getAttribute("aria-expanded") === "true") announceStation();
             trace();
         });
         routes.addEventListener("keydown", (event) => {
@@ -123,9 +134,7 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             inspect(station);
-            const note = guide.querySelector("[data-selected]");
-            note.tabIndex = -1;
-            note.focus();
+            announceStation();
         });
     }
 
@@ -137,6 +146,7 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
     toggle.addEventListener("click", () => {
         const expanded = toggle.getAttribute("aria-expanded") === "true";
         toggle.setAttribute("aria-expanded", String(!expanded));
+        if (!expanded) announceStation();
     });
     play.hidden = false;
     play.addEventListener("click", trace);

@@ -65,7 +65,7 @@
     </svg>
     <div class="metro-guide">
       <button type="button" class="metro-guide-toggle" aria-controls="obs-map-caption-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="obs-map-caption-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+      <dl id="obs-map-caption-notes" class="metro-guide-stops">
         <div id="obs-targets"><dt>Metric targets</dt><dd>Exporters expose metrics such as container restart counts and the last reason for a restart.</dd></div>
         <div id="obs-prometheus"><dt>Prometheus</dt><dd>Prometheus evaluates metric rules such as <code>OomKilled</code>, which detects restarts after out-of-memory kills.</dd></div>
         <div id="obs-fluent"><dt>Fluent Bit</dt><dd>Fluent Bit adds Kubernetes labels to container logs and sends them to VictoriaLogs.</dd></div>

@@ -72,20 +72,41 @@
     --lilac-rail: #dfd6ff;
     --blue-rail: #a2ceff;
     --ink-map: #101d29;
+    --train-fill: #fff9d9;
     --schematic-signal: var(--teal-rail);
 }
 
-html:is(.light, .rust) .transit-map {
-    --schematic-bg: #fafbf9;
-    --schematic-face: #f0f3f5;
-    --schematic-line: #778795;
-    --schematic-fg: #142637;
-    --schematic-muted: #354b5b;
-    --ink-map: #fff;
-    --teal-rail: #00685b;
-    --amber-rail: #8f4209;
-    --lilac-rail: #614789;
-    --blue-rail: #24588b;
+@media screen {
+    html:is(.light, .rust) .transit-map {
+        --schematic-bg: #fafbf9;
+        --schematic-face: #f0f3f5;
+        --schematic-line: #778795;
+        --schematic-fg: #142637;
+        --schematic-muted: #354b5b;
+        --ink-map: #fff;
+        --teal-rail: #00685b;
+        --amber-rail: #8f4209;
+        --lilac-rail: #614789;
+        --blue-rail: #24588b;
+        --train-fill: #483514;
+    }
+}
+
+/* mdBook keeps the light class when scripts are off, even on a dark OS. */
+@media screen and (prefers-color-scheme: dark) {
+    html:not(.js) .transit-map {
+        --schematic-bg: #101924;
+        --schematic-face: #182636;
+        --schematic-line: #536d83;
+        --schematic-fg: #f4f6f8;
+        --schematic-muted: #becbd8;
+        --ink-map: #101d29;
+        --teal-rail: #81e0cf;
+        --amber-rail: #ffb37e;
+        --lilac-rail: #dfd6ff;
+        --blue-rail: #a2ceff;
+        --train-fill: #fff9d9;
+    }
 }
 
 .transit-map:has(.metro-amber input:checked) { --schematic-signal: var(--amber-rail); }
@@ -170,7 +191,7 @@ html:is(.light, .rust) .transit-map {
 
 .metro-wake {
     fill: none;
-    stroke: #fff9d9;
+    stroke: var(--train-fill);
     stroke-width: 2.4;
     stroke-linecap: round;
     pointer-events: none;
@@ -229,7 +250,7 @@ html:is(.light, .rust) .transit-map {
 .metro-station:is([aria-current], :hover, :focus-visible) .metro-rack { stroke: var(--ink-map); }
 
 .metro-train { pointer-events: none; }
-.metro-train rect { fill: #fff9d9; stroke: var(--ink-map); stroke-width: 1.8; }
+.metro-train rect { fill: var(--train-fill); stroke: var(--ink-map); stroke-width: 1.8; }
 .metro-train path { stroke: var(--ink-map); stroke-width: 1.5; }
 .metro-guide {
     padding: 0.7rem 1.4rem;
