@@ -124,12 +124,13 @@ fi
 if [[ "${radarr_eventtype:-}" == "ManualInteractionRequired" ]]; then
     if [[ -z "${radarr_download_id:-}" || -z "${RADARR__AUTH__APIKEY:-}" ]]; then
         printf "%s - Cannot send event to Hermes without a download ID and API key\n" "$(date)" >&2
-    elif ! jq -cn --arg id "${radarr_download_id}" '{downloadId: $id}' |
-        curl --silent --show-error --fail --connect-timeout 2 --max-time 5 \
+    elif ! hermes_event=$(jq -cn --arg id "${radarr_download_id}" '{downloadId: $id}') ||
+        ! curl --silent --show-error --fail --connect-timeout 2 --max-time 5 \
+            --retry 2 --retry-connrefused --retry-delay 1 --retry-max-time 12 \
             --output /dev/null \
             --header "Content-Type: application/json" \
             --header "X-Api-Key: ${RADARR__AUTH__APIKEY}" \
-            --data-binary @- "http://hermes-arr-repair.ai.svc.cluster.local:9089/radarr"; then
+            --data-binary "${hermes_event}" "http://hermes-arr-repair.ai.svc.cluster.local:9089/radarr"; then
         printf "%s - Cannot send event to Hermes\n" "$(date)" >&2
     fi
 fi

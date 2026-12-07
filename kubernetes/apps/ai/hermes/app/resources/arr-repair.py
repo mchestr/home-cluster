@@ -121,10 +121,13 @@ class Arr:
                 files.add(str(file))
         return videos <= files
 
-    def sample_only(self, row, path, path_type):
-        candidates = self.call("manualimport", {
+    def import_candidates(self, row):
+        return self.call("manualimport", {
             "downloadId": row["downloadId"], "filterExistingFiles": "false"
         })
+
+    def sample_only(self, row, path, path_type):
+        candidates = self.import_candidates(row)
         inventory = self.videos(path, path_type)
 
         # Manual Import can omit extras. Compare its results with the app's
@@ -320,7 +323,8 @@ def inspect(arr, job):
     }
     path_issue = {reason.rstrip("/") for reason in reasons} == {f"No files found are eligible for import in {path}"}
     path_type = arr.path_type(path)
-    if path_issue and not arr.videos(path, path_type):
+    videos = arr.videos(path, path_type) if path_issue else set()
+    if path_issue and not videos:
         if time() - job["created"] < PATH_WAIT:
             update(job, "inspect", RECHECK, title=title, path=str(path))
         else:
@@ -337,7 +341,9 @@ def inspect(arr, job):
                 arr.blocklist(row)
                 return
         review(job, "I could not confirm that every video was a sample and that replacement search was available.", title)
-    elif path_type and path_issue and job["path"]:
+    elif path_issue and any(
+        item["path"] in videos and not item["rejections"] for item in arr.import_candidates(row)
+    ):
         update(job, "verify-retry", RECHECK, title=title, action_at=time())
         arr.retry_import()
     else:

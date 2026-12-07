@@ -42,6 +42,7 @@ class RepairTests(unittest.TestCase):
         self.arr.queue.return_value = [self.row]
         self.arr.path_type.return_value = "folder"
         self.arr.videos.return_value = {VIDEO}
+        self.arr.import_candidates.return_value = [{"path": VIDEO, "rejections": []}]
         self.arr.sample_only.return_value = True
         self.arr.can_search.return_value = True
 
@@ -84,6 +85,15 @@ class RepairTests(unittest.TestCase):
         repair.inspect(self.arr, self.job())
         self.arr.retry_import.assert_called_once()
         self.assertEqual("verify-retry", self.job()["state"])
+
+    def test_already_restored_path_requires_an_importable_video(self):
+        self.row["statusMessages"] = [
+            {"title": "Example release", "messages": [f"No files found are eligible for import in {FOLDER}"]}
+        ]
+        self.arr.import_candidates.return_value = [{"path": VIDEO, "rejections": [{"reason": "Title mismatch"}]}]
+        repair.inspect(self.arr, self.job())
+        self.arr.retry_import.assert_not_called()
+        self.assertEqual("review", self.job()["state"])
 
     def test_malformed_path_goes_to_review(self):
         self.row["outputPath"] = "/data/downloads/../library/Release"
