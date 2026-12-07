@@ -10,7 +10,7 @@ from alertmanager_evidence import (
 )
 from alertmanager_logs import collect_logs
 from alertmanager_metrics import collect_metrics
-from arr_alert_evidence import ALERT_NAME as ARR_ALERT_NAME, collect_arr_review
+from arr_alert_evidence import ALERT_APPS, collect_arr_review
 
 
 ALERTMANAGER = "alertmanager-operated.observability.svc.cluster.local"
@@ -138,7 +138,7 @@ def _broker(alert):
 def collect_investigation(alert):
     state = _alert_state(alert)
     labels = alert["labels"]
-    if labels.get("alertname") == ARR_ALERT_NAME:
+    if labels.get("alertname") in ALERT_APPS:
         return {"alertmanager": state, "arrReview": collect_arr_review(labels)}
 
     logs = collect_logs(alert)

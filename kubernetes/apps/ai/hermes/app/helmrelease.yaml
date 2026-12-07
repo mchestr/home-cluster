@@ -173,24 +173,6 @@ spec:
               - secretRef:
                   name: hermes-arr-secret
             securityContext: *initSecurityContext
-            probes:
-              readiness:
-                enabled: true
-                custom: true
-                spec:
-                  exec:
-                    command:
-                      - /opt/hermes/.venv/bin/python
-                      - -c
-                      - |-
-                        from contextlib import closing
-                        from http.client import HTTPConnection
-
-                        with closing(HTTPConnection("127.0.0.1", 9090, timeout=1)) as connection:
-                            connection.request("GET", "/health")
-                            raise SystemExit(connection.getresponse().status != 200)
-                  periodSeconds: 10
-                  timeoutSeconds: 2
             resources:
               requests:
                 cpu: 25m
@@ -219,18 +201,6 @@ spec:
         ports:
           http:
             port: 9088
-          arr-metrics:
-            port: 9090
-
-    serviceMonitor:
-      arr-metrics:
-        serviceName: hermes-alerts
-        endpoints:
-          - port: arr-metrics
-            scheme: http
-            path: /metrics
-            interval: 1m
-            scrapeTimeout: 5s
 
     route:
       app:
@@ -272,14 +242,6 @@ spec:
             toPorts:
               - ports:
                   - port: "9088"
-                    protocol: TCP
-          - fromEndpoints:
-              - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: observability
-                  k8s:io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-prometheus
-            toPorts:
-              - ports:
-                  - port: "9090"
                     protocol: TCP
 
     persistence:

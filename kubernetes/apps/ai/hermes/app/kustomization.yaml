@@ -35,4 +35,3 @@ resources:
   - ./externalsecret.yaml
   - ./rbac.yaml
   - ./helmrelease.yaml
-  - ./prometheusrule.yaml
