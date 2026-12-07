@@ -16,12 +16,13 @@
   <div class="metro-layout">
     <svg class="metro-map" viewBox="0 0 400 375" role="group" aria-labelledby="network-map-title" aria-describedby="network-map-desc">
       <title id="network-map-title">The home network and the three-node cluster</title>
-      <desc id="network-map-desc">Home clients reach either Envoy gateway. Internet clients reach the external gateway through Cloudflare. All three Talos nodes advertise service addresses to the router through the rack switch. Three direct Thunderbolt cables carry Ceph replication.</desc>
+      <desc id="network-map-desc">Internal Envoy asks Authelia to check access before forwarding a private request. Home clients reach either Envoy gateway. Internet clients reach the external gateway through Cloudflare. All three Talos nodes advertise service addresses to the router through the rack switch. Three direct Thunderbolt cables carry Ceph replication.</desc>
       <defs>
         <path id="net-tunnel" d="M28 42 H224"/>
         <path id="net-public" d="M224 42 H368"/>
         <path id="net-lan" d="M28 128 H120"/>
         <path id="net-private" d="M120 128 H368"/>
+        <path id="net-auth-check" d="M217 128 L236 147 Q239 150 244 150 H269"/>
         <path id="net-local" d="M120 128 H126 Q132 128 136 124 L214 46 Q218 42 224 42"/>
         <path id="net-bgp" d="M166 232 V208 Q166 202 162 198 L124 160 Q120 156 120 150 V128"/>
         <path id="net-nas" d="M166 232 H205 Q211 232 215 228 L235 208 Q239 204 245 204 H352"/>
@@ -35,6 +36,7 @@
       </defs>
       <g class="metro-rails" aria-hidden="true">
         <use class="metro-teal" href="#net-lan"/><use class="metro-teal" href="#net-private"/>
+        <use class="metro-teal" href="#net-auth-check" stroke-dasharray="3 6"/>
         <use class="metro-amber" href="#net-tunnel"/><use class="metro-amber" href="#net-public"/>
         <use class="metro-amber" href="#net-local"/>
         <use class="metro-blue" href="#net-peer-m0"/><use class="metro-blue" href="#net-peer-m1"/>
@@ -78,8 +80,8 @@
       <a class="metro-station metro-teal" href="#ingress-internal" data-routes="private" transform="translate(217 128)">
         <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text x="18" y="-16">Internal Envoy</text>
       </a>
-      <a class="metro-station metro-teal" href="#ingress-access" data-routes="private" transform="translate(294 128)">
-        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="25">Authelia</text>
+      <a class="metro-station metro-teal" href="#ingress-access" aria-label="Authelia access check" data-routes="private" transform="translate(269 150)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text x="11" y="5" text-anchor="start">Authelia check</text>
       </a>
       <a class="metro-station metro-teal" href="#ingress-private-app" data-routes="private" transform="translate(368 128)">
         <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-16">Frigate</text>
