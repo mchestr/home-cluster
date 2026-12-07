@@ -1,6 +1,6 @@
 # Storage Operations
 
-Check Rook-Ceph health, service a failed disk, or inspect a persistent volume. Use [Disaster Recovery](disaster-recovery.md) when you need to restore application data.
+This runbook covers Ceph health, disk maintenance and volume inspection. [Storage architecture](storage.md) · [Disaster recovery](disaster-recovery.md)
 
 {{#include ../../theme/storage-map.html}}
 

@@ -168,11 +168,19 @@
     font-family: var(--display-font);
 }
 
+.network-map .metro-map { max-width: 60rem; }
+
 .metro-area {
     fill: var(--schematic-muted);
     font: 600 7px var(--mono-font);
     text-transform: uppercase;
     letter-spacing: 1.1px;
+}
+
+.network-legend {
+    font-size: 9px;
+    letter-spacing: 0.4px;
+    text-transform: none;
 }
 
 .metro-rails {
@@ -213,6 +221,8 @@
     text-decoration: none;
     pointer-events: bounding-box;
 }
+
+.content .network-map .metro-map a.metro-station { pointer-events: visiblePainted; }
 
 .metro-stop {
     fill: var(--ink-map);
@@ -289,6 +299,25 @@
 @container schematic (max-width: 36rem) {
     .metro-station text { font-size: 15px; }
     .metro-area { font-size: 11px; }
+    .network-map .metro-station text { font-size: 16px; }
+    .network-legend { font-size: 12px; }
+}
+
+@media screen and (max-width: 28rem) {
+    .network-map {
+        margin-inline: -1rem;
+        padding-inline: 0.8rem;
+    }
+
+    .network-map .metro-routes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 0.7rem;
+    }
+
+    .network-map .metro-routes[hidden] { display: none; }
+    .network-map .metro-routes label { font-size: 1.35rem; }
+    .network-map .metro-routes input { flex-shrink: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -311,6 +340,7 @@
     }
     .metro-layout { display: block; background: none; }
     .metro-map { max-height: 65mm; }
+    .network-map .metro-map { max-height: 160mm; break-inside: avoid; }
     .schematic-play, .metro-routes, .metro-train, .metro-wake, .metro-guide-toggle { display: none; }
     .metro-guide-stops > div { break-inside: avoid; }
     .transit-map .metro-rails use { opacity: 1; }

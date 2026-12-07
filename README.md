@@ -125,7 +125,7 @@ This Git repository contains the following directories.
 
   <img src="docs/src/assets/myrack.jpg" align="center" alt="Network switches, KVM, three Minisforum nodes, NAS and battery backup mounted in the home lab rack" height="900px"/>
 
-  [Rack connections and device addresses](https://docs.chestr.dev/notes/networking.html#device-addresses-and-rack-connections)
+  [Rack connections and device addresses](https://docs.chestr.dev/notes/network-reference.html#rack-connections-and-device-addresses)
 </details>
 
 

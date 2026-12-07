@@ -3,12 +3,12 @@
 ## Why did VictoriaLogs replace Loki?
 
 With Loki, I had to open Grafana to search logs. I found Loki difficult to configure, and one-off searches in Grafana took too long.
-VictoriaLogs has a built-in query page that works like the Prometheus query page. I can search an incident directly there. [Cluster logging](observability.md#logging)
+VictoriaLogs has a built-in query page that works like the Prometheus query page. I can search an incident directly there. [Cluster logging](observability-reference.md#log-collection)
 
 ## Why does the cluster use Fluent Bit?
 
 I tried Vector and Promtail before choosing Fluent Bit. Fluent Bit made it easy to give logs from different apps consistent labels.
-I saw about 10 mCPU and 15 MB of memory use in this cluster. [Cluster logging](observability.md#logging)
+I saw about 10 mCPU and 15 MB of memory use in this cluster. [Cluster logging](observability-reference.md#log-collection)
 
 ## Why monitor the cluster from outside?
 

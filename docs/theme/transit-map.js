@@ -16,6 +16,8 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
     const play = figure.querySelector("[data-trace]");
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
     let selected;
+    let tracks;
+    let branches;
     let frame;
 
     function overlay(name) {
@@ -28,13 +30,13 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
 
     const wake = overlay("metro-wake");
     map.querySelector(".metro-rails").after(wake);
-    const train = overlay("metro-train");
-    train.innerHTML = '<rect x="-10" y="-4.5" width="20" height="9" rx="4"/><path d="M2 -2 v4 M6 -1.5 v3"/>';
-    map.append(train);
+    const trains = overlay("metro-train");
+    map.append(trains);
 
     function stopTrain() {
         cancelAnimationFrame(frame);
-        train.setAttribute("visibility", "hidden");
+        trains.replaceChildren();
+        trains.setAttribute("visibility", "hidden");
         wake.setAttribute("visibility", "hidden");
     }
 
@@ -42,36 +44,55 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
         stopTrain();
         if (!motion.matches) return;
         const tail = 24;
-        let total = 0;
         wake.replaceChildren();
-        const segments = selected.dataset.tracks.split(" ").map((id) => {
+
+        function segment(id, start, terminus) {
             const path = map.querySelector("#" + id);
             const line = document.createElementNS(map.namespaceURI, "use");
             line.setAttribute("href", "#" + id);
             wake.append(line);
-            const start = total;
-            total += path.getTotalLength();
-            return { path, line, start, end: total };
+            const car = document.createElementNS(map.namespaceURI, "g");
+            car.innerHTML = '<rect x="-10" y="-4.5" width="20" height="9" rx="4"/><path d="M2 -2 v4 M6 -1.5 v3"/>';
+            car.setAttribute("visibility", "hidden");
+            trains.append(car);
+            return { path, line, car, start, end: start + path.getTotalLength(), terminus };
+        }
+
+        let junction = 0;
+        const segments = tracks.map((id, index) => {
+            const leg = segment(id, junction, !branches.length && index === tracks.length - 1);
+            junction = leg.end;
+            return leg;
         });
+        // All branches leave the last station on the shared track at the same time.
+        for (const id of branches) segments.push(segment(id, junction, true));
+        const total = Math.max(...segments.map((leg) => leg.end));
         wake.setAttribute("stroke-dasharray", `${tail} ${total + tail}`);
+        trains.setAttribute("visibility", "visible");
         const startTime = performance.now();
 
         function travel(now) {
-            const distance = (now - startTime) / 4500 * total;
-            if (distance >= total) {
+            const elapsed = now - startTime;
+            if (elapsed >= 4500) {
                 stopTrain();
                 return;
             }
-            for (const segment of segments) {
-                segment.line.setAttribute("stroke-dashoffset", tail - distance + segment.start);
+            // Hold the cars at their destinations for the last 250 milliseconds.
+            const distance = Math.min(elapsed / 4250, 1) * total;
+            for (const { path, line, car, start, end, terminus } of segments) {
+                line.setAttribute("stroke-dashoffset", tail - distance + start);
+                if (distance < start || (distance >= end && !terminus)) {
+                    car.setAttribute("visibility", "hidden");
+                    continue;
+                }
+                const along = Math.min(distance, end) - start;
+                const point = path.getPointAtLength(along);
+                const behind = path.getPointAtLength(Math.max(0, along - 0.5));
+                const ahead = path.getPointAtLength(along + 0.5);
+                const angle = Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180 / Math.PI;
+                car.setAttribute("transform", `translate(${point.x} ${point.y}) rotate(${angle})`);
+                car.setAttribute("visibility", "visible");
             }
-            const segment = segments.find(({ end }) => end > distance);
-            const along = distance - segment.start;
-            const point = segment.path.getPointAtLength(along);
-            const ahead = segment.path.getPointAtLength(along + 0.5);
-            const angle = Math.atan2(ahead.y - point.y, ahead.x - point.x) * 180 / Math.PI;
-            train.setAttribute("transform", `translate(${point.x} ${point.y}) rotate(${angle})`);
-            train.setAttribute("visibility", "visible");
             wake.setAttribute("visibility", "visible");
             frame = requestAnimationFrame(travel);
         }
@@ -95,9 +116,11 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
         selected = route;
         if (routes) route.checked = true;
         figure.dataset.route = route.value || "main";
-        const tracks = route.dataset.tracks.split(" ");
+        tracks = route.dataset.tracks.split(" ");
+        branches = route.dataset.branches?.split(" ") ?? [];
+        const active = new Set([...tracks, ...branches]);
         for (const rail of rails) {
-            rail.toggleAttribute("data-inactive", !tracks.includes(rail.getAttribute("href").slice(1)));
+            rail.toggleAttribute("data-inactive", !active.has(rail.getAttribute("href").slice(1)));
         }
     }
 

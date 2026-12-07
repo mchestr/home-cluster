@@ -1,0 +1,72 @@
+<figure class="schematic transit-map" aria-labelledby="data-map-caption">
+  <figcaption class="schematic-caption">
+    <strong id="data-map-caption">Where app data and its backups live</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a route</button>
+  </figcaption>
+  <fieldset class="metro-routes" hidden>
+    <legend>Choose a route</legend>
+    <label class="metro-teal"><input type="radio" name="data-route" value="app" data-tracks="data-app-track" data-station="data-home" checked> Home Assistant</label>
+    <label class="metro-lilac"><input type="radio" name="data-route" value="postgres" data-tracks="data-db-track data-archive-track" data-station="data-postgres"> PostgreSQL to R2</label>
+    <label class="metro-amber"><input type="radio" name="data-route" value="nas" data-tracks="data-db-track data-dump-track" data-station="data-postgres"> PostgreSQL to NAS</label>
+  </fieldset>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 390 195" role="group" aria-labelledby="data-map-title" aria-describedby="data-map-desc">
+      <title id="data-map-title">Home Assistant and PostgreSQL storage routes</title>
+      <desc id="data-map-desc">Home Assistant writes to Ceph. VolSync backs up the volume to R2. PostgreSQL uses node disks and archives to R2. Per-app database dumps go to the NAS.</desc>
+      <defs>
+        <path id="data-app-track" d="M24 50 H361"/>
+        <path id="data-db-track" d="M24 110 H145"/>
+        <path id="data-archive-track" d="M145 110 H295 Q301 110 305 106 L361 50"/>
+        <path id="data-dump-track" d="M145 110 H150 Q156 110 160 114 L201 155 Q205 159 211 159 H361"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-teal" href="#data-app-track"/>
+        <use class="metro-blue" href="#data-db-track"/>
+        <use class="metro-lilac" href="#data-archive-track"/>
+        <use class="metro-amber" href="#data-dump-track"/>
+      </g>
+      <path class="metro-directions" aria-hidden="true" d="M88 48 l2 2 -2 2 M299 48 l2 2 -2 2 M86 108 l2 2 -2 2 M258 108 l2 2 -2 2 M299 157 l2 2 -2 2"/>
+      <a class="metro-station metro-teal" data-routes="app" href="#data-home" transform="translate(24 50)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-12" y="23" text-anchor="start">Home Assistant</text>
+      </a>
+      <a class="metro-station metro-teal" data-routes="app" href="#data-ceph" transform="translate(145 50)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-16">Ceph disks</text>
+      </a>
+      <a class="metro-station metro-teal" data-routes="app" href="#data-volsync" transform="translate(236 50)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-16">VolSync</text>
+      </a>
+      <a class="metro-station metro-blue" data-routes="postgres nas" href="#data-postgres" transform="translate(24 110)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-12" y="-16" text-anchor="start">PostgreSQL</text>
+      </a>
+      <a class="metro-station metro-blue" data-routes="postgres nas" href="#data-local" transform="translate(145 110)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-16">Node disk</text>
+      </a>
+      <a class="metro-station metro-lilac" data-routes="postgres" href="#data-archive" transform="translate(236 110)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-16">Archive</text>
+      </a>
+      <a class="metro-station" data-routes="app postgres" href="#data-r2" transform="translate(361 50)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text x="8" y="-16" text-anchor="end">Cloudflare R2</text>
+      </a>
+      <a class="metro-station metro-amber" data-routes="nas" href="#data-dump" transform="translate(236 159)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">Database dump</text>
+      </a>
+      <a class="metro-station metro-amber" data-routes="nas" href="#data-nas" transform="translate(361 159)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="8" y="23" text-anchor="end">NAS</text>
+      </a>
+    </svg>
+    <div class="metro-guide">
+      <button type="button" class="metro-guide-toggle" aria-controls="data-map-notes" aria-expanded="false" hidden>Station details</button>
+      <dl id="data-map-notes" class="metro-guide-stops">
+        <div id="data-home"><dt>Home Assistant</dt><dd>Home Assistant keeps automations and dashboards in its <code>/config</code> volume.</dd></div>
+        <div id="data-ceph"><dt>Ceph disks</dt><dd>Ceph keeps three copies of the volume data, one on each node’s 2 TB NVMe disk.</dd></div>
+        <div id="data-volsync"><dt>VolSync</dt><dd>VolSync takes a daily snapshot of the Home Assistant volume. Restic copies the snapshot data to Cloudflare R2.</dd></div>
+        <div id="data-postgres"><dt>PostgreSQL</dt><dd>CloudNativePG runs two database clusters, <code>postgres17</code> and <code>immich</code>. Each has three PostgreSQL instances.</dd></div>
+        <div id="data-local"><dt>Node disk</dt><dd>Each PostgreSQL instance uses a volume on its own node. PostgreSQL replicates changes from the primary to the replicas.</dd></div>
+        <div id="data-archive"><dt>PostgreSQL archive</dt><dd>CloudNativePG sends write-ahead log files and a daily base backup to R2. These support recovery to a point in time.</dd></div>
+        <div id="data-r2"><dt>Cloudflare R2</dt><dd>R2 keeps both kinds of backup outside the rack. Volume restores use Restic. Database restores use the PostgreSQL archive.</dd></div>
+        <div id="data-dump"><dt>Per-app database dump</dt><dd>Every four hours, a scheduled job runs a logical backup for each app that uses the shared database component.</dd></div>
+        <div id="data-nas"><dt>UNAS Pro 8</dt><dd>The job writes the database dump to a network share on the NAS.</dd></div>
+      </dl>
+    </div>
+  </div>
+</figure>
