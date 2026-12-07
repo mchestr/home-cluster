@@ -48,9 +48,9 @@
         <text y="24">R2</text>
       </a>
     </svg>
-    <details class="metro-guide">
-      <summary>Station details</summary>
-      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+    <div class="metro-guide">
+      <button type="button" class="metro-guide-toggle" aria-controls="storage-caption-notes" aria-expanded="false" hidden>Station details</button>
+      <dl id="storage-caption-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
         <div id="storage-app"><dt>Application workload</dt><dd>The workload mounts its persistent volume claim.</dd></div>
         <div id="storage-claim"><dt>Persistent volume claim</dt><dd>The claim binds the workload to a volume that VolSync can back up.</dd></div>
         <div id="storage-block"><dt>Ceph block volume</dt><dd>The ceph-block storage class supplies a Rook-Ceph block volume.</dd></div>
@@ -58,6 +58,6 @@
         <div id="storage-sync"><dt>VolSync snapshot</dt><dd>VolSync takes a snapshot and uses Restic to copy the data to Cloudflare R2.</dd></div>
         <div id="storage-r2"><dt>Cloudflare R2</dt><dd>The off-cluster repository holds the snapshots used for volume recovery.</dd></div>
       </dl>
-    </details>
+    </div>
   </div>
 </figure>

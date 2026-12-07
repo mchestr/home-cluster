@@ -61,9 +61,9 @@
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-15">App</text>
       </a>
     </svg>
-    <details class="metro-guide">
-      <summary>Station details</summary>
-      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+    <div class="metro-guide">
+      <button type="button" class="metro-guide-toggle" aria-controls="ingress-diagram-notes" aria-expanded="false" hidden>Station details</button>
+      <dl id="ingress-diagram-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
         <div id="ingress-lan"><dt>LAN or WireGuard</dt><dd>A home device or WireGuard client looks up the app hostname with UniFi DNS.</dd></div>
         <div id="ingress-dns"><dt>UniFi DNS</dt><dd>External-DNS publishes each HTTPRoute’s gateway address in UniFi DNS on the UDM Pro Max.</dd></div>
         <div id="ingress-internal"><dt>Internal Envoy</dt><dd>The gateway at <code>10.0.20.100</code> uses the <code>internal-secure</code> policy to check access with Authelia.</dd></div>
@@ -75,6 +75,6 @@
         <div id="ingress-external"><dt>External Envoy</dt><dd>The gateway at <code>10.0.20.200</code> routes LAN and tunnel requests by hostname.</dd></div>
         <div id="ingress-public-app"><dt>Public app</dt><dd>Public apps such as Plex, Home Assistant, and Radicale handle their own login.</dd></div>
       </dl>
-    </details>
+    </div>
   </div>
 </figure>

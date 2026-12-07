@@ -238,20 +238,27 @@ html:is(.light, .rust) .transit-map {
     color: var(--schematic-fg);
 }
 
-.metro-guide > summary {
-    width: fit-content;
+.metro-guide-toggle {
+    border: 0;
+    background: transparent;
     padding: 0.3rem 0;
     color: var(--schematic-fg);
     font: 600 1.4rem/1.5 var(--display-font);
     cursor: pointer;
 }
 
+.metro-guide-toggle::before { content: "▸" / ""; margin-inline-end: 0.4em; }
+.metro-guide-toggle[aria-expanded="true"]::before { content: "▾" / ""; }
+
 .metro-guide-stops { margin: 0.4rem 0 0.8rem; }
 .metro-guide-stops div + div { margin-block-start: 0.8rem; }
-/* Fragment links select one note even when the map script cannot run. */
-.transit-map:not([data-route]) .metro-guide-stops > div:not(:first-child, :target),
-.transit-map:not([data-route]) .metro-guide-stops:has(:target) > div:not(:target),
-.metro-guide-stops div[hidden] { display: none; }
+@media screen {
+    /* Without the script, a station link reveals its note through the URL fragment. */
+    .transit-map:not([data-route]) .metro-guide:not(:has(:target)),
+    .transit-map:not([data-route]) .metro-guide-stops > div:not(:target),
+    .transit-map[data-route] .metro-guide-stops > div:not([data-selected]),
+    .metro-guide-toggle[aria-expanded="false"]:not([hidden]) + .metro-guide-stops { display: none; }
+}
 .metro-guide-stops dt { font-weight: 700; }
 .metro-guide-stops dd { margin: 0; color: var(--schematic-muted); }
 
@@ -278,10 +285,11 @@ html:is(.light, .rust) .transit-map {
         --teal-rail: #086255;
         --amber-rail: #934109;
         --lilac-rail: #463a62;
-        break-inside: avoid;
+        break-inside: auto;
     }
     .metro-layout { display: block; background: none; }
     .metro-map { max-height: 65mm; }
-    .schematic-play, .metro-routes, .metro-train, .metro-wake, .metro-guide { display: none; }
+    .schematic-play, .metro-routes, .metro-train, .metro-wake, .metro-guide-toggle { display: none; }
+    .metro-guide-stops > div { break-inside: avoid; }
     .transit-map .metro-rails use { opacity: 1; }
 }

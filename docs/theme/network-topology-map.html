@@ -47,9 +47,9 @@
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-16">Wi-Fi</text>
       </a>
     </svg>
-    <details class="metro-guide">
-      <summary>Station details</summary>
-      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+    <div class="metro-guide">
+      <button type="button" class="metro-guide-toggle" aria-controls="network-diagram-notes" aria-expanded="false" hidden>Station details</button>
+      <dl id="network-diagram-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
         <div id="network-wan"><dt>Internet uplink</dt><dd>Public app requests enter the home network through the Cloudflare tunnel over the UDM’s WAN connection.</dd></div>
         <div id="network-router"><dt>UDM Pro Max</dt><dd>The router connects the LAN, servers, and IoT VLAN and peers with Talos over BGP.</dd></div>
         <div id="network-switch"><dt>Aggregation switch</dt><dd>The USW-Pro-Aggregation connects all three Talos nodes, the UNAS Pro 8, and the PoE switch.</dd></div>
@@ -58,6 +58,6 @@
         <div id="network-poe"><dt>Access switch</dt><dd>The USW-Pro-Max-24-PoE connects wired home devices and the wireless access point.</dd></div>
         <div id="network-ap"><dt>Wireless access point</dt><dd>The UAP-AC-Lite connects computers, TVs, phones and tablets to the home network.</dd></div>
       </dl>
-    </details>
+    </div>
   </div>
 </figure>

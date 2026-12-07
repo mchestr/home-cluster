@@ -63,9 +63,9 @@
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-7" y="-5" width="14" height="10" rx="3"/><path class="metro-rack" d="M-4 -1 h8 M-4 2 h5"/><text y="23">Signal</text>
       </a>
     </svg>
-    <details class="metro-guide">
-      <summary>Station details</summary>
-      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+    <div class="metro-guide">
+      <button type="button" class="metro-guide-toggle" aria-controls="obs-map-caption-notes" aria-expanded="false" hidden>Station details</button>
+      <dl id="obs-map-caption-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
         <div id="obs-targets"><dt>Metric targets</dt><dd>Exporters expose metrics such as container restart counts and the last reason for a restart.</dd></div>
         <div id="obs-prometheus"><dt>Prometheus</dt><dd>Prometheus evaluates metric rules such as <code>OomKilled</code>, which detects restarts after out-of-memory kills.</dd></div>
         <div id="obs-fluent"><dt>Fluent Bit</dt><dd>Fluent Bit adds Kubernetes labels to container logs and sends them to VictoriaLogs.</dd></div>
@@ -78,6 +78,6 @@
         <div id="obs-evidence"><dt>Incident evidence</dt><dd>Hermes compares logs from the incident with the current alert and workload state.</dd></div>
         <div id="obs-signal"><dt>Signal brief</dt><dd>A reply such as <code>Investigate AM-1234abcd</code> requests a read-only investigation of that incident.</dd></div>
       </dl>
-    </details>
+    </div>
   </div>
 </figure>

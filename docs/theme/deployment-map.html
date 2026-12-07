@@ -48,9 +48,9 @@
         <text y="24">Secret</text>
       </a>
     </svg>
-    <details class="metro-guide">
-      <summary>Station details</summary>
-      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+    <div class="metro-guide">
+      <button type="button" class="metro-guide-toggle" aria-controls="deployment-caption-notes" aria-expanded="false" hidden>Station details</button>
+      <dl id="deployment-caption-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
         <div id="deployment-git"><dt>App manifests</dt><dd>The namespace lists the Flux Kustomization that points to the app directory.</dd></div>
         <div id="deployment-ks"><dt>Flux Kustomization</dt><dd>After its dependencies become ready, Flux applies the resources in the app directory.</dd></div>
         <div id="deployment-helm"><dt>HelmRelease</dt><dd>The Helm controller installs the chart with the values from Git.</dd></div>
@@ -58,6 +58,6 @@
         <div id="deployment-external"><dt>ExternalSecret</dt><dd>The app names the 1Password item and the target Kubernetes Secret.</dd></div>
         <div id="deployment-secret"><dt>Kubernetes Secret</dt><dd>The External Secrets Operator writes the credentials that the workload reads.</dd></div>
       </dl>
-    </details>
+    </div>
   </div>
 </figure>
