@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 import tempfile
 import unittest
 from contextlib import closing
@@ -7,6 +8,7 @@ from unittest.mock import Mock, patch
 
 
 script = Path(__file__).resolve().parents[1] / "app/resources/arr-repair.py"
+sys.path.insert(0, str(script.parent))
 spec = importlib.util.spec_from_file_location("arr_repair", script)
 repair = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(repair)
@@ -16,6 +18,8 @@ EVENT = "2f220b85-bf93-461c-9d44-5b1c93c54d30"
 NEXT_EVENT = "3d43813e-30a9-4d6d-a906-b8a97cc2aa59"
 FOLDER = "/data/downloads/torrents/complete/sonarr/Release"
 VIDEO = f"{FOLDER}/release.mkv"
+SAMPLE = f"{FOLDER}/sample.mkv"
+ARCHIVE = f"{FOLDER}/release.r00"
 
 
 class RepairTests(unittest.TestCase):
@@ -28,8 +32,11 @@ class RepairTests(unittest.TestCase):
         repair.initialize()
         repair.admit("sonarr", DOWNLOAD, EVENT)
         self.arr = Mock()
+        self.arr.name = "sonarr"
         self.row = {
             "id": 45,
+            "seriesId": 7,
+            "episodeId": 8,
             "downloadId": DOWNLOAD,
             "title": "Example release",
             "outputPath": FOLDER,
@@ -37,16 +44,18 @@ class RepairTests(unittest.TestCase):
             "trackedDownloadStatus": "warning",
             "trackedDownloadState": "importBlocked",
             "statusMessages": [
-                {"title": next(iter(sorted(repair.SUMMARY_TITLES))), "messages": []},
+                {"title": "One or more episodes expected in this release were not imported or missing from the release", "messages": []},
                 {"title": "release.mkv", "messages": ["Sample"]},
             ],
         }
         self.arr.queue.return_value = [self.row]
         self.arr.path_type.return_value = "folder"
         self.arr.videos.return_value = {VIDEO}
-        self.arr.import_candidates.return_value = [{"path": VIDEO, "rejections": []}]
-        self.arr.sample_only.return_value = True
-        self.arr.can_search.return_value = True
+        self.arr.inventory.return_value = ({VIDEO}, True)
+        self.arr.import_candidates.return_value = [{"path": VIDEO, "rejections": [{"reason": "Sample"}]}]
+        self.arr.search_blocker.return_value = None
+        self.arr.metadata_deadline.return_value = None
+        self.arr.history.return_value = []
 
     def job(self):
         with closing(repair.database()) as db:
@@ -91,6 +100,7 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(FOLDER, self.job()["path"])
 
         self.arr.videos.return_value = {VIDEO}
+        self.arr.import_candidates.return_value = [self.approved_video()]
         repair.inspect(self.arr, self.job())
         self.arr.retry_import.assert_called_once()
         self.assertEqual("verify-retry", self.job()["state"])
@@ -103,6 +113,58 @@ class RepairTests(unittest.TestCase):
         repair.inspect(self.arr, self.job())
         self.arr.retry_import.assert_not_called()
         self.assertEqual("review", self.job()["state"])
+
+    def approved_video(self):
+        return {"path": VIDEO, "rejections": [], "series": {"id": 7}, "episodes": [{"id": 8}]}
+
+    def test_sample_with_archive_waits_and_closes_after_native_import(self):
+        self.arr.inventory.return_value = ({SAMPLE, ARCHIVE}, True)
+        self.arr.videos.return_value = {SAMPLE}
+        self.arr.import_candidates.return_value = [{"path": SAMPLE, "rejections": [{"reason": "Sample"}]}]
+        repair.inspect(self.arr, self.job())
+        self.assertEqual("inspect", self.job()["state"])
+        self.arr.blocklist.assert_not_called()
+        self.arr.retry_import.assert_not_called()
+
+        self.arr.queue.return_value = []
+        self.arr.history.return_value = [{
+            "eventType": "downloadFolderImported",
+            "date": repair.datetime.fromtimestamp(repair.time()).astimezone().isoformat(),
+        }]
+        repair.inspect(self.arr, self.job())
+        self.assertEqual("done", self.job()["state"])
+
+    def test_archive_retries_when_exact_extracted_episode_is_ready(self):
+        self.arr.inventory.return_value = ({SAMPLE, ARCHIVE, VIDEO}, True)
+        self.arr.videos.return_value = {SAMPLE, VIDEO}
+        self.arr.import_candidates.return_value = [self.approved_video()]
+        repair.inspect(self.arr, self.job())
+        self.arr.blocklist.assert_not_called()
+        self.arr.retry_import.assert_called_once()
+
+    def test_archive_does_not_retry_extracted_video_for_wrong_episode(self):
+        self.arr.inventory.return_value = ({ARCHIVE, VIDEO}, True)
+        self.arr.import_candidates.return_value = [{**self.approved_video(), "episodes": [{"id": 9}]}]
+        repair.inspect(self.arr, self.job())
+        self.arr.blocklist.assert_not_called()
+        self.arr.retry_import.assert_not_called()
+        self.assertEqual("inspect", self.job()["state"])
+
+    def test_metadata_only_waits_for_sonarr_title_deadline(self):
+        self.row["statusMessages"] = [
+            {"title": "Example", "messages": ["Episode has a TBA title and recently aired"]}
+        ]
+        self.arr.metadata_deadline.return_value = repair.time() + 600
+        repair.inspect(self.arr, self.job())
+        self.assertEqual("inspect", self.job()["state"])
+        self.assertGreater(self.job()["due"], repair.time() + 290)
+        self.arr.retry_import.assert_not_called()
+
+    def test_sample_without_search_reports_which_check_failed(self):
+        self.arr.search_blocker.return_value = "The app has no matching grab in its history."
+        repair.inspect(self.arr, self.job())
+        self.assertIn("no matching grab", self.job()["note"])
+        self.arr.blocklist.assert_not_called()
 
     def test_malformed_path_goes_to_review(self):
         self.row["outputPath"] = "/data/downloads/../library/Release"
@@ -132,13 +194,16 @@ class SampleEvidenceTests(unittest.TestCase):
         }[route])
 
     def test_sample_only_requires_complete_video_inventory(self):
-        self.assertTrue(self.arr.sample_only({"downloadId": DOWNLOAD}, repair.PurePosixPath(FOLDER), "folder"))
+        path = repair.PurePosixPath(FOLDER)
+        files, complete = self.arr.inventory(path, "folder")
+        self.assertIsNone(repair.sample_blocker(files, complete, self.arr.videos(path, "folder"), self.samples))
         self.disk.append({"path": f"{FOLDER}/movie.mkv"})
-        self.assertFalse(self.arr.sample_only({"downloadId": DOWNLOAD}, repair.PurePosixPath(FOLDER), "folder"))
+        self.assertIn("2 on disk", repair.sample_blocker(files, complete, self.arr.videos(path, "folder"), self.samples))
 
     def test_replacement_search_requires_grab_and_a_matching_indexer(self):
         history = [{"eventType": "grabbed", "movieId": 1}]
-        indexers = [{"enableAutomaticSearch": True, "tags": [4]}]
+        indexers = [{"name": "Test provider", "enableAutomaticSearch": True, "tags": [4]}]
+        alerts = []
         tags = [4]
         self.arr.call = Mock(side_effect=lambda route, *_args: {
             "config/downloadclient": {
@@ -146,21 +211,21 @@ class SampleEvidenceTests(unittest.TestCase):
             },
             "history": {"records": history},
             "indexer": indexers,
+            "health": alerts,
             "movie/1": {"tags": tags},
         }[route])
         row = {"downloadId": DOWNLOAD, "movieId": 1}
-        self.assertTrue(self.arr.can_search(row))
+        self.assertIsNone(self.arr.search_blocker(row))
+        alerts.append({"source": "IndexerLongTermStatusCheck", "message": "Indexers unavailable: Test provider"})
+        self.assertIn("outage warning", self.arr.search_blocker(row))
+        alerts.clear()
         tags.clear()
-        self.assertFalse(self.arr.can_search(row))
-        indexers[:] = [{"enableAutomaticSearch": False, "tags": []}]
-        self.assertFalse(self.arr.can_search(row))
+        self.assertIn("no eligible", self.arr.search_blocker(row))
+        indexers[:] = [{"name": "Test provider", "enableAutomaticSearch": False, "tags": []}]
+        self.assertIn("no eligible", self.arr.search_blocker(row))
         indexers[0]["enableAutomaticSearch"] = True
         history.clear()
-        self.assertFalse(self.arr.can_search(row))
-
-    def test_sample_and_archive_go_to_review(self):
-        self.listing["files"].append({"path": f"{FOLDER}/movie.rar"})
-        self.assertFalse(self.arr.sample_only({"downloadId": DOWNLOAD}, repair.PurePosixPath(FOLDER), "folder"))
+        self.assertIn("no matching grab", self.arr.search_blocker(row))
 
 
 if __name__ == "__main__":

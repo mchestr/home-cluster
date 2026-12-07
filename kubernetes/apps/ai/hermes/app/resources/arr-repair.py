@@ -1,4 +1,4 @@
-"""Handle the two approved repairs for Sonarr and Radarr import alerts."""
+"""Diagnose and handle Sonarr and Radarr import alerts."""
 
 import base64
 import hashlib
@@ -15,8 +15,11 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path, PurePosixPath
 from threading import Thread
-from time import sleep, time
+from time import monotonic, sleep, time
 from urllib.parse import urlencode, urlsplit
+
+from arr_diagnostics import ARCHIVE_REASONS, diagnose, queue_reasons, temporary_lock, temporary_metadata
+from arr_path_discovery import discover_paths, path_warning
 
 
 APPS = {"sonarr": 8989, "radarr": 7878}
@@ -26,10 +29,7 @@ RELAY_TLS = Path("/arr-repair-tls")
 EVENT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 DOWNLOAD_ROOT = PurePosixPath("/data/downloads")
 TERMINAL_EVENTS = {"downloadFolderImported", "downloadFailed"}
-SUMMARY_TITLES = {
-    "One or more episodes expected in this release were not imported or missing from the release",
-    "One or more movies expected in this release were not imported or missing",
-}
+ARCHIVE_SUFFIXES = re.compile(r"\.(?:rar|r\d{2}|7z|zip|[0-9]{3})$", re.IGNORECASE)
 SIDECAR_EXTENSIONS = {
     ".ass", ".idx", ".jpeg", ".jpg", ".md5", ".nfo", ".png", ".sfv", ".srt",
     ".ssa", ".sub", ".txt", ".vtt", ".webp",
@@ -38,6 +38,10 @@ MAX_SAMPLE_DIRECTORIES = 16
 DOWNLOAD_ID = re.compile(r"[a-zA-Z0-9_-]{1,128}")
 MAX_ACTIVE = 256
 PATH_WAIT = 30 * 60
+ARCHIVE_WAIT = 60 * 60
+LOCK_WAIT = 10 * 60
+TITLE_WAIT = 48 * 60 * 60
+DISCOVERY_INTERVAL = 60
 QUEUE_WAIT = 90
 VERIFY_WAIT = 5 * 60
 RETENTION = 30 * 24 * 3600
@@ -97,75 +101,93 @@ class Arr:
             return {item["path"] for item in self.call("filesystem/mediafiles", {"path": str(path)})}
         return set()
 
-    def only_videos_and_metadata(self, path, videos):
-        # Reject archives and unknown payloads. A bounded scan keeps a path
-        # with an unexpectedly large directory tree out of automatic repair.
+    def inventory(self, path, path_type):
+        if path_type == "file":
+            return {str(path)}, True
+        if path_type is None:
+            return set(), False
+
         pending = [path]
         seen = set()
         files = set()
+        complete = True
         while pending:
             directory = pending.pop()
             if directory in seen or len(seen) >= MAX_SAMPLE_DIRECTORIES:
-                return False
+                return files, False
             seen.add(directory)
             listing = self.list_files(directory)
             if not listing["files"] and not listing["directories"]:
-                return False
+                complete = False
             for item in listing["directories"]:
                 child = PurePosixPath(item["path"])
                 if child.parent != directory:
-                    return False
+                    return files, False
                 pending.append(child)
             for item in listing["files"]:
                 file = PurePosixPath(item["path"])
-                allowed_file = str(file) in videos or file.suffix.lower() in SIDECAR_EXTENSIONS
-                if file.parent != directory or not allowed_file:
-                    return False
+                if file.parent != directory:
+                    return files, False
                 files.add(str(file))
-        return videos <= files
+        return files, complete
 
     def import_candidates(self, row):
         return self.call("manualimport", {
             "downloadId": row["downloadId"], "filterExistingFiles": "false"
         })
 
-    def sample_only(self, row, path, path_type):
-        candidates = self.import_candidates(row)
-        inventory = self.videos(path, path_type)
-
-        # Manual Import can omit extras. Compare its results with the app's
-        # recursive video inventory before treating the release as sample-only.
-        return (
-            bool(candidates)
-            and {item["path"] for item in candidates} == inventory
-            and all(
-                [entry["reason"] for entry in item["rejections"]] == ["Sample"]
-                for item in candidates
-            )
-            and (path_type == "file" or self.only_videos_and_metadata(path, inventory))
-        )
-
-    def can_search(self, row):
+    def search_blocker(self, row):
         config = self.call("config/downloadclient")
         if not (config["autoRedownloadFailed"] and config["autoRedownloadFailedFromInteractiveSearch"]):
-            return False
-        # A grab in history gives failed download handling the original release
-        # and its movie or episodes. A manually added torrent may lack this.
+            return "The app has failed download replacement disabled."
         media_key = "seriesId" if self.name == "sonarr" else "movieId"
         if not row.get(media_key):
-            return False
+            return "The queue has no confirmed movie or series for replacement."
         history = self.history(row["downloadId"])
-        if any(item["eventType"] in TERMINAL_EVENTS for item in history) or not any(
+        if any(item["eventType"] == "downloadFolderImported" for item in history):
+            return "This download already imported media."
+        if any(item["eventType"] == "downloadFailed" for item in history):
+            return "The app already marked this download as failed."
+        if not any(
             item["eventType"] == "grabbed" and item.get(media_key) == row[media_key]
             for item in history
         ):
-            return False
-        indexers = [item for item in self.call("indexer") if item.get("enableAutomaticSearch")]
-        if any(item.get("tags") == [] for item in indexers):
-            return True
-        resource = "series" if self.name == "sonarr" else "movie"
-        tags = set(self.call(f"{resource}/{row[media_key]}")["tags"])
-        return any(tags.intersection(item["tags"]) for item in indexers)
+            return "The app has no matching grab in its history."
+        indexers = [
+            item for item in self.call("indexer")
+            if item.get("enableAutomaticSearch") and item.get("supportsSearch") is not False
+        ]
+        if any(item.get("tags") for item in indexers):
+            resource = "series" if self.name == "sonarr" else "movie"
+            tags = set(self.call(f"{resource}/{row[media_key]}")["tags"])
+        else:
+            tags = set()
+        indexers = [
+            item for item in indexers
+            if item.get("tags") == [] or tags.intersection(item.get("tags") or [])
+        ]
+        alerts = [
+            item.get("message", "") for item in self.call("health")
+            if item.get("source") in {"IndexerStatusCheck", "IndexerLongTermStatusCheck"}
+        ]
+        if any(health.casefold().startswith("all indexers") for health in alerts):
+            return "The app reports that all indexers are unavailable."
+        if not any(
+            item.get("name") and not any(item["name"] in alert for alert in alerts)
+            for item in indexers
+        ):
+            return "The app has no eligible automatic-search indexer without an outage warning."
+        return None
+
+    def metadata_deadline(self, rows):
+        episodes = {row.get("episodeId") for row in rows}
+        if None in episodes or not episodes or len(episodes) > 16:
+            return None
+        dates = [self.call(f"episode/{episode}").get("airDateUtc") for episode in episodes]
+        if not all(dates):
+            return None
+        newest = max(datetime.fromisoformat(date).timestamp() for date in dates)
+        return newest + TITLE_WAIT
 
     def blocklist(self, row):
         self.call(f"queue/{row['id']}", {
@@ -283,7 +305,7 @@ def notify_review(job):
         f"{host.capitalize()} import needs your review (ARR-{reference}).\n"
         f"{job['title'] or 'Download ' + job['download_id']}\n"
         f"{job['note']}\n"
-        f"Reply to this message with your decision. https://{host}.chestr.dev/activity/queue"
+        f"Queue: https://{host}.chestr.dev/activity/queue"
     )
     connection = http.client.HTTPSConnection(
         url.hostname, url.port, timeout=12, context=ssl.create_default_context()
@@ -312,7 +334,7 @@ def valid_path(rows):
 
 
 def blocked(rows):
-    return all(
+    return bool(rows) and all(
         row.get("status") == "completed"
         and row.get("trackedDownloadState") in {"importPending", "importBlocked"}
         and row.get("trackedDownloadStatus") in {"warning", "error"}
@@ -320,66 +342,165 @@ def blocked(rows):
     )
 
 
+def review_reasons(job, reasons, title):
+    finding, next_step = diagnose(reasons)
+    review(job, f"{finding} {next_step}", title)
+
+
+def candidate_reasons(candidates):
+    return {
+        item["reason"] for candidate in candidates for item in candidate["rejections"]
+        if isinstance(item.get("reason"), str)
+    }
+
+
+def wait_for_metadata(arr, job, rows, title):
+    expiry = arr.metadata_deadline(rows)
+    remaining = expiry - time() if expiry is not None else None
+    if remaining is not None and -2 * RECHECK < remaining <= TITLE_WAIT:
+        update(job, "inspect", max(RECHECK, min(300, remaining + RECHECK)), title=title)
+        return True
+    return False
+
+
+def sample_blocker(files, complete, videos, candidates):
+    if not complete:
+        return "The app could not list the complete download."
+    if not videos or {candidate["path"] for candidate in candidates} != videos or not videos <= files:
+        return f"Manual Import could not account for all video files ({len(videos)} on disk, {len(candidates)} results)."
+    other_files = files - videos
+    extensions = {
+        suffix if re.fullmatch(r"\.[a-z0-9]{1,10}", suffix) else "(unrecognized extension)"
+        for entry in other_files if (suffix := PurePosixPath(entry).suffix.lower()) not in SIDECAR_EXTENSIONS
+    }
+    if extensions:
+        return "The download contains other file types: " + ", ".join(sorted(extensions)[:4]) + "."
+    if any([item["reason"] for item in candidate["rejections"]] != ["Sample"] for candidate in candidates):
+        return "Manual Import did not classify every video as sample-only."
+    return None
+
+
+def approved_candidate(app, rows, videos, candidates):
+    if app == "radarr":
+        target = rows[0].get("movieId")
+        return bool(target) and any(
+            candidate["path"] in videos and not candidate["rejections"]
+            and (candidate.get("movie") or {}).get("id") == target
+            for candidate in candidates
+        )
+    series = rows[0].get("seriesId")
+    episodes = {row.get("episodeId") for row in rows}
+    return bool(series) and None not in episodes and any(
+        candidate["path"] in videos and not candidate["rejections"]
+        and (candidate.get("series") or {}).get("id") == series
+        and bool(candidate.get("episodes"))
+        and {episode["id"] for episode in candidate["episodes"]} <= episodes
+        for candidate in candidates
+    )
+
+
+def retry_import(arr, job, title):
+    update(job, "verify-retry", RECHECK, title=title, action_at=time())
+    arr.retry_import()
+
+
 def inspect(arr, job):
     rows = arr.queue(job["download_id"])
+    elapsed = time() - job["created"]
     if not rows:
-        if time() - job["created"] < QUEUE_WAIT:
-            update(job, "inspect", RECHECK)
-        elif has_history(arr, job["download_id"], TERMINAL_EVENTS, job["created"] - QUEUE_WAIT):
+        if has_history(arr, job["download_id"], TERMINAL_EVENTS, job["created"] - QUEUE_WAIT):
             update(job, "done")
+        elif elapsed < QUEUE_WAIT:
+            update(job, "inspect", RECHECK)
         else:
-            review(job, "I could not find this download in the queue or confirm what happened to it.")
+            review(job, "The download left the queue. History shows no import or failure for this download.")
         return
 
     row = rows[0]
     title = clean_title(row.get("title") or "")
+    reasons = queue_reasons(rows)
     if not blocked(rows):
-        # The alert can arrive while the automatic import still runs.
-        if time() - job["created"] < QUEUE_WAIT:
+        if elapsed < QUEUE_WAIT:
             update(job, "inspect", RECHECK, title=title)
         elif all(entry.get("trackedDownloadStatus") == "ok" for entry in rows):
             update(job, "done", title=title)
         else:
-            review(job, "I could not confirm that the download is ready for either repair.", title)
+            review_reasons(job, reasons, title)
         return
 
     path = valid_path(rows)
     if path is None or (job["path"] and job["path"] != str(path)):
-        review(job, "I could not confirm a stable download path.", title)
-        return
-
-    reasons = {
-        detail for entry in rows for status in entry.get("statusMessages", [])
-        for detail in (status["messages"] or [status["title"]])
-        if status["messages"] or detail not in SUMMARY_TITLES
-    }
-    path_issue = {reason.rstrip("/") for reason in reasons} == {f"No files found are eligible for import in {path}"}
-    path_type = arr.path_type(path)
-    videos = arr.videos(path, path_type) if path_issue else set()
-    if path_issue and not videos:
-        if time() - job["created"] < PATH_WAIT:
-            update(job, "inspect", RECHECK, title=title, path=str(path))
+        if reasons:
+            review_reasons(job, reasons, title)
         else:
-            review(job, "The download path was still inaccessible after 30 minutes.", title)
+            review(job, "The queue has no stable local download path. Check the download client's reported path.", title)
         return
 
-    # A sample decision must be specific to this download. Other warnings,
-    # incomplete evidence, and downloads without a grab history go to review.
-    if path_type and reasons == {"Sample"}:
-        if arr.sample_only(row, path, path_type) and arr.can_search(row):
-            latest = arr.queue(job["download_id"])
-            if latest == rows:
-                update(job, "verify-blocklist", RECHECK, title=title, action_at=time())
-                arr.blocklist(row)
-                return
-        review(job, "I could not confirm that every video was a sample and that replacement search was available.", title)
-    elif path_issue and any(
-        item["path"] in videos and not item["rejections"] for item in arr.import_candidates(row)
-    ):
-        update(job, "verify-retry", RECHECK, title=title, action_at=time())
-        arr.retry_import()
-    else:
-        review(job, "The import needs a decision outside the two automatic repairs. Check the queue for the import reason.", title)
+    if arr.name == "sonarr" and temporary_metadata(reasons):
+        if not wait_for_metadata(arr, job, rows, title):
+            review_reasons(job, reasons, title)
+        return
+    if temporary_lock(reasons) and elapsed < LOCK_WAIT:
+        update(job, "inspect", RECHECK, title=title)
+        return
+
+    path_issue = path_warning(reasons, path)
+    metadata_and_sample = arr.name == "sonarr" and "Sample" in reasons and temporary_metadata(reasons - {"Sample"})
+    sample_issue = reasons == {"Sample"} or metadata_and_sample
+    archive_issue = bool(reasons & ARCHIVE_REASONS) and reasons <= ARCHIVE_REASONS | {"Sample"}
+    if not (path_issue or sample_issue or archive_issue):
+        review_reasons(job, reasons, title)
+        return
+
+    path_type = arr.path_type(path)
+    files, complete = arr.inventory(path, path_type)
+    videos = arr.videos(path, path_type)
+    archives = sum(bool(ARCHIVE_SUFFIXES.search(entry)) for entry in files)
+    candidates = arr.import_candidates(row) if videos else []
+    if archive_issue or archives:
+        if approved_candidate(arr.name, rows, videos, candidates):
+            retry_import(arr, job, title)
+        elif elapsed < ARCHIVE_WAIT:
+            update(job, "inspect", DISCOVERY_INTERVAL, title=title, path=str(path))
+        else:
+            inventory = f"I found {archives} archive parts." if archives else "The app detected an archive."
+            torrent_root = DOWNLOAD_ROOT / "torrents" / "complete" / arr.name
+            extractor = "the Unpackerr job" if path.is_relative_to(torrent_root) else "the download client's extraction"
+            review(job, f"{inventory} No eligible video appeared within 60 minutes. Do you want me to check {extractor}?", title)
+        return
+
+    if path_issue:
+        if approved_candidate(arr.name, rows, videos, candidates):
+            retry_import(arr, job, title)
+        elif not videos and elapsed < PATH_WAIT:
+            update(job, "inspect", RECHECK, title=title, path=str(path))
+        elif not videos:
+            evidence = "The download path is missing or unreadable" if path_type is None else "The download path has no video files"
+            review(job, f"{evidence} after 30 minutes. Check the download client and its storage.", title)
+        elif candidate_reasons(candidates):
+            review_reasons(job, candidate_reasons(candidates), title)
+        else:
+            review(job, f"The path contains {len(videos)} video files. The app could not match an eligible file to the queued item.", title)
+        return
+
+    if metadata_and_sample:
+        if not wait_for_metadata(arr, job, rows, title):
+            review_reasons(job, reasons, title)
+        return
+
+    problem = sample_blocker(files, complete, videos, candidates)
+    if problem:
+        review(job, f"{problem} Do you want me to check the files before searching again?", title)
+        return
+    problem = arr.search_blocker(row)
+    if problem:
+        review(job, f"All {len(videos)} video files are samples. {problem} Do you want me to check replacement options?", title)
+        return
+    if arr.queue(job["download_id"]) != rows:
+        update(job, "inspect", RECHECK, title=title)
+        return
+    update(job, "verify-blocklist", RECHECK, title=title, action_at=time())
+    arr.blocklist(row)
 
 
 def has_history(arr, download_id, events, since):
@@ -400,13 +521,25 @@ def verify(arr, job):
     if not rows and has_history(arr, job["download_id"], expected, job["action_at"] - 5):
         update(job, "done")
     elif time() - job["action_at"] >= VERIFY_WAIT:
-        review(job, problem)
+        reasons = queue_reasons(rows)
+        if reasons:
+            review_reasons(job, reasons, job["title"])
+        else:
+            review(job, problem)
     else:
         update(job, job["state"], RECHECK)
 
 
 def process_jobs(apps):
+    next_discovery = monotonic() + DISCOVERY_INTERVAL
     while True:
+        if monotonic() >= next_discovery:
+            next_discovery = monotonic() + DISCOVERY_INTERVAL
+            for arr in apps.values():
+                try:
+                    discover_paths(arr, admit, blocked, valid_path, queue_reasons)
+                except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as error:
+                    logging.warning("%s path discovery failed (%s)", arr.name, type(error).__name__)
         with closing(database()) as db:
             job = db.execute(
                 "SELECT * FROM alerts WHERE state != 'done' AND due <= ? ORDER BY due LIMIT 1",
