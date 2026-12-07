@@ -18,10 +18,12 @@ A prefix rule cannot see a flag in the middle of a command or tell `cat README.m
 Add a rule when you find a command that must ask.
 
 Routine shell reads such as `kubectl get pods`, `kubectl logs`, and `flux get kustomizations` run without approval.
+Use verb-first commands such as `flux get kustomizations -n ai` for namespaced reads.
+The shell rules prompt when Flux starts with a separate `-n` or `--namespace` argument because the verb comes later.
 The Kubernetes and Flux Operator MCP servers start read-only.
 Codex skips approval for the listed pod, node, event, log, metrics, API discovery, and Flux status and documentation tools.
 Each listed tool must also report that it is read-only.
-Other MCP tools still ask for approval, including generic resource reads and kubeconfig access.
+Other MCP tools still ask for approval, including generic resource reads, host logs, and kubeconfig access.
 
 `codex remote-control` is an experimental command.
 OpenAI documents phone control only for a Mac or Windows host, so a new Codex version can break this app.
@@ -57,9 +59,11 @@ Until `~/.codex/auth.json` exists, the pod only sleeps and prints `codex: not lo
 4. Check that the Kubernetes MCP server lists pods without an approval request.
 5. Check that the Flux Operator MCP server reports Flux instance status without an approval request.
 6. Check that a generic Kubernetes MCP resource lookup asks for approval.
-7. Ask Codex to run `test -n "$GITHUB_TOKEN" && echo set`. Make sure that it prints `set`, so `git push` can read its token.
-8. Ask Codex to follow the writing style in `~/.codex/AGENTS.md`. Make sure that it does, because the documents do not name this file.
-9. In the app, try to change the thread to a sandbox or to never ask. Make sure that Codex refuses, because `requirements.toml` must hold.
+7. Check the reconcile rule with `codex execpolicy check --rules .codex/rules/default.rules -- flux reconcile kustomization codex -n ai`.
+8. Verify that the result contains `"decision":"prompt"`.
+9. Ask Codex to run `test -n "$GITHUB_TOKEN" && echo set`. Make sure that it prints `set`, so `git push` can read its token.
+10. Ask Codex to follow the writing style in `~/.codex/AGENTS.md`. Make sure that it does, because the documents do not name this file.
+11. In the app, try to change the thread to a sandbox or to never ask. Make sure that Codex refuses, because `requirements.toml` must hold.
 
 WARNING: The Kubernetes and Flux Operator MCP servers use the Codex container's cluster-admin credentials.
 Only enable MCP writes after you verify that the app requests approval for a write.
