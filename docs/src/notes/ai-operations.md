@@ -52,7 +52,9 @@ Sign in to the Hermes dashboard with Authelia. The internal gateway and the `her
 
 To restore Basic sign-in, revert the OIDC manifests and confirm `hermes-secret` has both Basic credential keys. While Hermes is stopped, remove the OIDC migration's `dashboard.oauth`, `dashboard.public_url`, and `dashboard.trusted_proxies` settings from `/opt/data/config.yaml` on its PVC. Restart Hermes and verify that the dashboard offers Basic sign-in.
 
-Alertmanager pushes firing alert groups to the internal Hermes receiver alongside Pushover. Cilium limits webhook access to the Alertmanager workload. The receiver forwards alert data through a Unix socket to a separate job writer, which validates it and queues one-shot jobs for new warning, error, and critical alerts. Before each brief, the collector checks the alert occurrence in Alertmanager and queries VictoriaLogs for the incident window. It uses the log stream's pod and namespace, alert labels or scoped Kubernetes label selectors to find workloads and warning events. It checks the Mosquitto service for supported MQTT alerts and checks the originating rule in VMAlert or Prometheus when evidence is missing. The brief distinguishes what happened during the incident from the current workload state. Each model run uses the existing ChatGPT sign-in and has an empty tool allowlist. [Hermes Cron](https://hermes.chestr.dev/cron)
+Alertmanager pushes firing alert groups to the internal Hermes receiver alongside Pushover. Cilium limits webhook access to the Alertmanager workload. The receiver forwards alert data through a Unix socket to a separate job writer, which validates it and queues one-shot jobs for new warning, error, and critical alerts. Before each brief, the collector checks the alert occurrence in Alertmanager and queries VictoriaLogs for the incident window. It uses the log stream's pod and namespace, alert labels or scoped Kubernetes label selectors to find workloads and warning events. It checks the Mosquitto service for supported MQTT alerts and checks the originating rule in VMAlert or Prometheus when evidence is missing. The brief distinguishes what happened during the incident from the current workload state.
+
+For general alerts, Hermes uses the Alertmanager triage skill and Flux Operator MCP in read-only mode. It can consult existing skills and the cluster troubleshooting procedure. Hermes asks before saving a skill change. Hermes asks for approval before it changes a system. The model uses the existing ChatGPT sign-in. [Hermes Cron](https://hermes.chestr.dev/cron)
 
 New triage jobs send a short brief to the Signal home DM configured in Hermes (`SIGNAL_HOME_CHANNEL`). Each brief names the incident, describes the impact and ends with one next action. Reply with the incident ID to investigate, request details or approve the exact change. Git-managed fixes go through a PR. The brief is also available under **Sessions → Automation** in the **Alertmanager triage** session with the same eight hexadecimal characters as the Signal incident ID. [Hermes Sessions](https://hermes.chestr.dev/sessions)
 
@@ -62,11 +64,29 @@ If a Signal brief is missing, check the Alertmanager notification status, then t
 
 To stop new triage jobs, remove the Hermes webhooks from the `pushover` and `hermes-arr` receivers through Git. Jobs already queued can be checked in Cron.
 
-To roll back webhook delivery, remove both Hermes webhooks and wait for Alertmanager to apply the change. Wait for the queue to schedule every accepted receipt and for queued or running **Alertmanager triage** jobs to finish in Cron. The queue has drained when the `batches` table in `/opt/data/alertmanager-inbox/receipts.sqlite3` has no rows with a null `job_id`. Remove the receiver, queue, and private service, then wait for Hermes to be Ready before removing the mounted script keys. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
+To roll back webhook delivery, check the queue before removing the receiver. The queue has drained when `batches` in `/opt/data/alertmanager-inbox/receipts.sqlite3` has no rows with a null `job_id`.
+
+1. Remove both Hermes webhooks through Git.
+2. Wait for Alertmanager to apply the change.
+3. Wait for the queue to schedule every accepted receipt.
+4. Wait for queued and running **Alertmanager triage** jobs to finish in Cron.
+5. Pause every **Arr repair** job in Cron.
+6. Wait for running or claimed **Arr repair** jobs to finish.
+7. Remove the receiver, queue, and private service.
+8. Wait for Hermes to report Ready.
+9. Remove the mounted script keys.
+
+To restore polling, follow these steps.
+
+1. Restore the previous polling implementation.
+2. Resume the legacy **Alertmanager triage** job in Cron.
+3. Verify the next scheduled run.
 
 ## Sonarr and Radarr import triage
 
-When an existing Sonarr or Radarr queue alert is active in Alertmanager, Hermes checks up to 100 completed queue records per minute for that app. It checks the exact download before any repair. Alertmanager silences and inhibition pause this work. [Sonarr import service](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3119/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L143-L221) · [Radarr import service](https://github.com/Radarr/Radarr/blob/v7.1.0.10948/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L122-L190)
+An existing Sonarr or Radarr queue alert starts a Hermes Cron repair job for that alert. The Arr queue repair skill describes its approved actions. Each minute, the job checks up to 100 completed queue records for that app. The job checks the exact download and the active alert before it makes a repair. Alertmanager silences and inhibition pause repairs.
+
+The job checks pending repairs before it pauses after the alert clears. If a repair remains unconfirmed, Hermes keeps the brief pending until Signal delivery succeeds. [Sonarr import service](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3119/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L143-L221) · [Radarr import service](https://github.com/Radarr/Radarr/blob/v7.1.0.10948/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L122-L190)
 
 | Import evidence | Hermes response |
 |---|---|
@@ -80,10 +100,10 @@ When an existing Sonarr or Radarr queue alert is active in Alertmanager, Hermes 
 
 Unpackerr extracts completed torrent downloads and cleans up the extracted copy after import. A sample beside an archive can appear in Sonarr or Radarr before the full video. Hermes uses recent history for the same download ID to verify recovery. [Unpackerr import flow](https://unpackerr.zip/docs/introduction/) · [Sonarr title check](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3041/src/NzbDrone.Core/MediaFiles/EpisodeImport/Specifications/EpisodeTitleSpecification.cs)
 
-The queue alerts fire after the queue stays nonempty for 60 minutes. Alertmanager sends those alerts to the existing Hermes Signal route. The brief includes active review cases from the Hermes worker. Sonarr and Radarr send download, upgrade, and test information to Pushover.
+The queue alerts fire after the queue stays nonempty for 60 minutes. Alertmanager sends those alerts to the existing Hermes Signal route. The brief includes active review cases from the Hermes Cron repair job. Sonarr and Radarr send download, upgrade, and test information to Pushover.
 
 1. Silence the app's queue alert in Alertmanager to pause Arr repairs.
-2. Remove the webhook from the `hermes-arr` receiver through Git to stop queue briefs.
+2. Remove the webhook from the `hermes-arr` receiver through Git to stop new repair jobs and queue briefs.
 3. Keep the `hermes-arr` route in place to prevent delivery through the default receiver.
 
 ## Signal for Hermes

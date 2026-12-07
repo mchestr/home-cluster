@@ -14,6 +14,7 @@ install -D -m 600 /scripts/kubeconfig.yaml "$DATA/home/.kube/config"
 # Hermes never overwrites SOUL.md, so Git owns it from here.
 install -D -m 644 /scripts/SOUL.md "$DATA/SOUL.md"
 install -D -m 644 /scripts/alertmanager-triage.md "$DATA/skills/operations/alertmanager-triage/SKILL.md"
+install -D -m 644 /scripts/arr-queue-repair.md "$DATA/skills/operations/arr-queue-repair/SKILL.md"
 
 # git push through GITHUB_TOKEN. The credential is read at use, not written here.
 cat > "$DATA/home/.gitconfig" <<GITCONFIG
@@ -69,6 +70,12 @@ sync_repo() {
 
 sync_repo
 
+if [[ -n "$repo_revision" ]] && git --no-replace-objects -C "$REPO" show \
+  "$repo_revision:docs/src/notes/troubleshooting.md" > /tmp/alertmanager-troubleshooting.md; then
+  install -D -m 644 /tmp/alertmanager-troubleshooting.md \
+    "$DATA/skills/operations/alertmanager-triage/references/troubleshooting.md"
+fi
+
 # Publish the fetched skills separately from the writable checkout.
 repo_skills_root=/repo-skills
 repo_skills=$repo_skills_root/.agents/skills
@@ -119,6 +126,7 @@ sed "s/\${KUBERNETES_MCP_SERVER_VERSION}/$KUBERNETES_MCP_SERVER_VERSION/" \
 REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval -i '
   load("/tmp/config-managed.yaml") as $managed |
   (. * $managed) |
+  .mcp_servers."flux-alerts" = $managed.mcp_servers."flux-alerts" |
   .model = $managed.model |
   .dashboard.oauth = $managed.dashboard.oauth |
   del(.dashboard.basic_auth) |

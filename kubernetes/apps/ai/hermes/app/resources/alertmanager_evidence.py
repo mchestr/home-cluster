@@ -2,9 +2,12 @@
 
 import http.client
 import json
+import os
 import re
 import signal
 import ssl
+import stat
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
@@ -136,6 +139,15 @@ def _timestamp(value):
     return None
 
 
+BATCH_ID = re.compile(r"[a-f0-9]{32}")
+BATCH_SIZE = 6
+MAX_BATCH_BYTES = 64 * 1024
+# Hermes strips no_mcp after it prevents automatic addition of other servers.
+TRIAGE_TOOLSETS = ("mcp-flux-alerts", "skills", "no_mcp")
+TRIAGE_SKILL = "alertmanager-triage"
+ARR_TRIAGE_SKILL = "arr-queue-repair"
+
+
 def normalize_notifications(payload):
     """Return actionable firing alerts from a grouped Alertmanager webhook."""
     if not isinstance(payload, dict) or not isinstance(payload.get("alerts"), list):
@@ -163,6 +175,35 @@ def normalize_notifications(payload):
         alerts.append((SEVERITY_ORDER[severity], start, fingerprint,
             {"fingerprint": fingerprint, "startsAt": starts_at, "labels": safe_labels}))
     return [row[3] for row in sorted(alerts, key=lambda row: row[:3])]
+
+
+def read_batch(inbox, batch_id):
+    if not BATCH_ID.fullmatch(batch_id):
+        raise ValueError("Invalid alert batch ID")
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with ExitStack() as files:
+        inbox_fd = os.open(inbox, directory_flags)
+        files.callback(os.close, inbox_fd)
+        batch_fd = os.open(batch_id, directory_flags, dir_fd=inbox_fd)
+        files.callback(os.close, batch_fd)
+        descriptor = os.open("alerts.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=batch_fd)
+        with os.fdopen(descriptor, "rb") as evidence:
+            if not stat.S_ISREG(os.fstat(evidence.fileno()).st_mode):
+                raise ValueError("Expected a regular alert evidence file")
+            body = evidence.read(MAX_BATCH_BYTES + 1)
+    return decode_batch(body)
+
+
+def decode_batch(body):
+    if len(body) > MAX_BATCH_BYTES:
+        raise ValueError("Alert evidence is too large")
+    alerts = json.loads(body)
+    if not isinstance(alerts, list) or not 1 <= len(alerts) <= BATCH_SIZE or not all(isinstance(alert, dict) for alert in alerts):
+        raise ValueError("Expected a batch of one to six pushed alerts")
+    normalized = normalize_notifications({"alerts": [{**alert, "status": "firing"} for alert in alerts]})
+    if normalized != alerts:
+        raise ValueError("The alert evidence does not match the normalized schema")
+    return normalized
 
 
 def _target(labels):

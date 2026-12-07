@@ -27,7 +27,19 @@ approvals:
   mode: manual
   deny:
     - "git push --force*"
+skills:
+  write_approval: true
 mcp_servers:
+  flux-alerts:
+    trust: untrusted
+    command: flux-operator-mcp
+    args: ["serve", "--read-only", "--kube-as", "system:serviceaccount:ai:hermes-flux-alerts"]
+    env:
+      KUBECONFIG: /opt/data/home/.kube/config
+    tools:
+      include: [get_kubernetes_metrics, trace_kubernetes_resource, search_flux_docs, read_flux_doc]
+      resources: false
+      prompts: false
   kubernetes:
     trust: untrusted
     command: npx
