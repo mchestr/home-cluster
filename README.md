@@ -123,7 +123,7 @@ This Git repository contains the following directories.
 <details>
   <summary>Checkout my rack</summary>
 
-  <img src="https://raw.githubusercontent.com/mchestr/home-cluster/main/docs/src/assets/myrack.jpg" align="center" alt="rack" height="900px"/>
+  <img src="docs/src/assets/myrack.jpg" align="center" alt="rack" height="900px"/>
 </details>
 
 
