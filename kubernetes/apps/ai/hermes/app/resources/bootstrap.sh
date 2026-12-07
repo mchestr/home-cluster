@@ -153,6 +153,7 @@ for key, value in load_env().items():
 PY
 
 # Give the receiver its scoped PVC directories before the app containers start.
+install -d -m 700 "$DATA/arr-repair"
 if ! mkdir -p "$DATA/scripts" ||
   ! triage_model=$(yq -er '.model.default // "" | select(length > 0)' "$DATA/config.yaml") ||
   ! PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" \

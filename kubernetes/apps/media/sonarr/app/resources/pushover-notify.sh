@@ -32,6 +32,9 @@ PUSHOVER_URL_TITLE=""
 #
 for pushover_vars in ${!PUSHOVER_*}
 do
+    case "${pushover_vars}" in
+        PUSHOVER_TOKEN|PUSHOVER_USER_KEY) continue ;;
+    esac
     declare -n var="${pushover_vars}"
     [[ -n "${var}" && "${PUSHOVER_DEBUG}" = "true" ]] && printf "%s - %s=%s\n" "$(date)" "${!var}" "${var}"
 done
@@ -76,8 +79,8 @@ if [[ "${sonarr_eventtype:-}" == "ManualInteractionRequired" ]]; then
     PUSHOVER_PRIORITY="1"
     printf -v PUSHOVER_TITLE "Episode requires manual interaction"
     printf -v PUSHOVER_MESSAGE "<b>%s</b><small>\n<b>Client:</b> %s</small>" \
-        "${sonarr_series_title}" \
-        "${sonarr_download_client}"
+        "${sonarr_series_title:-Unknown series}" \
+        "${sonarr_download_client:-Unknown}"
     printf -v PUSHOVER_URL "%s/activity/queue" "${sonarr_applicationurl:-localhost}"
     printf -v PUSHOVER_URL_TITLE "View queue in %s" "${sonarr_instancename:-Sonarr}"
 fi
@@ -111,8 +114,21 @@ status_code=$(curl \
 )
 
 if [[ "${status_code}" -ne 200 ]] ; then
-    printf "%s - Unable to send notification with status code %s and payload: %s\n" "$(date)" "${status_code}" "$(echo "${notification}" | jq -c)" >&2
+    printf "%s - Unable to send notification with status code %s\n" "$(date)" "${status_code}" >&2
     exit 1
 else
-    printf "%s - Sent notification with status code %s and payload: %s\n" "$(date)" "${status_code}" "$(echo "${notification}" | jq -c)"
+    printf "%s - Sent notification with status code %s\n" "$(date)" "${status_code}"
+fi
+
+if [[ "${sonarr_eventtype:-}" == "ManualInteractionRequired" ]]; then
+    if [[ -z "${sonarr_download_id:-}" || -z "${SONARR__AUTH__APIKEY:-}" ]]; then
+        printf "%s - Cannot send event to Hermes without a download ID and API key\n" "$(date)" >&2
+    elif ! jq -cn --arg id "${sonarr_download_id}" '{downloadId: $id}' |
+        curl --silent --show-error --fail --connect-timeout 2 --max-time 5 \
+            --output /dev/null \
+            --header "Content-Type: application/json" \
+            --header "X-Api-Key: ${SONARR__AUTH__APIKEY}" \
+            --data-binary @- "http://hermes-arr-repair.ai.svc.cluster.local:9089/sonarr"; then
+        printf "%s - Cannot send event to Hermes\n" "$(date)" >&2
+    fi
 fi

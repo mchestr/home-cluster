@@ -164,6 +164,32 @@ spec:
                 memory: 64Mi
               limits:
                 memory: 256Mi
+          arr-repair:
+            image: *hermesImage
+            command: ["/opt/hermes/.venv/bin/python", "/arr-repair/arr-repair.py"]
+            env:
+              PYTHONDONTWRITEBYTECODE: "1"
+              SSL_CERT_FILE: /signal-trust/ca-certificates.pem
+            envFrom:
+              - secretRef:
+                  name: hermes-arr-secret
+            securityContext: *initSecurityContext
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: &arrRepairPort 9089
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+            resources:
+              requests:
+                cpu: 25m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
 
     defaultPodOptions:
       automountServiceAccountToken: false
@@ -186,6 +212,12 @@ spec:
         ports:
           http:
             port: 9088
+      arr-repair:
+        controller: *app
+        forceRename: hermes-arr-repair
+        ports:
+          http:
+            port: *arrRepairPort
 
     route:
       app:
@@ -228,6 +260,20 @@ spec:
               - ports:
                   - port: "9088"
                     protocol: TCP
+          - fromEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: media
+                  k8s:app.kubernetes.io/name: sonarr
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: media
+                  k8s:app.kubernetes.io/name: radarr
+            toPorts:
+              - ports: &arrRepairPorts
+                  - port: "9089"
+                    protocol: TCP
+          - fromEntities: [host]
+            toPorts:
+              - ports: *arrRepairPorts
 
     persistence:
       data:
@@ -242,6 +288,17 @@ spec:
                 subPath: cron
               - path: /opt/data/alertmanager-inbox
                 subPath: alertmanager-inbox
+            arr-repair:
+              - path: /opt/data/arr-repair
+                subPath: arr-repair
+      arr-repair-script:
+        type: configMap
+        name: hermes-arr-repair
+        advancedMounts:
+          hermes:
+            arr-repair:
+              - path: /arr-repair
+                readOnly: true
       alert-relay:
         type: emptyDir
         advancedMounts:
@@ -354,9 +411,10 @@ spec:
                 mode: 0440
         advancedMounts:
           hermes:
-            app:
+            app: &signalConfigMount
               - path: /etc/hermes-signal
                 readOnly: true
+            arr-repair: *signalConfigMount
       signal-tls:
         type: custom
         volumeSpec:
@@ -376,9 +434,10 @@ spec:
           hermes:
             signal-trust:
               - path: /signal-trust
-            app:
+            app: &signalTrustMount
               - path: /signal-trust
                 readOnly: true
+            arr-repair: *signalTrustMount
       tmp:
         type: emptyDir
         advancedMounts:
