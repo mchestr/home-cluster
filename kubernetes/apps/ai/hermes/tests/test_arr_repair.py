@@ -12,6 +12,8 @@ repair = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(repair)
 
 DOWNLOAD = "FixtureDownload42"
+EVENT = "2f220b85-bf93-461c-9d44-5b1c93c54d30"
+NEXT_EVENT = "3d43813e-30a9-4d6d-a906-b8a97cc2aa59"
 FOLDER = "/data/downloads/torrents/complete/sonarr/Release"
 VIDEO = f"{FOLDER}/release.mkv"
 
@@ -24,7 +26,7 @@ class RepairTests(unittest.TestCase):
         state.start()
         self.addCleanup(state.stop)
         repair.initialize()
-        repair.admit("sonarr", DOWNLOAD)
+        repair.admit("sonarr", DOWNLOAD, EVENT)
         self.arr = Mock()
         self.row = {
             "id": 45,
@@ -51,11 +53,18 @@ class RepairTests(unittest.TestCase):
             return db.execute("SELECT * FROM alerts").fetchone()
 
     def test_repeated_alert_does_not_enqueue_twice(self):
-        self.assertTrue(repair.admit("sonarr", DOWNLOAD.lower()))
+        self.assertTrue(repair.admit("sonarr", DOWNLOAD.lower(), EVENT))
         with closing(repair.database()) as db:
             self.assertEqual(1, db.execute("SELECT count(*) FROM alerts").fetchone()[0])
 
-    def test_blocklist_when_all_samples_have_grab_history(self):
+    def test_new_alert_for_completed_download_is_inspected_again(self):
+        repair.update(self.job(), "done")
+        repair.admit("sonarr", DOWNLOAD, EVENT)
+        self.assertEqual("done", self.job()["state"])
+        repair.admit("sonarr", DOWNLOAD, NEXT_EVENT)
+        self.assertEqual("inspect", self.job()["state"])
+
+    def test_blocklist_when_sample_and_search_checks_pass(self):
         repair.inspect(self.arr, self.job())
         self.arr.blocklist.assert_called_once_with(self.row)
         self.assertEqual("verify-blocklist", self.job()["state"])
@@ -111,7 +120,7 @@ class RepairTests(unittest.TestCase):
 
 class SampleEvidenceTests(unittest.TestCase):
     def setUp(self):
-        patcher = patch.dict(repair.os.environ, {"RADARR_API_KEY": "fixture"})
+        patcher = patch.dict(repair.os.environ, {"RADARR_API_KEY": "fixture", "RADARR_HERMES_KEY": "relay"})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.arr = repair.Arr("radarr")
@@ -126,6 +135,28 @@ class SampleEvidenceTests(unittest.TestCase):
         self.assertTrue(self.arr.sample_only({"downloadId": DOWNLOAD}, repair.PurePosixPath(FOLDER), "folder"))
         self.disk.append({"path": f"{FOLDER}/movie.mkv"})
         self.assertFalse(self.arr.sample_only({"downloadId": DOWNLOAD}, repair.PurePosixPath(FOLDER), "folder"))
+
+    def test_replacement_search_requires_grab_and_a_matching_indexer(self):
+        history = [{"eventType": "grabbed", "movieId": 1}]
+        indexers = [{"enableAutomaticSearch": True, "tags": [4]}]
+        tags = [4]
+        self.arr.call = Mock(side_effect=lambda route, *_args: {
+            "config/downloadclient": {
+                "autoRedownloadFailed": True, "autoRedownloadFailedFromInteractiveSearch": True,
+            },
+            "history": {"records": history},
+            "indexer": indexers,
+            "movie/1": {"tags": tags},
+        }[route])
+        row = {"downloadId": DOWNLOAD, "movieId": 1}
+        self.assertTrue(self.arr.can_search(row))
+        tags.clear()
+        self.assertFalse(self.arr.can_search(row))
+        indexers[:] = [{"enableAutomaticSearch": False, "tags": []}]
+        self.assertFalse(self.arr.can_search(row))
+        indexers[0]["enableAutomaticSearch"] = True
+        history.clear()
+        self.assertFalse(self.arr.can_search(row))
 
     def test_sample_and_archive_go_to_review(self):
         self.listing["files"].append({"path": f"{FOLDER}/movie.rar"})

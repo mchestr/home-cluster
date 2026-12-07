@@ -22,6 +22,8 @@ from urllib.parse import urlencode, urlsplit
 APPS = {"sonarr": 8989, "radarr": 7878}
 STATE = Path("/opt/data/arr-repair/alerts.sqlite3")
 SIGNAL_ENV = Path("/etc/hermes-signal/.env")
+RELAY_TLS = Path("/arr-repair-tls")
+EVENT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 DOWNLOAD_ROOT = PurePosixPath("/data/downloads")
 TERMINAL_EVENTS = {"downloadFolderImported", "downloadFailed"}
 SUMMARY_TITLES = {
@@ -60,6 +62,7 @@ class Arr:
     def __init__(self, name):
         self.name = name
         self.key = os.environ[f"{name.upper()}_API_KEY"]
+        self.relay_key = os.environ[f"{name.upper()}_HERMES_KEY"]
 
     def call(self, route, params=None, method="GET", body=None):
         query = f"?{urlencode(params)}" if params else ""
@@ -149,15 +152,20 @@ class Arr:
         # A grab in history gives failed download handling the original release
         # and its movie or episodes. A manually added torrent may lack this.
         media_key = "seriesId" if self.name == "sonarr" else "movieId"
+        if not row.get(media_key):
+            return False
         history = self.history(row["downloadId"])
-        return (
-            bool(row.get(media_key))
-            and not any(item["eventType"] in TERMINAL_EVENTS for item in history)
-            and any(
-                item["eventType"] == "grabbed" and item.get(media_key) == row[media_key]
-                for item in history
-            )
-        )
+        if any(item["eventType"] in TERMINAL_EVENTS for item in history) or not any(
+            item["eventType"] == "grabbed" and item.get(media_key) == row[media_key]
+            for item in history
+        ):
+            return False
+        indexers = [item for item in self.call("indexer") if item.get("enableAutomaticSearch")]
+        if any(item.get("tags") == [] for item in indexers):
+            return True
+        resource = "series" if self.name == "sonarr" else "movie"
+        tags = set(self.call(f"{resource}/{row[media_key]}")["tags"])
+        return any(tags.intersection(item["tags"]) for item in indexers)
 
     def blocklist(self, row):
         self.call(f"queue/{row['id']}", {
@@ -194,23 +202,42 @@ def initialize():
                 PRIMARY KEY (app, download_id)
             )
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS deliveries (
+                app TEXT NOT NULL,
+                event_id TEXT NOT NULL,
+                created REAL NOT NULL,
+                PRIMARY KEY (app, event_id)
+            )
+        """)
 
 
-def admit(app, download_id):
+def admit(app, download_id, event_id):
     now = time()
     with closing(database()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM alerts WHERE state = 'done' AND due < ?", (now - RETENTION,))
+        db.execute("DELETE FROM deliveries WHERE created < ?", (now - RETENTION,))
         if db.execute(
-            "SELECT 1 FROM alerts WHERE app = ? AND download_id = ?", (app, download_id)
+            "SELECT 1 FROM deliveries WHERE app = ? AND event_id = ?", (app, event_id)
         ).fetchone():
             return True
-        if db.execute("SELECT count(*) FROM alerts WHERE state != 'done'").fetchone()[0] >= MAX_ACTIVE:
-            return False
-        db.execute(
-            "INSERT INTO alerts (app, download_id, created, due) VALUES (?, ?, ?, ?)",
-            (app, download_id, now, now + 10),
-        )
+        job = db.execute(
+            "SELECT state FROM alerts WHERE app = ? AND download_id = ?", (app, download_id)
+        ).fetchone()
+        if job is None or job["state"] == "done":
+            if db.execute("SELECT count(*) FROM alerts WHERE state != 'done'").fetchone()[0] >= MAX_ACTIVE:
+                return False
+            db.execute(
+                """
+                INSERT INTO alerts (app, download_id, created, due) VALUES (?, ?, ?, ?)
+                ON CONFLICT (app, download_id) DO UPDATE SET
+                    created = excluded.created, due = excluded.due, state = 'inspect',
+                    title = '', note = '', path = '', action_at = NULL
+                """,
+                (app, download_id, now, now + 10),
+            )
+        db.execute("INSERT INTO deliveries (app, event_id, created) VALUES (?, ?, ?)", (app, event_id, now))
     return True
 
 
@@ -233,17 +260,22 @@ def clean_title(value):
 
 
 def notify_review(job):
-    raw_url = next(
+    raw_url = next((
         line.partition("=")[2] for line in SIGNAL_ENV.read_text().splitlines()
         if line.startswith("SIGNAL_HTTP_URL=")
-    )
+    ), "")
     url = urlsplit(raw_url)
     if url.scheme != "https" or url.hostname != "signal-cli.ai.svc.cluster.local":
         raise ValueError("Unexpected Signal RPC host")
     account = os.environ["HERMES_1PASS_SIGNAL_ACCOUNT"].strip()
-    recipients = [item.strip() for item in os.environ["HERMES_1PASS_SIGNAL_ALLOWED_USERS"].split(",")]
-    if not account or len(recipients) != 1 or not recipients[0]:
-        raise ValueError("Signal needs one operator")
+    allowed = {
+        item.strip() for item in os.environ["HERMES_1PASS_SIGNAL_ALLOWED_USERS"].split(",") if item.strip()
+    }
+    recipient = os.environ.get("ARR_REVIEW_RECIPIENT", "").strip()
+    if not recipient and len(allowed) == 1:
+        recipient = next(iter(allowed))
+    if not account or recipient not in allowed:
+        raise ValueError("Signal needs one approved operator")
     auth = base64.b64encode(f"{url.username}:{url.password}".encode()).decode()
     host = job["app"]
     reference = hashlib.sha256(f"{host}:{job['download_id'].casefold()}".encode()).hexdigest()[:8]
@@ -258,7 +290,7 @@ def notify_review(job):
     )
     reply = request(connection, "POST", "/api/v1/rpc", {"Authorization": f"Basic {auth}"}, {
         "jsonrpc": "2.0", "id": reference, "method": "send",
-        "params": {"account": account, "recipient": recipients, "message": message},
+        "params": {"account": account, "recipient": [recipient], "message": message},
     })
     results = (reply.get("result") or {}).get("results", [])
     if reply.get("id") != reference or "error" in reply or not any(
@@ -429,21 +461,23 @@ class Receiver(BaseHTTPRequestHandler):
         if app not in self.server.apps:
             self.reply(404)
             return
-        provided = self.headers.get("X-Api-Key", "").encode()
-        if not hmac.compare_digest(provided, self.server.apps[app].key.encode()):
+        provided = self.headers.get("X-Hermes-Key", "").encode()
+        if not hmac.compare_digest(provided, self.server.apps[app].relay_key.encode()):
             self.reply(401)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             data = json.loads(self.rfile.read(length)) if 0 < length <= 512 else None
-            download_id = data["downloadId"]
-            if set(data) != {"downloadId"} or not DOWNLOAD_ID.fullmatch(download_id):
-                raise ValueError("Invalid download ID")
+            download_id, event_id = data["downloadId"], data["eventId"]
+            if set(data) != {"downloadId", "eventId"} or not (
+                DOWNLOAD_ID.fullmatch(download_id) and EVENT_ID.fullmatch(event_id)
+            ):
+                raise ValueError("Invalid alert")
         except (ValueError, TypeError, KeyError, OSError):
             self.reply(400)
             return
         try:
-            self.reply(202 if admit(app, download_id) else 503)
+            self.reply(202 if admit(app, download_id, event_id) else 503)
         except sqlite3.Error:
             logging.error("Could not save %s import alert", app)
             self.reply(503)
@@ -452,11 +486,14 @@ class Receiver(BaseHTTPRequestHandler):
 def main():
     logging.basicConfig(level=logging.INFO)
     apps = {name: Arr(name) for name in APPS}
-    if not all(arr.key for arr in apps.values()):
-        raise ValueError("Missing Arr API key")
+    if not all(arr.key and arr.relay_key for arr in apps.values()):
+        raise ValueError("Missing Arr API or webhook key")
     initialize()
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(RELAY_TLS / "tls.crt", RELAY_TLS / "tls.key")
     with HTTPServer(("0.0.0.0", 9089), Receiver) as server:
         server.apps = apps
+        server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         Thread(target=server.serve_forever, daemon=True).start()
         process_jobs(apps)
 

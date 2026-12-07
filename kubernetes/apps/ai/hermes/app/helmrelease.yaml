@@ -182,6 +182,7 @@ spec:
                   httpGet:
                     path: /health
                     port: &arrRepairPort 9089
+                    scheme: HTTPS
                   periodSeconds: 10
                   timeoutSeconds: 2
             resources:
@@ -298,6 +299,17 @@ spec:
           hermes:
             arr-repair:
               - path: /arr-repair
+                readOnly: true
+      arr-repair-tls:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: hermes-arr-repair-tls
+            defaultMode: 0440
+        advancedMounts:
+          hermes:
+            arr-repair:
+              - path: /arr-repair-tls
                 readOnly: true
       alert-relay:
         type: emptyDir
