@@ -31,6 +31,15 @@ prefix_rule(
     not_match = ["flux get hr"],
 )
 
+# A namespace value can hide the verb from a prefix rule.
+prefix_rule(
+    pattern = [tool("flux"), ["-n", "--namespace"]],
+    decision = "prompt",
+    justification = "The namespace precedes the verb. For status checks, use flux get RESOURCE -n NAMESPACE.",
+    match = ["flux -n actions-runner-system reconcile hr home-cluster-runner", "flux --namespace ai reconcile ks codex"],
+    not_match = ["flux get ks -n ai"],
+)
+
 prefix_rule(
     pattern = [tool("helm"), ["install", "upgrade", "uninstall", "rollback", "delete"]],
     decision = "prompt",
