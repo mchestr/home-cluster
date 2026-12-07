@@ -16,12 +16,31 @@ command = "npx"
 args = ["-y", "--ignore-scripts", "kubernetes-mcp-server@${KUBERNETES_MCP_SERVER_VERSION}", "--config", "/scripts/kubernetes-mcp-server.toml"]
 env_vars = ["KUBECONFIG"]
 default_tools_approval_mode = "prompt"
+# Only these tools can skip approval when the server marks them read-only.
+tools.api_resources_list.approval_mode = "writes"
+tools.events_list.approval_mode = "writes"
+tools.namespaces_list.approval_mode = "writes"
+tools.nodes_log.approval_mode = "writes"
+tools.nodes_stats_summary.approval_mode = "writes"
+tools.nodes_top.approval_mode = "writes"
+tools.pods_get.approval_mode = "writes"
+tools.pods_list.approval_mode = "writes"
+tools.pods_list_in_namespace.approval_mode = "writes"
+tools.pods_log.approval_mode = "writes"
+tools.pods_top.approval_mode = "writes"
 
 [mcp_servers.flux-operator]
 command = "flux-operator-mcp"
 args = ["serve", "--read-only"]
 env_vars = ["KUBECONFIG"]
 default_tools_approval_mode = "prompt"
+tools.get_flux_instance.approval_mode = "writes"
+tools.get_kubernetes_api_versions.approval_mode = "writes"
+tools.get_kubernetes_events.approval_mode = "writes"
+tools.get_kubernetes_logs.approval_mode = "writes"
+tools.get_kubernetes_metrics.approval_mode = "writes"
+tools.read_flux_doc.approval_mode = "writes"
+tools.search_flux_docs.approval_mode = "writes"
 
 [mcp_servers.memini]
 url = "http://memini.ai.svc.cluster.local:8080/mcp"

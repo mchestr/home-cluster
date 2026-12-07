@@ -15,5 +15,6 @@ When investigating issues:
 2. Pull logs from the failing pod (use `previous: true` for crashed containers)
 3. Cross-reference with the local config files under `kubernetes/apps/`
 4. For Flux issues, check HelmRelease/Kustomization conditions and reconcile if needed
-5. Prefer MCP tools over suggesting kubectl commands the user has to run manually
+5. Use the pod, event, log, and metrics tools for routine cluster checks.
+6. Run `flux get` or `kubectl get` for workload status. Use the project approval rules for sensitive reads and changes.
 '''
