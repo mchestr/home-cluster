@@ -19,7 +19,7 @@ External-DNS publishes eligible HTTPRoute hostnames from both gateways to UniFi 
 
 External-DNS publishes HTTPRoute hostnames to Cloudflare only for `envoy-external`. It also publishes the tunnel CNAMEs from a `DNSEndpoint` resource. Cloudflare sends internet requests through the tunnel to external Envoy. Each gateway routes requests by hostname. [UniFi DNS configuration](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/networking/external-dns/unifi/helmrelease.yaml) · [Cloudflare DNS configuration](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/networking/external-dns/cloudflare/helmrelease.yaml)
 
-Internal Envoy uses the `internal-secure` policy. It denies a request if Authelia rejects it or cannot respond. Authelia requires two factors for the `admin` group under its default rule. The `media` group can use one factor for Sonarr, Radarr, SABnzbd and qBittorrent.
+Internal Envoy uses the `internal-secure` policy. It denies a request if Authelia rejects it or cannot respond. The `media` group can use one factor for Sonarr, Radarr, SABnzbd and qBittorrent. Authelia requires two factors for the `admin` group when no app-specific rule applies to a request for `*.chestr.dev`.
 
 App-specific rules permit selected requests, including requests that use the app’s own login. Authelia denies other unmatched requests to `*.chestr.dev`. Apps on external Envoy handle their own login. [Authelia access rules](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/default/authelia/app/resources/configuration.yaml) · [Gateway comparison](faq.md#how-do-the-envoy-gateways-differ) · [Deployment rules](application-deployment.md#choosing-a-gateway)
 
