@@ -1,5 +1,6 @@
 """Normalize Alertmanager notifications and collect read-only Kubernetes evidence."""
 
+import hashlib
 import http.client
 import json
 import os
@@ -89,7 +90,7 @@ def _request_timed_out(_signal, _frame):
 
 def _get_json(connection, path, headers=None):
     """Read a single JSON response without redirects or proxy settings."""
-    # The collector runs in the main thread of a dedicated Linux cron subprocess.
+    # The collector installs this deadline in its own process.
     # The socket timeout alone lets a slow stream of headers postpone the deadline.
     previous_handler = signal.signal(signal.SIGALRM, _request_timed_out)
     try:
@@ -142,10 +143,11 @@ def _timestamp(value):
 BATCH_ID = re.compile(r"[a-f0-9]{32}")
 BATCH_SIZE = 6
 MAX_BATCH_BYTES = 64 * 1024
-# Hermes strips no_mcp after it prevents automatic addition of other servers.
-TRIAGE_TOOLSETS = ("mcp-flux-alerts", "skills", "no_mcp")
-TRIAGE_SKILL = "alertmanager-triage"
-ARR_TRIAGE_SKILL = "arr-queue-repair"
+
+
+def incident_id(alert, revision=""):
+    occurrence = [alert["fingerprint"], alert["startsAt"], revision]
+    return hashlib.sha256(json.dumps(occurrence, separators=(",", ":")).encode()).hexdigest()[:32]
 
 
 def normalize_notifications(payload):

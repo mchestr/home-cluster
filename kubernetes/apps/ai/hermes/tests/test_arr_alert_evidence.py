@@ -1,6 +1,4 @@
 import hashlib
-import importlib.util
-import json
 import sqlite3
 import sys
 import tempfile
@@ -18,9 +16,6 @@ import arr_alert_evidence as evidence
 from alertmanager_evidence import normalize_notifications
 
 
-spec = importlib.util.spec_from_file_location("arr_test_alertmanager_receiver", RESOURCES / "alertmanager-receiver.py")
-receiver = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(receiver)
 START = "2026-12-06T20:16:23.123456789Z"
 ACTIVE = {"status": "active"}
 
@@ -160,110 +155,17 @@ class ArrReviewEvidenceTest(ArrReviewFixture, unittest.TestCase):
 
 
 class ArrDeliveryRevisionTest(ArrReviewFixture, unittest.TestCase):
-    def setUp(self):
-        super().setUp()
-        self.alert = {
-            "labels": {**alert_labels(), "severity": "critical"},
-            "fingerprint": "abcdef9876543210",
-            "startsAt": START,
-        }
-        self.inbox = Path(self.directory) / "inbox"
-        self.receipts = self.enterContext(closing(receiver.open_inbox(self.inbox)))
-
-    def record(self):
-        return receiver.record_notifications(self.receipts, [self.alert], "model")
-
-    def test_initial_receipt_can_show_a_review_found_after_admission(self):
-        initial, = self.record()
-        self.add("sonarr", "fixture-id")
-        preferred = evidence.preferred_reviews(self.inbox, initial, self.alert)
-        result = evidence.collect_arr_review(self.alert["labels"], START, ACTIVE, preferred)
-        self.assertEqual(result["reviewCount"], 1)
-        self.assertEqual(self.record(), [initial])
-        self.assertEqual(self.receipts.execute("SELECT count(*) FROM batches").fetchone()[0], 1)
-        saved, = evidence.preferred_reviews(self.inbox, initial, self.alert)
-        self.assertEqual(evidence.review_revisions(self.alert), (saved,))
-
-        self.write("UPDATE alerts SET note = ?", ("A different blocker.",))
-        result = evidence.collect_arr_review(self.alert["labels"], START, ACTIVE, preferred)
-        self.assertNotIn("cases", result)
-        later, = self.record()
-        self.assertNotEqual(later, initial)
-
-    def test_initial_binding_does_not_take_revisions_already_assigned_to_a_followup(self):
-        initial, = self.record()
-        preferred = evidence.preferred_reviews(self.inbox, initial, self.alert)
-        self.add("sonarr", "first", title="Assigned to follow-up")
-        followup, = self.record()
-        self.assertNotEqual(followup, initial)
-        self.add("sonarr", "second", title="Reported by initial brief")
-
-        initial_report = evidence.collect_arr_review(self.alert["labels"], START, ACTIVE, preferred)
-        followup_report = evidence.collect_arr_review(
-            self.alert["labels"], START, ACTIVE,
-            evidence.preferred_reviews(self.inbox, followup, self.alert),
-        )
-        self.assertEqual([case["title"] for case in initial_report["cases"]], ["Reported by initial brief"])
-        self.assertEqual([case["title"] for case in followup_report["cases"]], ["Assigned to follow-up"])
-        self.assertCountEqual(self.record(), [initial, followup])
-        self.assertEqual(self.receipts.execute("SELECT count(*) FROM batches").fetchone()[0], 2)
-
-    def test_inactive_alert_does_not_bind_an_initial_snapshot(self):
-        initial, = self.record()
-        self.add("sonarr", "fixture-id")
-        preferred = evidence.preferred_reviews(self.inbox, initial, self.alert)
-        with patch.object(evidence, "_bind_empty_receipt") as bind:
-            result = evidence.collect_arr_review(self.alert["labels"], START, {"status": "suppressed"}, preferred)
-        bind.assert_not_called()
-        self.assertEqual(result["status"], "unknown")
-        later, = self.record()
-        self.assertNotEqual(later, initial)
-
-    def test_failed_initial_binding_leaves_the_case_available_for_the_next_webhook(self):
-        initial, = self.record()
-        self.add("sonarr", "fixture-id")
-        preferred = evidence.preferred_reviews(self.inbox, initial, self.alert)
-        with patch.object(evidence, "_bind_empty_receipt", side_effect=sqlite3.OperationalError):
-            result = evidence.collect_arr_review(self.alert["labels"], START, ACTIVE, preferred)
-        self.assertEqual(result["status"], "unknown")
-        self.assertNotIn("cases", result)
-        later, = self.record()
-        self.assertNotEqual(later, initial)
-
-    def test_late_and_changed_cases_create_exactly_one_followup(self):
-        initial, = self.record()
-        self.assertEqual(self.record(), [initial])
-        self.add("sonarr", "fixture-id")
-        review, = self.record()
-        self.assertNotEqual(review, initial)
-        self.assertEqual(self.record(), [review])
-
-        self.add("sonarr", "fixture-two", title="New release")
-        known, followup = self.record()
-        self.assertEqual(known, review)
-        self.assertNotEqual(followup, review)
-        stored = self.receipts.execute("SELECT alerts_json FROM batches WHERE id = ?", (followup,)).fetchone()[0]
-        self.assertEqual(json.loads(stored), [self.alert])
-
-        preferred = evidence.preferred_reviews(self.inbox, followup, self.alert)
-        report = evidence.collect_arr_review(self.alert["labels"], START, ACTIVE, preferred)
-        self.assertEqual([case["title"] for case in report["cases"]], ["New release"])
-
-        self.write("DELETE FROM alerts WHERE download_id = ?", ("fixture-two",))
-        self.assertEqual(self.record(), [review])
-        self.write("UPDATE alerts SET note = ?", ("A new blocker.",))
-        changed, = self.record()
-        self.assertNotEqual(changed, review)
-        self.assertEqual(self.record(), [changed])
-        self.assertEqual(self.receipts.execute("SELECT count(*) FROM batches").fetchone()[0], 4)
-
-    def test_cutover_allows_a_new_arr_aware_receipt_but_database_outage_does_not_replay(self):
-        with patch.object(receiver, "queue_alert_app", return_value=None):
-            old, = self.record()
-        self.add("sonarr", "fixture-id")
-        arr, = self.record()
-        self.assertNotEqual(arr, old)
-        self.assertEqual(self.record(), [arr])
-        with patch.object(evidence, "DATABASE", Path(self.directory) / "missing.sqlite3"):
-            self.assertEqual(self.record(), [arr])
-        self.assertEqual(self.receipts.execute("SELECT count(*) FROM batches").fetchone()[0], 2)
+    def test_each_review_revision_selects_only_its_current_case(self):
+        alert = {"labels": alert_labels(), "startsAt": START}
+        self.add("sonarr", "download-a")
+        first, = evidence.review_revisions(alert)
+        self.add("sonarr", "download-b", title="Second release")
+        overview = evidence.collect_arr_review(alert["labels"], START, ACTIVE, ())
+        self.assertEqual(overview["reviewCount"], 2)
+        self.assertNotIn("cases", overview)
+        _, second = evidence.review_revisions(alert)
+        result = evidence.collect_arr_review(alert["labels"], START, ACTIVE, {second})
+        self.assertEqual([case["title"] for case in result["cases"]], ["Second release"])
+        self.write("UPDATE alerts SET note = ? WHERE download_id = ?", ("Changed blocker", "download-a"))
+        self.assertNotIn(first, evidence.review_revisions(alert))
+        self.assertNotIn("cases", evidence.collect_arr_review(alert["labels"], START, ACTIVE, {first}))
