@@ -257,6 +257,9 @@ spec:
                 subPath: cron
               - path: /opt/data/alertmanager-inbox
                 subPath: alertmanager-inbox
+              - path: /opt/data/arr-repair
+                subPath: arr-repair
+                readOnly: true
             arr-repair:
               - path: /opt/data/arr-repair
                 subPath: arr-repair

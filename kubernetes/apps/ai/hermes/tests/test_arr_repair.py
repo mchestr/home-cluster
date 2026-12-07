@@ -33,6 +33,7 @@ class RepairTests(unittest.TestCase):
         repair.admit("sonarr", DOWNLOAD, EVENT)
         self.arr = Mock()
         self.arr.name = "sonarr"
+        self.arr.queue_alert_active.return_value = True
         self.row = {
             "id": 45,
             "seriesId": 7,
@@ -105,6 +106,11 @@ class RepairTests(unittest.TestCase):
         with closing(repair.database()) as db:
             self.assertEqual(1, db.execute("SELECT count(*) FROM alerts").fetchone()[0])
 
+    def test_one_apps_pending_jobs_do_not_prevent_other_app_admission(self):
+        with patch.object(repair, "MAX_ACTIVE", 1):
+            self.assertFalse(repair.admit("sonarr", "second-download", NEXT_EVENT))
+            self.assertTrue(repair.admit("radarr", "second-download", NEXT_EVENT))
+
     def test_new_alert_for_completed_download_is_inspected_again(self):
         repair.update(self.job(), "done")
         repair.admit("sonarr", DOWNLOAD, EVENT)
@@ -123,6 +129,22 @@ class RepairTests(unittest.TestCase):
         self.arr.blocklist.assert_not_called()
         self.arr.retry_import.assert_not_called()
         self.assertEqual("review", self.job()["state"])
+
+    def test_silence_during_inspection_prevents_blocklist(self):
+        self.arr.queue_alert_active.return_value = False
+        repair.inspect(self.arr, self.job())
+        self.assertEqual("inspect", self.job()["state"])
+        self.arr.blocklist.assert_not_called()
+
+    def test_silence_during_inspection_prevents_retry(self):
+        self.row["statusMessages"] = [
+            {"title": "Example release", "messages": [f"No files found are eligible for import in {FOLDER}"]}
+        ]
+        self.arr.import_candidates.return_value = [self.approved_video()]
+        self.arr.queue_alert_active.return_value = False
+        repair.inspect(self.arr, self.job())
+        self.assertEqual("inspect", self.job()["state"])
+        self.arr.retry_import.assert_not_called()
 
     def test_do_not_blocklist_if_queue_changes_during_checks(self):
         self.arr.queue.side_effect = [[self.row], []]

@@ -1,16 +1,22 @@
 """Read active import review receipts for an existing Arr queue alert."""
 
 import hashlib
+import json
 import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from time import time
+
+from alertmanager_evidence import _timestamp
 
 
 ALERT_APPS = {"SonarrQueueNotEmpty": "sonarr", "RadarrQueueNotEmpty": "radarr"}
 DATABASE = Path("/opt/data/arr-repair/alerts.sqlite3")
 MAX_REVIEWS = 256
 MAX_CASES = 3
+REVIEW_FRESHNESS_SECONDS = 5 * 60
+ARR_RECEIPT_SEPARATOR = "/arr/"
 QUEUE_URLS = {
     "sonarr": "https://sonarr.chestr.dev/activity/queue",
     "radarr": "https://radarr.chestr.dev/activity/queue",
@@ -37,10 +43,84 @@ def _message_text(value, download_id, limit):
     return " ".join(value.split())[:limit].strip()
 
 
-def collect_arr_review(labels):
-    alert_name = labels.get("alertname")
-    app = ALERT_APPS.get(alert_name) if isinstance(alert_name, str) else None
-    if not app or labels.get("app") != app or labels.get("namespace") != "media":
+def queue_alert_app(labels):
+    name = labels.get("alertname")
+    app = ALERT_APPS.get(name) if isinstance(name, str) else None
+    return app if app and labels.get("app") == app and labels.get("namespace") == "media" else None
+
+
+def _read_reviews(app, starts_at):
+    started = _timestamp(starts_at)
+    if started is None:
+        return [], "Invalid Arr queue alert start time."
+    now = time()
+    fresh_since = max(started.timestamp(), now - REVIEW_FRESHNESS_SECONDS)
+    try:
+        with closing(sqlite3.connect(f"{DATABASE.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
+            rows = db.execute(
+                "SELECT download_id, created, due, substr(title, 1, 512), substr(note, 1, 512) "
+                "FROM alerts WHERE app = ? AND state = 'review' ORDER BY created, download_id LIMIT ?",
+                (app, MAX_REVIEWS + 1),
+            ).fetchall()
+    except sqlite3.Error:
+        return [], "The Arr review database could not be read."
+
+    if len(rows) > MAX_REVIEWS or any(
+        not isinstance(row[0], str) or not row[0]
+        or not isinstance(row[1], (int, float)) or not isinstance(row[2], (int, float))
+        for row in rows
+    ):
+        return [], "The Arr review result was incomplete."
+
+    reviews = []
+    for download_id, created, checked_at, title, note in rows:
+        if not fresh_since <= checked_at <= now:
+            continue
+        finding = _message_text(note, download_id, 370) or "Check this download in the queue before changing it."
+        identity = (app, download_id.casefold(), created, finding)
+        token = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+        reviews.append((token, {
+            "case": _case_name(app, download_id),
+            "title": _message_text(title, download_id, 160),
+            "finding": finding,
+        }))
+    if rows and not reviews:
+        return [], "The worker has not recently refreshed an Arr review for this queue alert."
+    return reviews, None
+
+
+def review_revisions(alert):
+    """Return private, stable revision keys for the current alert receipt."""
+    app = queue_alert_app(alert["labels"])
+    if not app:
+        return ()
+    reviews, _ = _read_reviews(app, alert["startsAt"])
+    return tuple(token for token, _ in reviews)
+
+
+def preferred_reviews(inbox, batch_id, alert):
+    """Return revision keys delivered in this job, or None for old jobs."""
+    if not queue_alert_app(alert["labels"]):
+        return None
+    prefix = alert["startsAt"] + ARR_RECEIPT_SEPARATOR
+    database = inbox / "receipts.sqlite3"
+    try:
+        with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
+            rows = db.execute(
+                "SELECT starts_at FROM occurrences WHERE batch_id = ? AND fingerprint = ? "
+                "AND starts_at >= ? AND starts_at < ? LIMIT ?",
+                (batch_id, alert["fingerprint"], prefix, prefix + "g", MAX_REVIEWS + 1),
+            ).fetchall()
+    except sqlite3.Error:
+        return None
+    if not rows or len(rows) > MAX_REVIEWS:
+        return None
+    return {receipt[len(prefix):] for receipt, in rows}
+
+
+def collect_arr_review(labels, starts_at, state, preferred=None):
+    app = queue_alert_app(labels)
+    if not app:
         return {"status": "unknown", "error": "Invalid Arr queue alert identity."}
 
     context = {
@@ -48,29 +128,22 @@ def collect_arr_review(labels):
         "queue": QUEUE_URLS[app],
         "scope": "The queue was nonempty for 60 minutes. This does not establish the age or status of any particular download.",
     }
-    try:
-        with closing(sqlite3.connect(f"{DATABASE.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
-            rows = db.execute(
-                "SELECT download_id, substr(title, 1, 512), substr(note, 1, 512) "
-                "FROM alerts WHERE app = ? AND state = 'review' ORDER BY created, download_id LIMIT ?",
-                (app, MAX_REVIEWS + 1),
-            ).fetchall()
-    except sqlite3.Error:
-        return {**context, "status": "unknown", "error": "The Arr review database could not be read."}
-
-    if len(rows) > MAX_REVIEWS or any(not isinstance(row[0], str) or not row[0] for row in rows):
-        return {**context, "status": "unknown", "error": "The Arr review result was incomplete."}
-    if not rows:
+    if state.get("status") != "active" or state.get("silenced") or state.get("inhibited"):
+        return {
+            **context, "status": "unknown",
+            "error": "Alertmanager did not confirm this queue alert is currently active. The import outcome is unknown.",
+        }
+    reviews, error = _read_reviews(app, starts_at)
+    if error:
+        return {**context, "status": "unknown", "error": error}
+    cases = [review for token, review in reviews if preferred is None or token in preferred]
+    if not cases:
+        finding = "Hermes has no active review receipt for this app." if not reviews else (
+            "No current review matches the cases saved for this brief."
+        )
         return {
             **context, "status": "no recorded review",
-            "finding": "Hermes has no active review receipt for this app. The status of any import remains unknown.",
+            "finding": f"{finding} The status of any import remains unknown.",
         }
 
-    cases = []
-    for download_id, title, note in rows[:MAX_CASES]:
-        cases.append({
-            "case": _case_name(app, download_id),
-            "title": _message_text(title, download_id, 160),
-            "finding": _message_text(note, download_id, 370) or "Check this download in the queue before changing it.",
-        })
-    return {**context, "status": "review", "reviewCount": len(rows), "cases": cases}
+    return {**context, "status": "review", "reviewCount": len(cases), "cases": cases[:MAX_CASES]}

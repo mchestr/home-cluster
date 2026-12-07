@@ -185,6 +185,9 @@ class Arr:
         newest = max(datetime.fromisoformat(date).timestamp() for date in dates)
         return newest + TITLE_WAIT
 
+    def queue_alert_active(self):
+        return self.name in active_queue_apps()
+
     def blocklist(self, row):
         self.call(f"queue/{row['id']}", {
             "removeFromClient": "false", "blocklist": "true",
@@ -248,7 +251,10 @@ def admit(app, download_id, event_id):
             "SELECT state FROM alerts WHERE app = ? AND download_id = ?", (app, download_id)
         ).fetchone()
         if job is None or job["state"] == "done":
-            if db.execute("SELECT count(*) FROM alerts WHERE state != 'done'").fetchone()[0] >= MAX_ACTIVE:
+            active_count = db.execute(
+                "SELECT count(*) FROM alerts WHERE app = ? AND state != 'done'", (app,)
+            ).fetchone()[0]
+            if active_count >= MAX_ACTIVE:
                 return False
             db.execute(
                 """
@@ -364,6 +370,9 @@ def matched_candidates(app, rows, videos, candidates):
 
 
 def retry_import(arr, job, title):
+    if not arr.queue_alert_active():
+        update(job, "inspect", RECHECK, title=title)
+        return
     update(job, "verify-retry", RECHECK, title=title, action_at=time())
     arr.retry_import()
 
@@ -515,7 +524,7 @@ def inspect(arr, job):
     if problem:
         review(job, f"All {len(videos)} video files are samples. {problem} Do you want me to check replacement options?", title)
         return
-    if arr.queue(job["download_id"]) != rows:
+    if arr.queue(job["download_id"]) != rows or not arr.queue_alert_active():
         update(job, "inspect", RECHECK, title=title)
         return
     update(job, "verify-blocklist", RECHECK, title=title, action_at=time())

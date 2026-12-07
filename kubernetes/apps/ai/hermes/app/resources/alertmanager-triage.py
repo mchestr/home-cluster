@@ -70,6 +70,7 @@ def read_batch(inbox, batch_id):
 
 def run(data_dir=HERMES_STATE_DIR, *, workdir=None):
     from alertmanager_investigation import collect_investigation
+    from arr_alert_evidence import preferred_reviews, queue_alert_app
 
     inbox = data_dir.absolute() / "alertmanager-inbox"
     batch_dir = (workdir or Path.cwd()).absolute()
@@ -94,8 +95,15 @@ def run(data_dir=HERMES_STATE_DIR, *, workdir=None):
         print("Alertmanager triage could not validate the batch evidence", file=sys.stderr)
         print('{"wakeAgent": false}')
         return
-    print(json.dumps([{**alert, "observations": collect_investigation(alert)} for alert in alerts],
-                     separators=(",", ":")))
+    reports = []
+    for alert in alerts:
+        if queue_alert_app(alert["labels"]):
+            revisions = preferred_reviews(inbox, batch_dir.name, alert)
+            observations = collect_investigation(alert, arr_revisions=revisions)
+        else:
+            observations = collect_investigation(alert)
+        reports.append({**alert, "observations": observations})
+    print(json.dumps(reports, separators=(",", ":")))
 
 
 if __name__ == "__main__":

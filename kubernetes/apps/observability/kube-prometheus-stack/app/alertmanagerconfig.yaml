@@ -32,6 +32,7 @@ spec:
       - receiver: hermes-arr
         groupBy: [alertname, cluster, app]
         groupWait: 90s
+        repeatInterval: 10m
         matchers:
           - name: alertname
             value: SonarrQueueNotEmpty|RadarrQueueNotEmpty

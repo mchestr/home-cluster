@@ -57,9 +57,9 @@ The Skills page also lists `.agents/skills` from a read-only export of the verif
 
 If a Signal brief is missing, check the Alertmanager notification status, then the Hermes `receiver` and `queue` container logs. In Hermes Cron, check the run's delivery outcome as well as its execution status. A failed send records a delivery error. If a new or restored installation has lost its home destination, use `/sethome` in the intended Signal DM and check the gateway connection. Alertmanager repeats deduplicate the occurrence even after a delivery-only failure. Check the saved brief and the DM before manually rerunning a missed job in Cron.
 
-To stop new triage jobs, remove the Hermes webhook from the Alertmanager receiver through Git. Jobs already queued can be checked in Cron.
+To stop new triage jobs, remove the Hermes webhooks from the `pushover` and `hermes-arr` receivers through Git. Jobs already queued can be checked in Cron.
 
-To roll back webhook delivery, first remove the Hermes webhook and wait for Alertmanager to apply it. Wait for the queue to schedule every accepted receipt and for queued or running **Alertmanager triage** jobs to finish in Cron. The queue has drained when the `batches` table in `/opt/data/alertmanager-inbox/receipts.sqlite3` has no rows with a null `job_id`. Remove the receiver, queue, and private service, then wait for Hermes to be Ready before removing the mounted script keys. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
+To roll back webhook delivery, remove both Hermes webhooks and wait for Alertmanager to apply the change. Wait for the queue to schedule every accepted receipt and for queued or running **Alertmanager triage** jobs to finish in Cron. The queue has drained when the `batches` table in `/opt/data/alertmanager-inbox/receipts.sqlite3` has no rows with a null `job_id`. Remove the receiver, queue, and private service, then wait for Hermes to be Ready before removing the mounted script keys. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
 
 ## Sonarr and Radarr import triage
 
@@ -78,6 +78,10 @@ When an existing Sonarr or Radarr queue alert is active in Alertmanager, Hermes 
 Unpackerr extracts completed torrent downloads and cleans up the extracted copy after import. A sample beside an archive can appear in Sonarr or Radarr before the full video. Hermes uses recent history for the same download ID to verify recovery. [Unpackerr import flow](https://unpackerr.zip/docs/introduction/) · [Sonarr title check](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3041/src/NzbDrone.Core/MediaFiles/EpisodeImport/Specifications/EpisodeTitleSpecification.cs)
 
 The queue alerts fire after the queue stays nonempty for 60 minutes. Alertmanager sends those alerts to the existing Hermes Signal route. The brief includes active review cases from the Hermes worker. Sonarr and Radarr send download, upgrade, and test information to Pushover.
+
+1. Silence the app's queue alert in Alertmanager to pause Arr repairs.
+2. Remove the webhook from the `hermes-arr` receiver through Git to stop queue briefs.
+3. Keep the `hermes-arr` route in place to prevent delivery through the default receiver.
 
 ## Signal for Hermes
 
