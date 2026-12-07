@@ -10,7 +10,7 @@ from alertmanager_evidence import (
 )
 from alertmanager_logs import collect_logs
 from alertmanager_metrics import collect_metrics
-from arr_alert_evidence import ALERT_APPS, collect_arr_review
+from arr_alert_evidence import ALERT_APPS, collect_arr_review, queue_alert_app
 
 
 ALERTMANAGER = "alertmanager-operated.observability.svc.cluster.local"
@@ -44,7 +44,9 @@ def _reported_state(row):
 
 def _alert_state(alert):
     result = {"observedAt": _now(), "status": "unknown"}
-    alertname = _object(alert.get("labels")).get("alertname")
+    labels = _object(alert.get("labels"))
+    alertname = labels.get("alertname")
+    arr_app = queue_alert_app(labels)
     started = _instant(alert.get("startsAt"))
     if not _valid(IDENTIFIER, alertname) or not _valid(FINGERPRINT, alert.get("fingerprint")) or started is None:
         return {**result, "error": "invalid alert identity"}
@@ -58,6 +60,7 @@ def _alert_state(alert):
     if not isinstance(rows, list) or len(rows) > MAX_ALERTS:
         return {**result, "error": "invalid or oversized Alertmanager result"}
     precision_mismatch = False
+    arr_matches = []
     newest = None
     newer_row = None
     for row in rows:
@@ -68,7 +71,8 @@ def _alert_state(alert):
         actual_start = _instant(row.get("startsAt"))
         if not actual_start:
             return {**result, "error": "missing occurrence start time"}
-        if _object(row.get("labels")).get("alertname") != alertname:
+        current_labels = _object(row.get("labels"))
+        if current_labels.get("alertname") != alertname or (arr_app and queue_alert_app(current_labels) != arr_app):
             continue
         if actual_start == started:
             return {**result, **_reported_state(row)}
@@ -77,12 +81,21 @@ def _alert_state(alert):
         if (actual_start[0].replace(microsecond=actual_start[0].microsecond // 1000 * 1000)
                 == started[0].replace(microsecond=started[0].microsecond // 1000 * 1000)):
             precision_mismatch = True
+            if arr_app and row["startsAt"][19:].startswith("."):
+                fractional_part = row["startsAt"][20:].split("Z")[0].split("+")[0].split("-")[0]
+                if len(fractional_part) <= 3:
+                    arr_matches.append(row)
         elif actual_start > started and (newest is None or actual_start > newest):
             newest = actual_start
             newer_row = row
     if newer_row is not None:
         result["newerOccurrence"] = {"startsAt": newer_row["startsAt"], **_reported_state(newer_row)}
     if precision_mismatch:
+        # Arr only needs the current state of this exact alert in addition to a
+        # fresh receipt. A unique millisecond representation can supply that
+        # state without claiming a previous occurrence recovered.
+        if len(arr_matches) == 1 and newer_row is None:
+            return {**result, **_reported_state(arr_matches[0]), "startPrecision": "milliseconds"}
         return {**result, "error": "fingerprint matched but occurrence start precision differs"}
     return {**result, "status": "not listed", "interpretation": "Absence does not establish workload recovery."}
 
@@ -135,11 +148,14 @@ def _broker(alert):
     return result
 
 
-def collect_investigation(alert):
+def collect_investigation(alert, *, arr_revisions=None):
     state = _alert_state(alert)
     labels = alert["labels"]
     if labels.get("alertname") in ALERT_APPS:
-        return {"alertmanager": state, "arrReview": collect_arr_review(labels)}
+        return {
+            "alertmanager": state,
+            "arrReview": collect_arr_review(labels, alert["startsAt"], state, arr_revisions),
+        }
 
     logs = collect_logs(alert)
     kube = collect_kubernetes(alert, logs["sources"])
