@@ -53,8 +53,8 @@
       <a href="#obs-receiver" class="metro-station metro-lilac" data-routes="triage" transform="translate(318 81)">
         <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-12">Receiver</text>
       </a>
-      <a href="#obs-queue" class="metro-station metro-lilac" data-routes="triage" transform="translate(297 195)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Job queue</text>
+      <a href="#obs-session" class="metro-station metro-lilac" data-routes="triage" transform="translate(297 195)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Chat session</text>
       </a>
       <a href="#obs-evidence" class="metro-station metro-lilac" data-routes="triage" transform="translate(166 195)">
         <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Evidence</text>
@@ -73,8 +73,8 @@
         <div id="obs-vmalert"><dt>VMAlert</dt><dd>VMAlert checks selected <code>VMRule</code> queries against VictoriaLogs and forwards firing log alerts to Alertmanager.</dd></div>
         <div id="obs-hub"><dt>Alertmanager</dt><dd>The default receiver notifies Pushover and forwards firing alert groups to Hermes.</dd></div>
         <div id="obs-push"><dt>Pushover</dt><dd>Pushover sends the alert status, description, and labels to the phone.</dd></div>
-        <div id="obs-receiver"><dt>Hermes receiver</dt><dd>The private webhook passes firing alert groups to the Hermes queue through a Unix socket.</dd></div>
-        <div id="obs-queue"><dt>Hermes job queue</dt><dd>Each one-time job handles up to six new warning, error, or critical alerts.</dd></div>
+        <div id="obs-receiver"><dt>Hermes receiver</dt><dd>The receiver forwards each firing alert to a private Hermes webhook.</dd></div>
+        <div id="obs-session"><dt>Hermes chat session</dt><dd>Hermes opens a session for each new warning, error, or critical alert.</dd></div>
         <div id="obs-evidence"><dt>Incident evidence</dt><dd>Hermes compares logs from the incident with the current alert and workload state.</dd></div>
         <div id="obs-signal"><dt>Signal brief</dt><dd>A reply such as <code>Investigate AM-1234abcd</code> requests a read-only investigation of that incident.</dd></div>
       </dl>

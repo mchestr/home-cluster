@@ -121,11 +121,24 @@ fi
 if [ ! -s "$DATA/config.yaml" ]; then
   printf '{}\n' > "$DATA/config.yaml"
 fi
+# The two local webhook routes and the receiver share a private key across restarts.
+install -d -m 700 "$DATA/alertmanager-webhook" "$DATA/alertmanager-inbox" "$DATA/arr-repair" "$DATA/scripts"
+keyfile=$DATA/alertmanager-webhook/key
+if [[ ! -s $keyfile ]]; then
+  (umask 077; "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" -c 'import secrets; print(secrets.token_hex(32))' > "$keyfile.tmp")
+  mv -f "$keyfile.tmp" "$keyfile"
+fi
 sed "s/\${KUBERNETES_MCP_SERVER_VERSION}/$KUBERNETES_MCP_SERVER_VERSION/" \
   /scripts/config-managed.yaml > /tmp/config-managed.yaml
 REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval -i '
   load("/tmp/config-managed.yaml") as $managed |
   (. * $managed) |
+  .platforms.webhook.extra.routes.alertmanager = $managed.platforms.webhook.extra.routes.alertmanager |
+  .platforms.webhook.extra.routes."arr-queue" = $managed.platforms.webhook.extra.routes."arr-queue" |
+  (load_str("/opt/data/alertmanager-webhook/key") | trim) as $key |
+  .platforms.webhook.extra.routes.alertmanager.secret = $key |
+  .platforms.webhook.extra.routes."arr-queue".secret = $key |
+  .mcp_servers."alert-evidence" = $managed.mcp_servers."alert-evidence" |
   .mcp_servers."flux-alerts" = $managed.mcp_servers."flux-alerts" |
   .model = $managed.model |
   .dashboard.oauth = $managed.dashboard.oauth |
@@ -159,12 +172,3 @@ for key, value in load_env().items():
         except Exception:
             print(f"hermes: could not remove retired WhatsApp setting {key}", file=sys.stderr)
 PY
-
-# Give the receiver its scoped PVC directories before the app containers start.
-install -d -m 700 "$DATA/arr-repair"
-if ! mkdir -p "$DATA/scripts" ||
-  ! triage_model=$(yq -er '.model.default // "" | select(length > 0)' "$DATA/config.yaml") ||
-  ! PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" \
-    /alert-triage/alertmanager-triage.py --configure "$triage_model"; then
-  echo "hermes: Alertmanager webhook setup failed" >&2
-fi

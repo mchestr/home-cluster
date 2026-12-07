@@ -52,35 +52,15 @@ Sign in to the Hermes dashboard with Authelia. The internal gateway and the `her
 
 To restore Basic sign-in, revert the OIDC manifests and confirm `hermes-secret` has both Basic credential keys. While Hermes is stopped, remove the OIDC migration's `dashboard.oauth`, `dashboard.public_url`, and `dashboard.trusted_proxies` settings from `/opt/data/config.yaml` on its PVC. Restart Hermes and verify that the dashboard offers Basic sign-in.
 
-Alertmanager pushes firing alert groups to the internal Hermes receiver alongside Pushover. Cilium limits webhook access to the Alertmanager workload. The receiver forwards alert data through a Unix socket to a separate job writer, which validates it and queues one-shot jobs for new warning, error, and critical alerts. Before each brief, the collector checks the alert occurrence in Alertmanager and queries VictoriaLogs for the incident window. It uses the log stream's pod and namespace, alert labels or scoped Kubernetes label selectors to find workloads and warning events. It checks the Mosquitto service for supported MQTT alerts and checks the originating rule in VMAlert or Prometheus when evidence is missing. The brief distinguishes what happened during the incident from the current workload state.
+Alertmanager sends firing alerts to the private Hermes receiver. Cilium permits only Alertmanager to reach the receiver. The receiver forwards each new warning, error, or critical alert to the Hermes webhook on the same pod. Hermes saves the alert in a chat session before the receiver acknowledges delivery. The alert fingerprint and start time identify repeat notifications. A later firing starts a new session.
 
-For general alerts, Hermes uses the Alertmanager triage skill and Flux Operator MCP in read-only mode. It can consult existing skills and the cluster troubleshooting procedure. Hermes asks before saving a skill change. Hermes asks for approval before it changes a system. The model uses the existing ChatGPT sign-in. [Hermes Cron](https://hermes.chestr.dev/cron)
+Hermes uses the Alertmanager triage skill and read-only tools to check the alert, incident logs, and workload state. The model uses the existing ChatGPT sign-in. The Signal brief names the incident, the affected workload, and the next action. Hermes also saves the brief in the Signal conversation so replies have context. Git-managed fixes require approval and a pull request.
 
-New triage jobs send a short brief to the Signal home DM configured in Hermes (`SIGNAL_HOME_CHANNEL`). Each brief names the incident, describes the impact and ends with one next action. Reply with the incident ID to investigate, request details or approve the exact change. Git-managed fixes go through a PR. The brief is also available under **Sessions → Automation** in the **Alertmanager triage** session with the same eight hexadecimal characters as the Signal incident ID. [Hermes Sessions](https://hermes.chestr.dev/sessions)
+The incident ID starts with `AM-` and the first eight characters of the webhook delivery ID. Search **Sessions → Automation** for the webhook investigation. Older investigations appear as Cron sessions. The Skills page also lists repository skills from a read-only copy of the verified `origin/main` revision. [Hermes Sessions](https://hermes.chestr.dev/sessions) · [Hermes Skills](https://hermes.chestr.dev/skills)
 
-The Skills page also lists `.agents/skills` from a read-only export of the verified `mchestr/home-cluster` `origin/main` revision. [Hermes Skills](https://hermes.chestr.dev/skills)
+If a brief is missing, check the Alertmanager notification status, the Hermes receiver logs, and the webhook session. If Hermes lost its Signal destination, use `/sethome` in the intended Signal conversation. An accepted alert can still have a Signal delivery error.
 
-If a Signal brief is missing, check the Alertmanager notification status, then the Hermes `receiver` and `queue` container logs. In Hermes Cron, check the run's delivery outcome as well as its execution status. A failed send records a delivery error. If a new or restored installation has lost its home destination, use `/sethome` in the intended Signal DM and check the gateway connection. Alertmanager repeats deduplicate the occurrence even after a delivery-only failure. Check the saved brief and the DM before manually rerunning a missed job in Cron.
-
-To stop new triage jobs, remove the Hermes webhooks from the `pushover` and `hermes-arr` receivers through Git. Jobs already queued can be checked in Cron.
-
-To roll back webhook delivery, check the queue before removing the receiver. The queue has drained when `batches` in `/opt/data/alertmanager-inbox/receipts.sqlite3` has no rows with a null `job_id`.
-
-1. Remove both Hermes webhooks through Git.
-2. Wait for Alertmanager to apply the change.
-3. Wait for the queue to schedule every accepted receipt.
-4. Wait for queued and running **Alertmanager triage** jobs to finish in Cron.
-5. Pause every **Arr repair** job in Cron.
-6. Wait for running or claimed **Arr repair** jobs to finish.
-7. Remove the receiver, queue, and private service.
-8. Wait for Hermes to report Ready.
-9. Remove the mounted script keys.
-
-To restore polling, follow these steps.
-
-1. Restore the previous polling implementation.
-2. Resume the legacy **Alertmanager triage** job in Cron.
-3. Verify the next scheduled run.
+To stop new investigations, remove the Hermes webhooks from the `pushover` and `hermes-arr` receivers through Git.
 
 ## Sonarr and Radarr import triage
 

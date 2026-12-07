@@ -106,9 +106,7 @@ spec:
           receiver:
             image: *hermesImage
             command: ["/opt/hermes/.venv/bin/python", "/alert-triage/alertmanager-receiver.py"]
-            env: &alertEnvironment
-              HERMES_HOME: /opt/data
-              PYTHONPATH: /opt/hermes
+            env:
               PYTHONDONTWRITEBYTECODE: "1"
             securityContext: *initSecurityContext
             probes:
@@ -122,40 +120,14 @@ spec:
                       - -c
                       - |-
                         from pathlib import Path
+                        from urllib.request import urlopen
 
-                        # Check the pod's IPv4 listener without entering its accept queue.
-                        listener = f"00000000:{9088:04X}"
-                        lines = Path("/proc/net/tcp").read_text().splitlines()[1:]
-                        rows = (line.split() for line in lines)
-                        # Linux TCP state 0A means LISTEN.
-                        listening = any(row[1] == listener and row[3] == "0A" for row in rows)
-                        raise SystemExit(not listening)
-                  periodSeconds: 10
-                  timeoutSeconds: 2
-            resources:
-              requests:
-                cpu: 25m
-                memory: 64Mi
-              limits:
-                memory: 256Mi
-          queue:
-            image: *hermesImage
-            command: ["/opt/hermes/.venv/bin/python", "/alert-triage/alertmanager-receiver.py", "--queue"]
-            env: *alertEnvironment
-            securityContext: *initSecurityContext
-            probes:
-              readiness:
-                enabled: true
-                custom: true
-                spec:
-                  exec:
-                    command:
-                      - /opt/hermes/.venv/bin/python
-                      - -c
-                      - |-
-                        from pathlib import Path
-
-                        raise SystemExit(not Path("/alertmanager-relay/queue.sock").is_socket())
+                        # The receiver can be busy forwarding a group while its listener is healthy.
+                        rows = (line.split() for line in Path("/proc/net/tcp").read_text().splitlines()[1:])
+                        if not any(row[1] == f"00000000:{9088:04X}" and row[3] == "0A" for row in rows):
+                            raise SystemExit(1)
+                        with urlopen("http://127.0.0.1:8644/health", timeout=1) as response:
+                            raise SystemExit(response.status != 200)
                   periodSeconds: 10
                   timeoutSeconds: 2
             resources:
@@ -237,23 +209,13 @@ spec:
             setup: &dataMount
               - path: /opt/data
             app: *dataMount
-            queue:
-              - path: /opt/data/cron
-                subPath: cron
-              - path: /opt/data/alertmanager-inbox
-                subPath: alertmanager-inbox
+            receiver:
+              - path: /run/hermes-webhook
+                subPath: alertmanager-webhook
+                readOnly: true
               - path: /opt/data/arr-repair
                 subPath: arr-repair
                 readOnly: true
-      alert-relay:
-        type: emptyDir
-        advancedMounts:
-          hermes:
-            receiver:
-              - path: /alertmanager-relay
-                readOnly: true
-            queue:
-              - path: /alertmanager-relay
       repo-skills:
         type: emptyDir
         advancedMounts:
@@ -324,16 +286,11 @@ spec:
         volumeSpec:
           configMap:
             name: hermes-alert-triage
-            optional: true
         advancedMounts:
           hermes:
-            setup:
+            receiver:
               - path: /alert-triage
                 readOnly: true
-            receiver: &alertScriptsMount
-              - path: /alert-triage
-                readOnly: true
-            queue: *alertScriptsMount
             app:
               - path: /opt/data/scripts/alertmanager
                 readOnly: true
@@ -394,13 +351,3 @@ spec:
               - path: /tmp
             setup: *tmpMount
             app: *tmpMount
-      alert-receiver-tmp:
-        type: emptyDir
-        advancedMounts:
-          hermes:
-            receiver: *tmpMount
-      alert-queue-tmp:
-        type: emptyDir
-        advancedMounts:
-          hermes:
-            queue: *tmpMount
