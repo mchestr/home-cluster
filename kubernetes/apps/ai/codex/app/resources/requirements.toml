@@ -5,3 +5,12 @@
 # danger-full-access, and no client can pick a mode that is not listed.
 allowed_approval_policies = ["on-request"]
 allowed_sandbox_modes = ["read-only", "danger-full-access"]
+
+# Apply this rule even when startup preserves an older project checkout.
+[[rules.prefix_rules]]
+pattern = [
+  { any_of = ["flux", "/home/codex/.local/bin/flux"] },
+  { any_of = ["reconcile", "-n", "--namespace"] },
+]
+decision = "prompt"
+justification = "Flux reconcile changes cluster state. Put the verb first for routine Flux reads."
