@@ -87,6 +87,8 @@ class RepairTests(unittest.TestCase):
                 thread.join()
         with closing(repair.database()) as db:
             self.assertEqual(1, db.execute("SELECT count(*) FROM deliveries WHERE app = 'radarr'").fetchone()[0])
+            jobs = db.execute("SELECT download_id, state FROM alerts WHERE app = 'radarr'").fetchall()
+            self.assertEqual([(DOWNLOAD, "inspect")], [tuple(job) for job in jobs])
 
     def test_repeated_alert_does_not_enqueue_twice(self):
         self.assertTrue(repair.admit("sonarr", DOWNLOAD.lower(), EVENT))
