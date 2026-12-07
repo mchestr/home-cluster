@@ -417,6 +417,8 @@ html.rust .sidebar {
     text-wrap: initial;
 }
 
+.landing-hero#hardware { padding-block: 0; }
+
 .hero-copy p {
     max-inline-size: 36ch;
     margin: 2.2rem 0 2.55rem;

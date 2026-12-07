@@ -1,47 +1,32 @@
 # Hardware & Services
 
-Three Minisforum MS-01s run Talos Linux and share distributed block storage. Git holds the desired state, and Flux reconciles it into the cluster.
-
-## Hardware
-
-<figure class="article-photo">
-  <a href="../assets/myrack.jpg"><img src="../assets/rack.webp" width="1080" height="1434" loading="lazy" alt="Network switches, KVM, three Minisforum nodes, NAS and battery backup mounted in the home lab rack"></a>
-  <figcaption>The home lab rack. Open the photo for the full-resolution image.</figcaption>
-</figure>
-
-| Device | Count | Role |
-| --- | ---: | --- |
-| Minisforum MS-01 (Core i9-13900H) | 3 | Talos control plane. Each has 96 GB RAM, a 1 TB OS disk, and a 2 TB data disk. |
-| UniFi UDM-Pro-Max | 1 | Router |
-| UniFi USW-Pro-Aggregation, USW-Pro-Max-24-PoE, EdgeRouter ER-10X | 1 each | Switching |
-| UniFi U7 Pro XG | 1 | Wireless access point |
-| PiKVM V4 Mini and TESmart 8-port HDMI KVM | 1 each | Out-of-band console access |
-| UniFi UNAS Pro 8 | 1 | NAS with four 28 TB drives |
-| CyberPower CP1500PFCRM2U and UniFi USP-PDU-Pro | 1 each | Battery backup and power distribution |
+<div class="landing-hero" id="hardware">
+  <figure class="article-photo">
+    <a href="../assets/myrack.jpg"><img src="../assets/rack.webp" width="1080" height="1434" alt="Switches, KVM, three Minisforum nodes, NAS and battery backup in the rack"></a>
+    <figcaption><a href="../assets/myrack.jpg">Full-resolution rack photo</a></figcaption>
+  </figure>
+  <div>
+    <p><strong>Three computers run the cluster.</strong> Each Minisforum MS-01 has a Core i9-13900H, 96 GB of RAM, a 1 TB system disk and a 2 TB Ceph disk.</p>
+    <p>All three run Talos Linux. Kubernetes runs both its control plane and the apps on these computers.</p>
+    <p><strong>A separate NAS holds shared files.</strong> The aggregation switch connects the three nodes to a UNAS Pro 8 with four 28 TB drives.</p>
+    <p><strong>The rack has its own console and battery.</strong> A PiKVM and an eight-port HDMI switch give console access to the nodes. A CyberPower battery backup feeds the UniFi power distribution unit.</p>
+    <p><a href="network-reference.html#rack-connections-and-device-addresses">Rack connections</a> · <a href="https://github.com/mchestr/home-cluster#hardware">Full hardware inventory</a></p>
+  </div>
+</div>
 
 ## Cluster services
 
-| Layer | Components | Read more |
-| --- | --- | --- |
-| Control plane | Talos Linux, Kubernetes, Flux, Renovate, tuppr | [Node management](node-management.md) · [Upgrades](upgrade-procedures.md) |
-| Traffic and identity | Cilium, Envoy Gateway, Authelia with LLDAP, cert-manager, external-dns | [Network architecture](networking.md) |
-| Storage and data | Rook-Ceph, OpenEBS, CloudNativePG, Dragonfly, VolSync | [Storage](storage-operations.md) · [Disaster recovery](disaster-recovery.md) |
-| Secrets | 1Password Connect and External Secrets Operator | [Secrets management](secrets-management.md) |
-| Monitoring | Prometheus, Grafana, Fluent Bit, VictoriaLogs, Alertmanager, Hermes, Gatus | [Observability](observability.md) |
-| AI | Codex Remote Control, Hermes and memini | [AI operations](ai-operations.md) |
+| What happens in the rack | Where to follow it |
+| --- | --- |
+| Flux reads the app configuration from Git and puts it into use. | [Application deployment](application-deployment.md) |
+| Envoy sends requests to apps. Authelia controls access to the internal gateway. | [Network architecture](networking.md) |
+| Ceph copies app data across three nodes. VolSync sends backups off site. | [Storage](storage.md) |
+| Prometheus checks metrics. Hermes investigates alerts and sends its findings to Signal. | [Observability](observability.md) |
 
 ## Outside the cluster
 
-Cloudflare provides DNS, the external tunnel, and R2 backup storage. The cluster also uses AWS SES for email, Pushover for alerts, and the OpenAI API for memini. See the [repository README](https://github.com/mchestr/home-cluster#readme) for the rest of the service inventory, live badges, and project credits.
+Cloudflare provides public DNS, the tunnel into the rack and R2 backup storage. AWS SES sends email. Pushover delivers alerts. Memini uses the OpenAI API.
 
-## Repository map
+<span id="repository-map"></span>
 
-| Path | Role |
-| --- | --- |
-| `bootstrap/` | Resources and Helmfile for the initial cluster setup |
-| `kubernetes/flux/` | Flux entry point, shared CRDs, and repositories |
-| `kubernetes/components/` | Reusable storage, database, cache, and secret configuration |
-| `kubernetes/apps/` | Application manifests grouped by namespace |
-| `talos/` | Talos machine configuration and per-node patches |
-| `terraform/` | Cloudflare infrastructure |
-| `docs/` | This mdBook and its source files |
+[Repository map](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md#repository-structure) · [Service inventory](https://github.com/mchestr/home-cluster#readme)

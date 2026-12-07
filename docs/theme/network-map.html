@@ -1,0 +1,133 @@
+<figure class="schematic transit-map network-map" aria-labelledby="network-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="network-diagram">Inside the home network</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace route</button>
+  </figcaption>
+  <fieldset class="metro-routes" hidden>
+    <legend>Choose a route</legend>
+    <label class="metro-teal"><input type="radio" name="network-route" value="private" data-tracks="net-lan net-private" data-station="ingress-lan" checked> Home to Frigate</label>
+    <label class="metro-amber"><input type="radio" name="network-route" value="public" data-tracks="net-tunnel net-public" data-station="ingress-internet"> Internet to Plex</label>
+    <label class="metro-amber"><input type="radio" name="network-route" value="local" data-tracks="net-lan net-local net-public" data-station="ingress-lan"> Home to Plex</label>
+    <label class="metro-blue"><input type="radio" name="network-route" value="bgp" data-tracks="net-peer-m0 net-bgp" data-station="ring-m0"> BGP from m0</label>
+    <label class="metro-blue"><input type="radio" name="network-route" value="wifi" data-tracks="net-wifi" data-station="network-switch"> Rack to Wi-Fi</label>
+    <label class="metro-blue"><input type="radio" name="network-route" value="nas" data-tracks="net-peer-m0 net-nas" data-station="ring-m0"> Node to NAS</label>
+    <label class="metro-lilac"><input type="radio" name="network-route" value="ceph" data-tracks="net-cable-01 net-cable-12 net-cable-20" data-station="ring-m0"> Ceph ring</label>
+  </fieldset>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 400 375" role="group" aria-labelledby="network-map-title" aria-describedby="network-map-desc">
+      <title id="network-map-title">The home network and the three-node cluster</title>
+      <desc id="network-map-desc">Home clients reach either Envoy gateway. Internet clients reach the external gateway through Cloudflare. All three Talos nodes advertise service addresses to the router through the rack switch. Three direct Thunderbolt cables carry Ceph replication.</desc>
+      <defs>
+        <path id="net-tunnel" d="M28 42 H224"/>
+        <path id="net-public" d="M224 42 H368"/>
+        <path id="net-lan" d="M28 128 H120"/>
+        <path id="net-private" d="M120 128 H368"/>
+        <path id="net-local" d="M120 128 H126 Q132 128 136 124 L214 46 Q218 42 224 42"/>
+        <path id="net-bgp" d="M166 232 V208 Q166 202 162 198 L124 160 Q120 156 120 150 V128"/>
+        <path id="net-nas" d="M166 232 H205 Q211 232 215 228 L235 208 Q239 204 245 204 H352"/>
+        <path id="net-wifi" d="M166 232 L140 206 Q136 202 130 202 H28"/>
+        <path id="net-peer-m0" d="M48 310 V292 Q48 286 52 282 L98 236 Q102 232 108 232 H166"/>
+        <path id="net-peer-m1" d="M200 310 V272 Q200 266 196 262 L166 232"/>
+        <path id="net-peer-m2" d="M352 310 V280 Q352 274 348 270 L314 236 Q310 232 304 232 H166"/>
+        <path id="net-cable-01" d="M48 310 H200"/>
+        <path id="net-cable-12" d="M200 310 H352"/>
+        <path id="net-cable-20" d="M352 310 V326 Q352 332 348 336 L330 354 Q326 358 320 358 H80 Q74 358 70 354 L52 336 Q48 332 48 326 V310"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-teal" href="#net-lan"/><use class="metro-teal" href="#net-private"/>
+        <use class="metro-amber" href="#net-tunnel"/><use class="metro-amber" href="#net-public"/>
+        <use class="metro-amber" href="#net-local"/>
+        <use class="metro-blue" href="#net-peer-m0"/><use class="metro-blue" href="#net-peer-m1"/>
+        <use class="metro-blue" href="#net-peer-m2"/><use class="metro-blue" href="#net-bgp"/>
+        <use class="metro-blue" href="#net-nas"/><use class="metro-blue" href="#net-wifi"/>
+        <use class="metro-lilac" href="#net-cable-01"/><use class="metro-lilac" href="#net-cable-12"/>
+        <use class="metro-lilac" href="#net-cable-20"/>
+      </g>
+      <path class="metro-directions" aria-hidden="true" d="M65 40 l2 2 -2 2 M320 40 l2 2 -2 2 M65 126 l2 2 -2 2 M330 126 l2 2 -2 2 M147 185 v-2 h2 M46 298 l2 -2 2 2 M198 297 l2 -2 2 2 M350 293 l2 -2 2 2"/>
+      <g class="metro-area network-legend" aria-hidden="true">
+        <text x="108" y="170" text-anchor="end">AS 64513</text>
+        <text x="176" y="178">BGP · 10.0.20.0/24</text>
+        <text x="211" y="283">Cilium AS 64514</text>
+        <text x="200" y="345" text-anchor="middle">Ceph · Thunderbolt 4</text>
+      </g>
+      <a class="metro-station metro-amber" href="#ingress-internet" data-routes="public" transform="translate(28 42)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="-13" y="-16" text-anchor="start">Internet</text>
+      </a>
+      <a class="metro-station metro-amber" href="#ingress-cloudflare" data-routes="public" transform="translate(106 42)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="25">Cloudflare</text>
+      </a>
+      <a class="metro-station metro-amber" href="#ingress-tunnel" data-routes="public" transform="translate(180 42)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-16">Tunnel</text>
+      </a>
+      <a class="metro-station metro-amber" href="#ingress-external" data-routes="public local" transform="translate(280 42)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="26">External Envoy</text>
+      </a>
+      <a class="metro-station metro-amber" href="#ingress-public-app" data-routes="public local" transform="translate(368 42)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-16">Plex</text>
+      </a>
+      <a class="metro-station metro-teal" href="#ingress-lan" data-routes="private local" transform="translate(28 128)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="-13" y="-16" text-anchor="start">LAN / VPN</text>
+      </a>
+      <a class="metro-station metro-teal" href="#network-router" data-routes="private local bgp" transform="translate(120 128)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/>
+        <text x="-12" y="24" text-anchor="end">UDM Pro Max</text>
+      </a>
+      <a class="metro-station metro-teal" href="#ingress-internal" data-routes="private" transform="translate(217 128)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text x="18" y="-16">Internal Envoy</text>
+      </a>
+      <a class="metro-station metro-teal" href="#ingress-access" data-routes="private" transform="translate(294 128)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="25">Authelia</text>
+      </a>
+      <a class="metro-station metro-teal" href="#ingress-private-app" data-routes="private" transform="translate(368 128)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-16">Frigate</text>
+      </a>
+      <a class="metro-station metro-blue" href="#network-switch" data-routes="bgp nas wifi" transform="translate(166 232)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/>
+        <text x="16" y="41" text-anchor="end">Rack switch</text>
+      </a>
+      <a class="metro-station metro-blue" href="#network-poe" data-routes="wifi" transform="translate(92 202)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="22">PoE switch</text>
+      </a>
+      <a class="metro-station metro-blue" href="#network-ap" data-routes="wifi" transform="translate(28 202)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="-13" y="-13" text-anchor="start">U7 Pro XG</text>
+      </a>
+      <a class="metro-station metro-blue" href="#network-nas" data-routes="nas" transform="translate(352 204)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-16">NAS</text>
+      </a>
+      <a class="metro-station metro-lilac" href="#ring-m0" data-routes="ceph bgp nas" transform="translate(48 310)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text x="-13" y="4" text-anchor="end">m0</text>
+      </a>
+      <a class="metro-station metro-lilac" href="#ring-m1" data-routes="ceph bgp" transform="translate(200 310)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text x="-13" y="-14" text-anchor="end">m1</text>
+      </a>
+      <a class="metro-station metro-lilac" href="#ring-m2" data-routes="ceph bgp" transform="translate(352 310)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text x="13" y="4" text-anchor="start">m2</text>
+      </a>
+    </svg>
+    <div class="metro-guide">
+      <button type="button" class="metro-guide-toggle" aria-controls="network-diagram-notes" aria-expanded="false" hidden>Station details</button>
+      <dl id="network-diagram-notes" class="metro-guide-stops">
+        <div id="ingress-lan"><dt>LAN or WireGuard client</dt><dd>A home device or WireGuard client asks the UDM Pro Max for an app’s address. A private hostname points to internal Envoy. A public app such as Plex points to external Envoy.</dd></div>
+        <div id="network-router"><dt>UDM Pro Max · AS 64513</dt><dd>The router serves local DNS and connects the LAN, servers and IoT devices. Cilium tells the router which nodes can receive traffic for each service address.</dd></div>
+        <div id="ingress-internal"><dt>Internal Envoy · 10.0.20.100</dt><dd>Internal Envoy checks access with Authelia before it forwards a request to a private app.</dd></div>
+        <div id="ingress-access"><dt>Authelia</dt><dd>Authelia checks the hostname and the user’s access. Internal Envoy denies the request if Authelia rejects it or cannot respond.</dd></div>
+        <div id="ingress-private-app"><dt>Frigate</dt><dd>Internal Envoy sends the request to Frigate’s web interface. Sonarr and Radarr also use internal Envoy.</dd></div>
+        <div id="ingress-internet"><dt>Internet client</dt><dd>Public DNS gives the client a Cloudflare address for the app.</dd></div>
+        <div id="ingress-cloudflare"><dt>Cloudflare</dt><dd>Cloudflare receives the HTTPS request and sends it through the tunnel.</dd></div>
+        <div id="ingress-tunnel"><dt>Cloudflare tunnel</dt><dd>The cloudflared pod connects to Cloudflare from inside the cluster. It forwards incoming tunnel requests to external Envoy.</dd></div>
+        <div id="ingress-external"><dt>External Envoy · 10.0.20.200</dt><dd>External Envoy routes requests by hostname. Internet requests arrive through the tunnel. LAN requests reach the same gateway through the router.</dd></div>
+        <div id="ingress-public-app"><dt>Plex</dt><dd>Plex handles its own login. Home Assistant and Radicale also handle login for requests through external Envoy.</dd></div>
+        <div id="network-switch"><dt>Aggregation switch</dt><dd>The USW-Pro-Aggregation connects the router, three Talos nodes, UNAS Pro 8 and PoE switch. Its Ethernet links carry BGP messages between Cilium and the router.</dd></div>
+        <div id="network-poe"><dt>PoE switch</dt><dd>The USW-Pro-Max-24-PoE connects wired devices and the wireless access point to the aggregation switch.</dd></div>
+        <div id="network-ap"><dt>U7 Pro XG</dt><dd>The wireless access point connects computers, TVs, phones and tablets to the home LAN.</dd></div>
+        <div id="network-nas"><dt>UNAS Pro 8</dt><dd>The 10 GbE NAS at <code>10.0.40.13</code> has four 28 TB drives and holds database backups.</dd></div>
+        <div id="ring-m0"><dt>m0 · Talos node</dt><dd>Cilium on m0 advertises service addresses from <code>10.0.20.0/24</code> to the router over BGP. All three nodes peer with the router. For Ceph, m0 has one direct Thunderbolt cable to m1 and another to m2.</dd></div>
+        <div id="ring-m1"><dt>m1 · Talos node</dt><dd>Cilium on m1 peers with the router over Ethernet. Two direct Thunderbolt cables connect m1 to m0 and m2 for Ceph replication.</dd></div>
+        <div id="ring-m2"><dt>m2 · Talos node</dt><dd>Cilium on m2 peers with the router over Ethernet. Two direct Thunderbolt cables connect m2 to m0 and m1 for Ceph replication.</dd></div>
+      </dl>
+    </div>
+  </div>
+</figure>

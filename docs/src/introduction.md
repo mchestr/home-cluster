@@ -1,10 +1,10 @@
 <section class="landing-hero" aria-labelledby="introduction">
   <div class="hero-copy">
-    <h1 id="introduction">Home cluster operations</h1>
-    <p>Architecture and runbooks for my home Kubernetes cluster, running on Talos Linux and managed with Flux.</p>
+    <h1 id="introduction">My home Kubernetes cluster</h1>
+    <p>Flux deploys my apps to Talos. A Thunderbolt ring carries Ceph storage traffic. Hermes investigates alerts and sends the results to Signal.</p>
     <div class="hero-actions">
-      <a class="primary-action" href="notes/workstation-setup.html">Get started <span aria-hidden="true">→</span></a>
-      <a class="text-action" href="#overview">Explore the architecture <span aria-hidden="true">→</span></a>
+      <a class="primary-action" href="#overview">Explore the architecture <span aria-hidden="true">→</span></a>
+      <a class="text-action" href="#runbooks">Find a runbook <span aria-hidden="true">→</span></a>
     </div>
   </div>
   <figure class="rack-figure">
@@ -27,7 +27,7 @@
 
 <ul class="section-links">
   <li><a href="notes/networking.html">Networking</a></li>
-  <li><a href="notes/storage-operations.html">Storage</a></li>
+  <li><a href="notes/storage.html">Storage</a></li>
   <li><a href="notes/observability.html">Observability</a></li>
   <li><a id="hardware" href="notes/hardware.html">Hardware and services</a></li>
   <li><a href="notes/faq.html">FAQ</a></li>
