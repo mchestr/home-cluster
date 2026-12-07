@@ -1,4 +1,4 @@
-"""Read the current review receipt for one Arr alert without changing worker state."""
+"""Read active import review receipts for an existing Arr queue alert."""
 
 import hashlib
 import re
@@ -7,10 +7,10 @@ from contextlib import closing
 from pathlib import Path
 
 
-ALERT_NAME = "ArrImportNeedsReview"
+ALERT_APPS = {"SonarrQueueNotEmpty": "sonarr", "RadarrQueueNotEmpty": "radarr"}
 DATABASE = Path("/opt/data/arr-repair/alerts.sqlite3")
 MAX_REVIEWS = 256
-CASE_NAME = re.compile(r"[a-f0-9]{16}")
+MAX_CASES = 3
 QUEUE_URLS = {
     "sonarr": "https://sonarr.chestr.dev/activity/queue",
     "radarr": "https://radarr.chestr.dev/activity/queue",
@@ -24,7 +24,7 @@ SENSITIVE_TEXT = re.compile(
 
 def _case_name(app, download_id):
     data = f"{app}:{download_id.casefold()}".encode()
-    return hashlib.sha256(data).hexdigest()[:16]
+    return "ARR-" + hashlib.sha256(data).hexdigest()[:8]
 
 
 def _message_text(value, download_id, limit):
@@ -38,18 +38,21 @@ def _message_text(value, download_id, limit):
 
 
 def collect_arr_review(labels):
-    app, case = labels.get("app"), labels.get("name")
-    if (labels.get("alertname") != ALERT_NAME or labels.get("namespace") != "media"
-            or not isinstance(app, str) or app not in QUEUE_URLS
-            or not isinstance(case, str) or not CASE_NAME.fullmatch(case)):
-        return {"status": "unknown", "error": "Invalid Arr review identity."}
+    alert_name = labels.get("alertname")
+    app = ALERT_APPS.get(alert_name) if isinstance(alert_name, str) else None
+    if not app or labels.get("app") != app or labels.get("namespace") != "media":
+        return {"status": "unknown", "error": "Invalid Arr queue alert identity."}
 
-    context = {"app": app, "case": f"ARR-{case[:8]}", "queue": QUEUE_URLS[app]}
+    context = {
+        "app": app,
+        "queue": QUEUE_URLS[app],
+        "scope": "The queue was nonempty for 60 minutes. This does not establish the age or status of any particular download.",
+    }
     try:
         with closing(sqlite3.connect(f"{DATABASE.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
             rows = db.execute(
                 "SELECT download_id, substr(title, 1, 512), substr(note, 1, 512) "
-                "FROM alerts WHERE app = ? AND state = 'review' LIMIT ?",
+                "FROM alerts WHERE app = ? AND state = 'review' ORDER BY created, download_id LIMIT ?",
                 (app, MAX_REVIEWS + 1),
             ).fetchall()
     except sqlite3.Error:
@@ -57,22 +60,17 @@ def collect_arr_review(labels):
 
     if len(rows) > MAX_REVIEWS or any(not isinstance(row[0], str) or not row[0] for row in rows):
         return {**context, "status": "unknown", "error": "The Arr review result was incomplete."}
-    matches = [row for row in rows if _case_name(app, row[0]) == case]
-    if not matches:
+    if not rows:
         return {
-            **context, "status": "cleared",
-            "finding": "This download no longer has an active review. Check its queue or history for the import outcome.",
+            **context, "status": "no recorded review",
+            "finding": "Hermes has no active review receipt for this app. The status of any import remains unknown.",
         }
-    if len(matches) != 1:
-        return {**context, "status": "unknown", "error": "The Arr review identity matched more than one row."}
 
-    download_id, title, note = matches[0]
-    result = {
-        **context,
-        "status": "review",
-        "title": _message_text(title, download_id, 160),
-        "finding": _message_text(note, download_id, 370),
-    }
-    if not result["finding"]:
-        result["finding"] = "The worker recorded a manual review. Check the exact queue item before changing it."
-    return result
+    cases = []
+    for download_id, title, note in rows[:MAX_CASES]:
+        cases.append({
+            "case": _case_name(app, download_id),
+            "title": _message_text(title, download_id, 160),
+            "finding": _message_text(note, download_id, 370) or "Check this download in the queue before changing it.",
+        })
+    return {**context, "status": "review", "reviewCount": len(rows), "cases": cases}

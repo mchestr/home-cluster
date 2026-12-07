@@ -66,7 +66,7 @@ To roll back webhook delivery, first remove the Hermes webhook and wait for Aler
 
 ## Sonarr and Radarr import triage
 
-Every minute Hermes checks up to 100 completed queue records per app. It checks the exact download before any repair. Both apps can leave imports pending without a notification. [Sonarr import service](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3119/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L143-L221) · [Radarr import service](https://github.com/Radarr/Radarr/blob/v7.1.0.10948/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L122-L190)
+When an existing Sonarr or Radarr queue alert is active in Alertmanager, Hermes checks up to 100 completed queue records per minute for that app. It checks the exact download before any repair. Alertmanager silences and inhibition pause this work. [Sonarr import service](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3119/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L143-L221) · [Radarr import service](https://github.com/Radarr/Radarr/blob/v7.1.0.10948/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L122-L190)
 
 | Import evidence | Hermes response |
 |---|---|
@@ -80,7 +80,7 @@ Every minute Hermes checks up to 100 completed queue records per app. It checks 
 
 Unpackerr extracts completed torrent downloads and cleans up the extracted copy after import. A sample beside an archive can appear in Sonarr or Radarr before the full video. Hermes uses recent history for the same download ID to verify recovery. [Unpackerr import flow](https://unpackerr.zip/docs/introduction/) · [Sonarr title check](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3041/src/NzbDrone.Core/MediaFiles/EpisodeImport/Specifications/EpisodeTitleSpecification.cs)
 
-Alertmanager sends import decisions to the existing Hermes Signal route. The existing queue-depth alerts still report a queue that stays nonempty for 60 minutes. Alertmanager suppresses a queue-depth alert while a specific import alert for the same app is active. Sonarr and Radarr send download, upgrade, and test information to Pushover.
+The queue alerts fire after the queue stays nonempty for 60 minutes. Alertmanager sends those alerts to the existing Hermes Signal route. The brief includes active review cases from the Hermes worker. Sonarr and Radarr send download, upgrade, and test information to Pushover.
 
 ## Signal for Hermes
 

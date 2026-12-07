@@ -1,4 +1,4 @@
-"""Diagnose and handle Sonarr and Radarr import alerts."""
+"""Diagnose Sonarr and Radarr imports when Alertmanager reports an active queue alert."""
 
 import hashlib
 import http.client
@@ -9,9 +9,7 @@ import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path, PurePosixPath
-from threading import Thread
 from time import monotonic, sleep, time
 from urllib.parse import urlencode
 
@@ -20,6 +18,8 @@ from arr_queue_discovery import discover_blocked, path_warning
 
 
 APPS = {"sonarr": 8989, "radarr": 7878}
+QUEUE_ALERTS = {"SonarrQueueNotEmpty": "sonarr", "RadarrQueueNotEmpty": "radarr"}
+ALERTMANAGER = "alertmanager-operated.observability.svc.cluster.local"
 STATE = Path("/opt/data/arr-repair/alerts.sqlite3")
 DOWNLOAD_ROOT = PurePosixPath("/data/downloads")
 TERMINAL_EVENTS = {"downloadFolderImported", "downloadFailed"}
@@ -257,7 +257,7 @@ def admit(app, download_id, event_id):
                     created = excluded.created, due = excluded.due, state = 'inspect',
                     title = '', note = '', path = '', action_at = NULL, review_signature = ''
                 """,
-                (app, download_id, now, now + 10),
+                (app, download_id, now, now),
             )
         db.execute("INSERT INTO deliveries (app, event_id, created) VALUES (?, ?, ?)", (app, event_id, now))
     return True
@@ -550,25 +550,59 @@ def verify(arr, job):
         update(job, job["state"], RECHECK)
 
 
+def active_queue_apps():
+    """Allow queue work only while Alertmanager reports an active Arr alert."""
+    names = "|".join(QUEUE_ALERTS)
+    query = urlencode({
+        "filter": f'alertname=~"{names}"',
+        "active": "true",
+        "silenced": "false",
+        "inhibited": "false",
+        "unprocessed": "false",
+    })
+    connection = http.client.HTTPConnection(ALERTMANAGER, 9093, timeout=8)
+    alerts = request(connection, "GET", f"/api/v2/alerts?{query}", {})
+    enabled = set()
+    for alert in alerts:
+        labels = alert.get("labels", {})
+        app = QUEUE_ALERTS.get(labels.get("alertname"))
+        status = alert.get("status", {})
+        if (
+            app and labels.get("app") == app and labels.get("namespace") == "media"
+            and status.get("state") == "active"
+            and not status.get("silencedBy") and not status.get("inhibitedBy")
+        ):
+            enabled.add(app)
+    return enabled
+
+
 def process_jobs(apps):
     next_discovery = monotonic()
     next_pages = dict.fromkeys(apps, 1)
+    enabled = set()
     while True:
         if monotonic() >= next_discovery:
             next_discovery = monotonic() + DISCOVERY_INTERVAL
-            for arr in apps.values():
+            try:
+                enabled = active_queue_apps()
+            except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException):
+                enabled = set()
+                logging.warning("Could not confirm active Arr alerts in Alertmanager")
+            for app in enabled:
+                arr = apps[app]
                 try:
                     reconcile_reviews(arr)
                     next_pages[arr.name] = discover_blocked(arr, admit, blocked, next_pages[arr.name])
                 except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as error:
                     logging.warning("%s queue discovery failed (%s)", arr.name, type(error).__name__)
         with closing(database()) as db:
-            job = db.execute(
+            jobs = db.execute(
                 """SELECT * FROM alerts
                    WHERE state IN ('inspect', 'verify-retry', 'verify-blocklist')
-                     AND due <= ? ORDER BY due LIMIT 1""",
+                     AND due <= ? ORDER BY due""",
                 (time(),),
-            ).fetchone()
+            )
+            job = next((row for row in jobs if row["app"] in enabled), None)
         if job is None:
             sleep(2)
             continue
@@ -597,59 +631,13 @@ def process_jobs(apps):
                 update(current, current["state"], RECHECK)
 
 
-def review_metrics():
-    lines = [
-        "# HELP hermes_arr_import_needs_review An import that needs an operator decision.",
-        "# TYPE hermes_arr_import_needs_review gauge",
-    ]
-    with closing(database()) as db:
-        for job in db.execute(
-            "SELECT app, download_id FROM alerts WHERE state = 'review' ORDER BY app, download_id"
-        ):
-            app, download_id = job["app"], job["download_id"]
-            if app in APPS:
-                reference = hashlib.sha256(f"{app}:{download_id.casefold()}".encode()).hexdigest()[:16]
-                lines.append(f'hermes_arr_import_needs_review{{app="{app}",name="{reference}"}} 1')
-    return ("\n".join(lines) + "\n").encode()
-
-
-class Metrics(BaseHTTPRequestHandler):
-    timeout = 3
-
-    def log_message(self, *_args):
-        pass
-
-    def reply(self, status, body=b""):
-        self.send_response(status)
-        self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_GET(self):
-        if self.path == "/health":
-            self.reply(200)
-        elif self.path == "/metrics":
-            try:
-                body = review_metrics()
-            except sqlite3.Error:
-                logging.warning("Could not read Arr review metrics")
-                self.reply(503)
-            else:
-                self.reply(200, body)
-        else:
-            self.reply(404)
-
-
 def main():
     logging.basicConfig(level=logging.INFO)
     apps = {name: Arr(name) for name in APPS}
     if not all(arr.key for arr in apps.values()):
         raise ValueError("Missing Arr API key")
     initialize()
-    with HTTPServer(("0.0.0.0", 9090), Metrics) as server:
-        Thread(target=server.serve_forever, daemon=True).start()
-        process_jobs(apps)
+    process_jobs(apps)
 
 
 if __name__ == "__main__":

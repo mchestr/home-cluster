@@ -30,10 +30,11 @@ spec:
             value: LogPipelineWatchdog
             matchType: =
       - receiver: hermes-arr
-        groupBy: [alertname, cluster, app, name]
+        groupBy: [alertname, cluster, app]
+        groupWait: 90s
         matchers:
           - name: alertname
-            value: ArrImportNeedsReview|SonarrQueueNotEmpty|RadarrQueueNotEmpty
+            value: SonarrQueueNotEmpty|RadarrQueueNotEmpty
             matchType: '=~'
     groupBy:
       - alertname
@@ -43,15 +44,6 @@ spec:
     groupWait: 1m
 
   inhibitRules:
-    - equal: [app, namespace]
-      sourceMatch:
-        - name: alertname
-          value: ArrImportNeedsReview
-          matchType: =
-      targetMatch:
-        - name: alertname
-          value: SonarrQueueNotEmpty|RadarrQueueNotEmpty
-          matchType: '=~'
     - equal:
         - alertname
         - namespace
