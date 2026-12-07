@@ -122,8 +122,8 @@ else
 fi
 
 if [[ "${radarr_eventtype:-}" == "ManualInteractionRequired" ]]; then
-    if [[ -z "${radarr_download_id:-}" || -z "${HERMES_ARR_KEY:-}" ]]; then
-        printf "%s - Cannot send event to Hermes without a download ID and relay key\n" "$(date)" >&2
+    if [[ -z "${radarr_download_id:-}" ]]; then
+        printf "%s - Cannot send event to Hermes without a download ID\n" "$(date)" >&2
     elif ! IFS= read -r event_id < /proc/sys/kernel/random/uuid ||
         ! hermes_event=$(jq -cn --arg downloadId "${radarr_download_id}" --arg eventId "${event_id}" \
             '{downloadId: $downloadId, eventId: $eventId}') ||
@@ -131,11 +131,8 @@ if [[ "${radarr_eventtype:-}" == "ManualInteractionRequired" ]]; then
             --retry 2 --retry-connrefused --retry-delay 1 --retry-max-time 12 \
             --output /dev/null \
             --header "Content-Type: application/json" \
-            --header @- \
-            --noproxy "hermes-arr-repair.chestr.dev" \
-            --connect-to "hermes-arr-repair.chestr.dev:9089:hermes-arr-repair.ai.svc.cluster.local:9089" \
-            --data-binary "${hermes_event}" "https://hermes-arr-repair.chestr.dev:9089/radarr" \
-            <<< "X-Hermes-Key: ${HERMES_ARR_KEY}"; then
+            --noproxy "hermes-arr-repair.ai.svc.cluster.local" \
+            --data-binary "${hermes_event}" "http://hermes-arr-repair.ai.svc.cluster.local:9089/radarr"; then
         printf "%s - Cannot send event to Hermes\n" "$(date)" >&2
     fi
 fi

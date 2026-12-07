@@ -179,10 +179,15 @@ spec:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
-                    path: /health
-                    port: &arrRepairPort 9089
-                    scheme: HTTPS
+                  exec:
+                    command:
+                      - /opt/hermes/.venv/bin/python
+                      - -c
+                      - |-
+                        from urllib.request import urlopen
+
+                        with urlopen("http://127.0.0.1:9090/health", timeout=1):
+                            pass
                   periodSeconds: 10
                   timeoutSeconds: 2
             resources:
@@ -218,7 +223,9 @@ spec:
         forceRename: hermes-arr-repair
         ports:
           http:
-            port: *arrRepairPort
+            port: 9089
+            # Keep the HTTP listener separate from the former TLS pod port.
+            targetPort: 9090
 
     route:
       app:
@@ -265,16 +272,28 @@ spec:
               - matchLabels:
                   k8s:io.kubernetes.pod.namespace: media
                   k8s:app.kubernetes.io/name: sonarr
+                  k8s:io.cilium.k8s.policy.serviceaccount: sonarr
+            toPorts:
+              - ports:
+                  - port: "9090"
+                    protocol: TCP
+                rules:
+                  http:
+                    - method: "^POST$"
+                      path: "^/sonarr$"
+          - fromEndpoints:
               - matchLabels:
                   k8s:io.kubernetes.pod.namespace: media
                   k8s:app.kubernetes.io/name: radarr
+                  k8s:io.cilium.k8s.policy.serviceaccount: radarr
             toPorts:
-              - ports: &arrRepairPorts
-                  - port: "9089"
+              - ports:
+                  - port: "9090"
                     protocol: TCP
-          - fromEntities: [host]
-            toPorts:
-              - ports: *arrRepairPorts
+                rules:
+                  http:
+                    - method: "^POST$"
+                      path: "^/radarr$"
 
     persistence:
       data:
@@ -299,17 +318,6 @@ spec:
           hermes:
             arr-repair:
               - path: /arr-repair
-                readOnly: true
-      arr-repair-tls:
-        type: custom
-        volumeSpec:
-          secret:
-            secretName: hermes-arr-repair-tls
-            defaultMode: 0440
-        advancedMounts:
-          hermes:
-            arr-repair:
-              - path: /arr-repair-tls
                 readOnly: true
       alert-relay:
         type: emptyDir

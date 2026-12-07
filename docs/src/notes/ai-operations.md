@@ -63,7 +63,9 @@ To roll back webhook delivery, first remove the Hermes webhook and wait for Aler
 
 ## Sonarr and Radarr import triage
 
-Hermes checks the exact download ID from each manual-intervention Pushover alert. Every minute it also checks up to 100 completed queue records per app for the exact no-files warning. Both apps can leave those downloads pending without sending an alert. [Sonarr import service](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3041/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L143-L221) · [Radarr import service](https://github.com/Radarr/Radarr/blob/v7.1.0.10948/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L122-L190)
+Sonarr and Radarr send webhook events to the Hermes ClusterIP service after a manual-intervention Pushover alert. Cilium permits each app's service account to send POST requests to its own path. Each request carries the download ID and event ID.
+
+Every minute it also checks up to 100 completed queue records per app for the exact no-files warning. Both apps can leave those downloads pending without sending an alert. [Sonarr import service](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3041/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L143-L221) · [Radarr import service](https://github.com/Radarr/Radarr/blob/v7.1.0.10948/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L122-L190)
 
 | Import evidence | Hermes response |
 |---|---|

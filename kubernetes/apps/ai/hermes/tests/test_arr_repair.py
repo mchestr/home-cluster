@@ -1,9 +1,13 @@
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
 from contextlib import closing
+from http.client import HTTPConnection
+from http.server import HTTPServer
 from pathlib import Path
+from threading import Thread
 from unittest.mock import Mock, patch
 
 
@@ -60,6 +64,29 @@ class RepairTests(unittest.TestCase):
     def job(self):
         with closing(repair.database()) as db:
             return db.execute("SELECT * FROM alerts").fetchone()
+
+    def test_internal_webhook_validates_and_saves_the_event(self):
+        with HTTPServer(("127.0.0.1", 0), repair.Receiver) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                events = [
+                    ("GET", "/health", None, 200),
+                    ("POST", "/other", {}, 404),
+                    ("POST", "/radarr", {"downloadId": DOWNLOAD}, 400),
+                    ("POST", "/radarr", {"downloadId": DOWNLOAD, "eventId": EVENT}, 202),
+                    ("POST", "/radarr", {"downloadId": DOWNLOAD, "eventId": EVENT}, 202),
+                ]
+                for method, path, event, status in events:
+                    with closing(HTTPConnection(*server.server_address, timeout=2)) as connection:
+                        connection.request(method, path, body=json.dumps(event))
+                        with closing(connection.getresponse()) as response:
+                            self.assertEqual(status, response.status)
+            finally:
+                server.shutdown()
+                thread.join()
+        with closing(repair.database()) as db:
+            self.assertEqual(1, db.execute("SELECT count(*) FROM deliveries WHERE app = 'radarr'").fetchone()[0])
 
     def test_repeated_alert_does_not_enqueue_twice(self):
         self.assertTrue(repair.admit("sonarr", DOWNLOAD.lower(), EVENT))
@@ -214,7 +241,7 @@ class RepairTests(unittest.TestCase):
 
 class SampleEvidenceTests(unittest.TestCase):
     def setUp(self):
-        patcher = patch.dict(repair.os.environ, {"RADARR_API_KEY": "fixture", "RADARR_HERMES_KEY": "relay"})
+        patcher = patch.dict(repair.os.environ, {"RADARR_API_KEY": "fixture"})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.arr = repair.Arr("radarr")

@@ -2,7 +2,6 @@
 
 import base64
 import hashlib
-import hmac
 import http.client
 import json
 import logging
@@ -25,7 +24,6 @@ from arr_path_discovery import discover_paths, path_warning
 APPS = {"sonarr": 8989, "radarr": 7878}
 STATE = Path("/opt/data/arr-repair/alerts.sqlite3")
 SIGNAL_ENV = Path("/etc/hermes-signal/.env")
-RELAY_TLS = Path("/arr-repair-tls")
 EVENT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 DOWNLOAD_ROOT = PurePosixPath("/data/downloads")
 TERMINAL_EVENTS = {"downloadFolderImported", "downloadFailed"}
@@ -66,7 +64,6 @@ class Arr:
     def __init__(self, name):
         self.name = name
         self.key = os.environ[f"{name.upper()}_API_KEY"]
-        self.relay_key = os.environ[f"{name.upper()}_HERMES_KEY"]
 
     def call(self, route, params=None, method="GET", body=None):
         query = f"?{urlencode(params)}" if params else ""
@@ -609,12 +606,9 @@ class Receiver(BaseHTTPRequestHandler):
 
     def do_POST(self):
         app = self.path.removeprefix("/")
-        if app not in self.server.apps:
+        # Cilium allows each Arr service account to POST only to its own path.
+        if app not in APPS:
             self.reply(404)
-            return
-        provided = self.headers.get("X-Hermes-Key", "").encode()
-        if not hmac.compare_digest(provided, self.server.apps[app].relay_key.encode()):
-            self.reply(401)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -637,14 +631,10 @@ class Receiver(BaseHTTPRequestHandler):
 def main():
     logging.basicConfig(level=logging.INFO)
     apps = {name: Arr(name) for name in APPS}
-    if not all(arr.key and arr.relay_key for arr in apps.values()):
-        raise ValueError("Missing Arr API or webhook key")
+    if not all(arr.key for arr in apps.values()):
+        raise ValueError("Missing Arr API key")
     initialize()
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.load_cert_chain(RELAY_TLS / "tls.crt", RELAY_TLS / "tls.key")
-    with HTTPServer(("0.0.0.0", 9089), Receiver) as server:
-        server.apps = apps
-        server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    with HTTPServer(("0.0.0.0", 9090), Receiver) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         process_jobs(apps)
 
