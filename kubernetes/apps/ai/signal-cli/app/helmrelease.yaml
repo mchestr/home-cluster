@@ -21,7 +21,7 @@ spec:
           daemon:
             image:
               repository: ghcr.io/asamk/signal-cli
-              tag: 0.14.10-native@sha256:5a9a2a10db8ef3351bb713804e82f6ca7eb0a82340148839c2681720bc825d61
+              tag: 0.14.11-native@sha256:39ce1b736bf745eb88251b95a086e0d548ad89cfec84792d02e7753becd7d065
             # Multi-account mode lets the administrator link a phone after startup.
             args: ["daemon", "--http", "127.0.0.1:18080", "--no-receive-stdout", "--ignore-attachments"]
             securityContext: &containerSecurity
