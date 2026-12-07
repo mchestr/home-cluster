@@ -1,4 +1,4 @@
-<figure class="schematic schematic--cluster transit-map" aria-labelledby="gitops-diagram">
+<figure class="schematic transit-map" aria-labelledby="gitops-diagram">
   <figcaption class="schematic-caption">
     <strong id="gitops-diagram">From commit to cluster</strong>
     <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a change</button>
@@ -23,9 +23,6 @@
         <use class="metro-teal" href="#gitops-app-track"/>
         <use class="metro-amber" href="#gitops-update-track"/>
         <use class="metro-lilac" href="#gitops-shared-track"/>
-      </g>
-      <g class="metro-wake" aria-hidden="true" visibility="hidden">
-        <use href="#gitops-app-track"/><use href="#gitops-shared-track"/>
       </g>
       <g class="metro-directions" aria-hidden="true">
         <path d="M67 54 l2 2 -2 2 M67 124 l2 2 -2 2 M238 87 l2 2 -2 2 M336 143 l2 2 2 -2 M204 197 l-2 2 2 2 M91 197 l-2 2 2 2"/>
@@ -66,9 +63,6 @@
         <circle class="metro-target" r="18"/>
         <rect class="metro-stop" x="-7" y="-7" width="14" height="14" rx="3"/><path class="metro-rack" d="M-4 -3 h8 M-4 0 h8 M-4 3 h8"/><text y="23">App pods</text>
       </a>
-      <g class="metro-train" aria-hidden="true" visibility="hidden">
-        <rect x="-10" y="-4.5" width="20" height="9" rx="4"/><path d="M2 -2 v4 M6 -1.5 v3"/>
-      </g>
     </svg>
     <div class="metro-guide">
       <p class="metro-guide-label">Station guide</p>

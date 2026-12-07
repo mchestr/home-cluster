@@ -1,6 +1,6 @@
 <figure class="schematic transit-map" aria-labelledby="remote-diagram">
   <figcaption class="schematic-caption">
-    <strong id="remote-diagram">How the AI setup works</strong>
+    <strong id="remote-diagram">Codex operations and pull request reviews</strong>
     <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a request</button>
   </figcaption>
   <fieldset class="metro-routes" hidden>
@@ -29,9 +29,6 @@
         <use class="metro-amber" href="#ai-memory-track"/>
         <use class="metro-lilac" href="#ai-github-track"/><use class="metro-lilac" href="#ai-review-track"/>
         <use class="metro-blue" href="#ai-kritika-track"/>
-      </g>
-      <g class="metro-wake" aria-hidden="true" visibility="hidden">
-        <use href="#ai-phone-track"/><use href="#ai-ops-track"/>
       </g>
       <g class="metro-directions" aria-hidden="true">
         <path d="M65 52 l2 2 -2 2 M165 52 l2 2 -2 2 M244 115 l-2 2 2 2 M63 115 l-2 2 2 2 M64 232 l2 2 -2 2 M239 203 l2 2 -2 2 M239 261 l2 2 -2 2"/>
@@ -75,9 +72,6 @@
       <a href="#ai-confidence" class="metro-station metro-blue" data-routes="kritika" transform="translate(308 263)">
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">CI gate</text>
       </a>
-      <g class="metro-train" aria-hidden="true" visibility="hidden">
-        <rect x="-10" y="-4.5" width="20" height="9" rx="4"/><path d="M2 -2 v4 M6 -1.5 v3"/>
-      </g>
     </svg>
     <div class="metro-guide">
       <p class="metro-guide-label">Station guide</p>
@@ -89,7 +83,7 @@
         <div id="ai-verify"><dt>Fix and verify</dt><dd>For a Git-managed fix, Codex can prepare a PR and check reconciliation after merge. For a live fix, commands covered by the project rules prompt me in the app. Codex then checks recovery.</dd></div>
         <div id="ai-record"><dt>Record what worked</dt><dd>After a new fix, Codex offers to record the symptoms, cause, and recovery evidence. The knowledge base’s <code>kb-ingest</code> skill turns the note into a wiki entry for the next investigation.</dd></div>
         <div id="ai-memini"><dt>Persistent agent memory</dt><dd>The pod connects to memini over MCP to store or recall context across sessions. Memini keeps the memory in a SQLite database on a persistent cluster volume.</dd></div>
-        <div id="ai-api"><dt>OpenAI API</dt><dd>Memini calls OpenAI for embeddings and language-model processing. It uses its own API key supplied by External Secrets. The remote Codex session uses my ChatGPT subscription.</dd></div>
+        <div id="ai-api"><dt>OpenAI API</dt><dd>Memini calls OpenAI for embeddings and language-model processing. It uses its own API key supplied by External Secrets.</dd></div>
         <div id="ai-pr"><dt>GitHub pull request</dt><dd>A PR can take two review paths. Hosted Codex reviews the commit on GitHub. Kritika has a separate GitHub App and webhook configured in the cluster.</dd></div>
         <div id="ai-hosted"><dt>Hosted Codex review</dt><dd>Hosted Codex checks the diff against this repo’s review rules and posts its findings on the pull request. It looks for cluster-specific issues backed by configuration, upstream changes, or CI evidence.</dd></div>
         <div id="ai-findings"><dt>Advisory findings</dt><dd>Hosted Codex posts findings for maintainers to consider during review.</dd></div>

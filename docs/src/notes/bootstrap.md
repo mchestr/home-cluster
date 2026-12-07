@@ -2,14 +2,7 @@
 
 Bring a Talos cluster online, install the core services, and hand control to Flux. For a rebuild, follow the [cluster-loss recovery sequence](disaster-recovery.md#complete-cluster-loss) before resuming stateful workloads.
 
-<figure class="diagram">
-  <ol class="system-flow">
-    <li><strong>Prepare hardware</strong><span>Boot the Talos Secure Boot image.</span></li>
-    <li><strong>Install core services</strong><span>Run <code>task bootstrap:apps</code>.</span></li>
-    <li><strong>Reconcile with Flux</strong><span>Flux takes over from the Git manifests.</span></li>
-  </ol>
-  <figcaption>During a rebuild, recover PostgreSQL first as described in the <a href="disaster-recovery.html#complete-cluster-loss">cluster-loss runbook</a>. PVC restores use VolSync snapshots.</figcaption>
-</figure>
+{{#include ../../theme/bootstrap-map.html}}
 
 ## Priming the Hardware
 
@@ -33,20 +26,21 @@ If you still see errors on start about key violations it probably means the fact
 
 ## Bootstrap Flux
 
-Flux manages the state of the cluster, but it can't do that until its installed. A few things need to be manually installed first:
+The Talos configuration sets `cluster.network.cni.name: none` and `cluster.coreDNS.disabled: true`. [Talos configuration](https://github.com/mchestr/home-cluster/blob/main/talos/controlplane.yaml) · [Why Flux manages Cilium and CoreDNS](faq.md#why-does-flux-manage-cilium-and-coredns)
 
-1. [Cilium](https://github.com/cilium/cilium) - By default Talos installs a basic CNI, so I disable that (`cluster.network.cni.name: none` in [controlplane.yaml](https://github.com/mchestr/home-cluster/blob/main/talos/controlplane.yaml)). Kubernetes doesn't work without a CNI.
-2. [CoreDNS](https://coredns.io/) - Talos installs this by default but that makes it hard to upgrade so I disable it (`cluster.coreDNS.disabled: true`) and manage it with [Flux](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/kube-system/coredns).
-3. [cert-manager](https://cert-manager.io/) - For certificate things. Bootstrapping this early makes life easier since everything is based on my domain.
-4. [external-secrets](https://external-secrets.io/latest/) - All my secrets are in 1Password, this pulls them into the cluster.
-5. [kubelet-csr-approver](https://github.com/postfinance/kubelet-csr-approver) - Auto approves CSRs, makes life easy.
-6. [spegel](https://github.com/spegel-org/spegel) - In-cluster OCI registry mirror to save some bandwidth.
-7. [Flux](https://fluxcd.io/) - After this point Flux manages the state of the cluster via manifests in the repo.
+The bootstrap task applies resources for 1Password and the Cloudflare tunnel. Helmfile then installs these services. [Bootstrap resources](https://github.com/mchestr/home-cluster/blob/main/bootstrap/resources.yaml) · [Bootstrap Helmfile](https://github.com/mchestr/home-cluster/blob/main/bootstrap/helmfile.yaml)
 
-All of these get installed with a single command from the [bootstrap Taskfile](https://github.com/mchestr/home-cluster/blob/main/.taskfiles/bootstrap/Taskfile.yml#L20):
+| Service | Role |
+| --- | --- |
+| [Cilium](https://github.com/cilium/cilium) | Provides the pod network. |
+| [CoreDNS](https://coredns.io/) | Resolves service names. |
+| [cert-manager](https://cert-manager.io/) | Issues certificates for the cluster's domain. |
+| [External Secrets](https://external-secrets.io/latest/) | Reads secrets from 1Password. |
+| [kubelet-csr-approver](https://github.com/postfinance/kubelet-csr-approver) | Approves kubelet certificate signing requests. |
+| [Spegel](https://github.com/spegel-org/spegel) | Mirrors container images inside the cluster to save bandwidth. |
+| [Flux](https://fluxcd.io/) | Applies manifests from Git. |
 
-```bash
-task bootstrap:apps
-```
+WARNING: The bootstrap task erases disks that match `ROOK_DISK` on each node. [Bootstrap Taskfile](https://github.com/mchestr/home-cluster/blob/main/.taskfiles/bootstrap/Taskfile.yml)
 
-This applies [bootstrap resources](https://github.com/mchestr/home-cluster/blob/main/bootstrap/resources.yaml) for 1Password and Cloudflare tunnel, then installs everything via [helmfile](https://helmfile.readthedocs.io/en/latest/).
+1. Check the model of the disks you intend to erase.
+2. Run `task bootstrap:apps ROOK_DISK="<disk-model>"` with that model.

@@ -1,0 +1,80 @@
+<figure class="schematic transit-map" aria-labelledby="ingress-diagram">
+  <figcaption class="schematic-caption">
+    <strong id="ingress-diagram">How an app request reaches Envoy</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a request</button>
+  </figcaption>
+  <fieldset class="metro-routes" hidden>
+    <legend>Request path</legend>
+    <label class="metro-teal"><input type="radio" name="ingress-route" value="private" data-tracks="ingress-lan-track ingress-private-track" data-station="ingress-lan" checked> LAN to private app</label>
+    <label class="metro-lilac"><input type="radio" name="ingress-route" value="local" data-tracks="ingress-lan-track ingress-local-track ingress-app-track" data-station="ingress-dns"> LAN to public app</label>
+    <label class="metro-amber"><input type="radio" name="ingress-route" value="public" data-tracks="ingress-public-track ingress-app-track" data-station="ingress-internet"> Internet to public app</label>
+  </fieldset>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 384 236" role="group" aria-labelledby="ingress-map-title" aria-describedby="ingress-map-desc">
+      <title id="ingress-map-title">Private and public app routes</title>
+      <desc id="ingress-map-desc">LAN clients reach either gateway through local DNS. Internet clients reach the external gateway through Cloudflare. The internal gateway checks access with Authelia.</desc>
+      <defs>
+        <path id="ingress-lan-track" d="M24 80 H120"/>
+        <path id="ingress-private-track" d="M120 80 H136 Q141 80 145 76 L171 50 Q175 46 180 46 H355"/>
+        <path id="ingress-local-track" d="M120 80 H169 Q174 80 178 84 L239 145 Q243 149 248 149 H280"/>
+        <path id="ingress-public-track" d="M24 193 H204 Q209 193 213 189 L249 153 Q253 149 258 149 H280"/>
+        <path id="ingress-app-track" d="M280 149 H355"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-teal" href="#ingress-lan-track"/>
+        <use class="metro-teal" href="#ingress-private-track"/>
+        <use class="metro-lilac" href="#ingress-local-track"/>
+        <use class="metro-amber" href="#ingress-public-track"/>
+        <use class="metro-amber" href="#ingress-app-track"/>
+      </g>
+      <g class="metro-directions" aria-hidden="true">
+        <path d="M65 78 l2 2 -2 2 M237 44 l2 2 -2 2 M158 191 l2 2 -2 2 M322 147 l2 2 -2 2"/>
+      </g>
+      <a href="#ingress-lan" class="metro-station metro-teal" data-routes="private local" transform="translate(24 80)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-12" y="-15" text-anchor="start">LAN / VPN</text>
+      </a>
+      <a href="#ingress-dns" class="metro-station metro-teal" data-routes="private local" transform="translate(120 80)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="26">UniFi DNS</text>
+      </a>
+      <a href="#ingress-internal" class="metro-station metro-teal" data-routes="private" transform="translate(203 46)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-15">Internal Envoy</text>
+      </a>
+      <a href="#ingress-access" class="metro-station metro-teal" data-routes="private" transform="translate(280 46)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="24">Auth check</text>
+      </a>
+      <a href="#ingress-private-app" class="metro-station metro-teal" data-routes="private" transform="translate(355 46)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-15">App</text>
+      </a>
+      <a href="#ingress-internet" class="metro-station metro-amber" data-routes="public" transform="translate(24 193)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-12" y="-15" text-anchor="start">Internet</text>
+      </a>
+      <a href="#ingress-cloudflare" class="metro-station metro-amber" data-routes="public" transform="translate(108 193)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="24">Cloudflare</text>
+      </a>
+      <a href="#ingress-tunnel" class="metro-station metro-amber" data-routes="public" transform="translate(195 193)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-15">cloudflared</text>
+      </a>
+      <a href="#ingress-external" class="metro-station metro-amber" data-routes="public local" transform="translate(280 149)">
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-16">External Envoy</text>
+      </a>
+      <a href="#ingress-public-app" class="metro-station metro-amber" data-routes="public local" transform="translate(355 149)">
+        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-15">App</text>
+      </a>
+    </svg>
+    <div class="metro-guide">
+      <p class="metro-guide-label">Station guide</p>
+      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+        <div id="ingress-lan"><dt>LAN or WireGuard</dt><dd>A home device or WireGuard client looks up the app hostname with UniFi DNS.</dd></div>
+        <div id="ingress-dns"><dt>UniFi DNS</dt><dd>The UDM Pro Max returns the gateway IP for the app. External-DNS keeps these records in sync with the HTTPRoutes.</dd></div>
+        <div id="ingress-internal"><dt>Internal Envoy</dt><dd>The internal gateway listens at <code>10.0.20.100</code>. Its <code>internal-secure</code> policy sends an authorization check to Authelia.</dd></div>
+        <div id="ingress-access"><dt>Authelia access check</dt><dd>Envoy forwards the request only when Authelia allows it. If Authelia is down, Envoy denies the request.</dd></div>
+        <div id="ingress-private-app"><dt>Private app</dt><dd>Envoy uses the hostname to select the app. Frigate, Sonarr and Radarr use the internal gateway.</dd></div>
+        <div id="ingress-internet"><dt>Internet client</dt><dd>Public DNS resolves the app hostname to the Cloudflare edge.</dd></div>
+        <div id="ingress-cloudflare"><dt>Cloudflare edge</dt><dd>Cloudflare receives the HTTPS request and sends it through the tunnel.</dd></div>
+        <div id="ingress-tunnel"><dt>Tunnel connector</dt><dd>The cloudflared pod receives the tunneled request and sends it to the external gateway.</dd></div>
+        <div id="ingress-external"><dt>External Envoy</dt><dd>The external gateway listens at <code>10.0.20.200</code>. LAN and tunnel requests meet here. Envoy selects the app by hostname.</dd></div>
+        <div id="ingress-public-app"><dt>Public app</dt><dd>The app handles its own login. Plex, Home Assistant and Radicale use the external gateway.</dd></div>
+      </dl>
+    </div>
+  </div>
+</figure>

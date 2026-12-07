@@ -1,0 +1,63 @@
+<figure class="schematic transit-map" aria-labelledby="deployment-caption">
+  <figcaption class="schematic-caption">
+    <strong id="deployment-caption">From Git to a running app</strong>
+    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace route</button>
+  </figcaption>
+  <fieldset class="metro-routes" hidden>
+    <legend>Choose a route</legend>
+    <label class="metro-teal"><input type="radio" name="deployment-route" value="app" data-tracks="deployment-line-git deployment-line-app" data-station="deployment-git" checked> Workload</label>
+    <label class="metro-amber"><input type="radio" name="deployment-route" value="credentials" data-tracks="deployment-line-git deployment-line-secret" data-station="deployment-ks"> Credentials</label>
+  </fieldset>
+  <div class="metro-layout">
+    <svg class="metro-map" viewBox="0 0 360 184" role="group" aria-labelledby="deployment-title" aria-describedby="deployment-desc">
+      <title id="deployment-title">From Git to a running app</title>
+      <desc id="deployment-desc">A Flux Kustomization applies a HelmRelease and an ExternalSecret. Helm creates the workload. External Secrets supplies the credentials.</desc>
+      <defs>
+        <path id="deployment-line-git" d="M24 88 H141"/>
+        <path id="deployment-line-app" d="M141 88 L179 50 H333"/>
+        <path id="deployment-line-secret" d="M141 88 L181 128 H333"/>
+      </defs>
+      <g class="metro-rails" aria-hidden="true">
+        <use class="metro-lilac" href="#deployment-line-git"/>
+        <use class="metro-teal" href="#deployment-line-app"/>
+        <use class="metro-amber" href="#deployment-line-secret"/>
+      </g>
+      <path class="metro-directions" aria-hidden="true" d="M78 86 l2 2 -2 2 M274 48 l2 2 -2 2 M274 126 l2 2 -2 2"/>
+      <a class="metro-station metro-lilac" href="#deployment-git" transform="translate(24 88)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="-7" y="-16" text-anchor="start">Git</text>
+      </a>
+      <a class="metro-station metro-lilac" href="#deployment-ks" transform="translate(141 88)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/>
+        <text x="-8" y="25" text-anchor="end">Kustomization</text>
+      </a>
+      <a class="metro-station metro-teal" href="#deployment-helm" data-routes="app" transform="translate(215 50)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="-15">HelmRelease</text>
+      </a>
+      <a class="metro-station metro-teal" href="#deployment-pod" data-routes="app" transform="translate(333 50)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text x="7" y="-16" text-anchor="end">Workload</text>
+      </a>
+      <a class="metro-station metro-amber" href="#deployment-external" data-routes="credentials" transform="translate(211 128)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
+        <text y="24">ExternalSecret</text>
+      </a>
+      <a class="metro-station metro-amber" href="#deployment-secret" data-routes="credentials" transform="translate(333 128)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
+        <text y="24">Secret</text>
+      </a>
+    </svg>
+    <div class="metro-guide">
+      <p class="metro-guide-label">Station guide</p>
+      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+        <div id="deployment-git"><dt>App manifests</dt><dd>The namespace lists the app’s Flux Kustomization. The Kustomization points to the app directory.</dd></div>
+        <div id="deployment-ks"><dt>Flux Kustomization</dt><dd>After its dependencies become ready, Flux applies the resources in the app directory.</dd></div>
+        <div id="deployment-helm"><dt>HelmRelease</dt><dd>The Helm controller installs the chart with the values from Git.</dd></div>
+        <div id="deployment-pod"><dt>App workload</dt><dd>Kubernetes starts the workload from the Helm release.</dd></div>
+        <div id="deployment-external"><dt>ExternalSecret</dt><dd>The app names the 1Password item and the target Kubernetes Secret.</dd></div>
+        <div id="deployment-secret"><dt>Kubernetes Secret</dt><dd>The External Secrets Operator writes the credentials that the workload reads.</dd></div>
+      </dl>
+    </div>
+  </div>
+</figure>

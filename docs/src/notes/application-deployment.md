@@ -2,22 +2,7 @@
 
 Deploy an app with Flux, from its namespace entry and Helm release to secrets, routing, and reconciliation.
 
-<figure class="diagram">
-<div class="diagram-scroll diagram-scroll--wide" role="region" aria-label="How a change reaches the cluster" tabindex="0">
-
-```mermaid
-flowchart LR
-    accTitle: How a change reaches the cluster
-    accDescr: Git manifests are picked up by a Flux Kustomization, which applies the HelmRelease and secrets. The Helm controller installs the release and creates the workloads.
-    Git["Git manifests"] --> KS["Flux Kustomization"]:::path-highlight
-    KS --> HR["HelmRelease"]
-    KS --> ES["ExternalSecret"]
-    HR --> Workloads["App workloads"]
-```
-
-</div>
-<figcaption>The Flux Kustomization applies the resources in the app directory. The Helm controller installs the release, and External Secrets syncs the credentials.</figcaption>
-</figure>
+{{#include ../../theme/deployment-map.html}}
 
 ## Repo Structure
 
@@ -175,7 +160,7 @@ spec:
         existingClaim: *app       # created by the volsync component
 ```
 
-Install/upgrade remediation is not set per app: `kubernetes/flux/cluster/ks.yaml` patches every HelmRelease so a failed upgrade is rolled back to the last good release. If the app runs database migrations on upgrade, opt out of rollback instead:
+Flux sets the default failure policy in `kubernetes/flux/cluster/ks.yaml`. Apps that run database migrations need this override. [Why some releases retry](faq.md#why-do-some-helm-releases-retry-after-an-upgrade-fails)
 
 ```yaml
 spec:
@@ -238,14 +223,16 @@ Flux applies the change after merge. The `task kubernetes:reconcile` command sta
 
 ## Choosing a gateway
 
-Which gateway the route uses is a security decision:
+WARNING: The external gateway exposes the app to the internet. Keep admin interfaces, shells and editors on the internal gateway.
 
-| Gateway | Reachable from | Auth in front |
-|---|---|---|
-| `envoy-internal` (default) | LAN / VPN only | Authelia (two-factor for `admin`, see `kubernetes/apps/default/authelia/app/resources/configuration.yaml`) |
-| `envoy-external` | The internet, through the Cloudflare tunnel | None: the app must have its own login |
+1. Use `envoy-internal` for apps that only need LAN or WireGuard access.
+2. Add an Authelia `bypass` rule only for internal routes that authenticate their own requests.
+3. Use `envoy-external` only for public apps that authenticate users with their own accounts or OpenID Connect.
+4. Restrict the public app's NetworkPolicy to the external gateway's Envoy pods on the app port.
+5. Add a CiliumNetworkPolicy that admits the `kube-apiserver` entity on that port.
 
-Only put an app on `envoy-external` if it authenticates users itself (OIDC through Authelia, or its own accounts), and give it a NetworkPolicy that admits only that gateway and a CiliumNetworkPolicy that admits the `kube-apiserver` entity (copy both from `kubernetes/apps/default/radicale/app/helmrelease.yaml`). Apps whose own login should replace the Authelia prompt on the internal gateway go in the `bypass` list in the Authelia configuration.
+Cross-node gateway traffic can use the control-plane node's source address. Radicale and Waitlist include both policies.
+[Radicale policies](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/default/radicale/app/helmrelease.yaml) · [Gateway comparison](faq.md#how-do-the-envoy-gateways-differ)
 
 ## Managing Apps
 
