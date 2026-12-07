@@ -79,7 +79,7 @@ Components and their variables:
 
 Nearly every app uses the shared `app-template` chart through `chartRef`. The things the rest of the cluster relies on:
 
-- **Probes on a real health endpoint.** A failed upgrade is rolled back only if the pod fails its probes before the Helm timeout, and app-template enables no probes by default.
+- **Probes on a real health endpoint.** The app-template chart disables probes by default. Helm can detect an unhealthy app when its readiness probe keeps the workload unready until the upgrade times out.
 - **Security context**: `runAsNonRoot` with a fixed UID/GID at the pod level, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true` and `capabilities.drop: [ALL]` on the container, unless the app needs a device.
 - **Resources**: a CPU request and a memory limit.
 - **Secrets** via `envFrom: secretRef` from the ExternalSecret, with `reloader.stakater.com/auto: "true"` on the controller so rotated secrets restart the pod.

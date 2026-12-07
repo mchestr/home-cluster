@@ -14,7 +14,7 @@ Three Minisforum MS-01s run Talos Linux and share distributed block storage. Git
 | Minisforum MS-01 (Core i9-13900H) | 3 | Talos control plane. Each has 96 GB RAM, a 1 TB OS disk, and a 2 TB data disk. |
 | UniFi UDM-Pro-Max | 1 | Router |
 | UniFi USW-Pro-Aggregation, USW-Pro-Max-24-PoE, EdgeRouter ER-10X | 1 each | Switching |
-| UniFi UAP-AC-Lite | 1 | Wireless access point |
+| UniFi U7 Pro XG | 1 | Wireless access point |
 | PiKVM V4 Mini and TESmart 8-port HDMI KVM | 1 each | Out-of-band console access |
 | UniFi UNAS Pro 8 | 1 | NAS with four 28 TB drives |
 | CyberPower CP1500PFCRM2U and UniFi USP-PDU-Pro | 1 each | Battery backup and power distribution |

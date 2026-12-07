@@ -6,34 +6,7 @@ Trace how traffic reaches the cluster through Cilium, the two Envoy gateways, an
 
 {{#include ../../theme/network-topology-map.html}}
 
-<details>
-<summary>Device addresses and rack connections</summary>
-
-| Address | Device or service |
-| --- | --- |
-| `192.168.1.1` | UDM Pro Max on the home LAN |
-| `10.0.40.1` | UDM Pro Max on the server network |
-| `10.0.40.10` | Talos node m0 |
-| `10.0.40.11` | Talos node m1 |
-| `10.0.40.12` | Talos node m2 |
-| `10.0.40.13` | UNAS Pro 8 |
-| `10.0.10.239` | Frigate NVR on the IoT VLAN |
-| `10.0.10.245` | ESPHome on the IoT VLAN |
-| `10.0.10.250` | Home Assistant on the IoT VLAN |
-| `10.0.20.17` | PostgreSQL |
-| `10.0.20.50` | Mosquitto MQTT |
-| `10.0.20.60` | Frigate streams |
-| `10.0.20.80` | qBittorrent |
-| `10.0.20.100` | Internal Envoy gateway |
-| `10.0.20.110` | Plex |
-| `10.0.20.200` | External Envoy gateway |
-
-Each MS-01 has a Core i9-13900H, 96 GB RAM and a 2 TB Ceph NVMe disk.
-Zigbee2MQTT and Z-Wave JS UI connect home automation devices to the cluster.
-The PiKVM V4 Mini provides console access to the nodes.
-The CyberPower UPS supplies the UniFi PDU Pro, which powers the nodes.
-
-</details>
+[Device addresses and rack connections](#device-addresses-and-rack-connections)
 
 ## Subnets
 
@@ -64,7 +37,8 @@ App-specific rules permit selected requests, including requests that use the app
 
 ### Split DNS
 
-External-DNS publishes HTTPRoute hostnames to Cloudflare and the UDM. For `app.chestr.dev`, internet clients reach Cloudflare, which forwards requests through the tunnel to the external gateway.
+External-DNS publishes eligible HTTPRoute hostnames from both gateways to the UDM. For Cloudflare, it publishes HTTPRoute hostnames only from routes attached to `envoy-external`.
+Internet clients reach those apps through Cloudflare and the tunnel to the external gateway. External-DNS also publishes the tunnel CNAMEs from a `DNSEndpoint` resource.
 LAN clients receive the app's gateway address from the UDM. The nodes advertise the gateway addresses from `10.0.20.0/24` to the UDM over BGP.
 Each gateway uses the hostname to route the request to the app.
 
@@ -104,3 +78,30 @@ ping 169.254.255.11
 ping 169.254.255.12
 # etc...
 ```
+
+## Device addresses and rack connections
+
+| Address | Device or service |
+| --- | --- |
+| `192.168.1.1` | UDM Pro Max on the home LAN |
+| `10.0.40.1` | UDM Pro Max on the server network |
+| `10.0.40.10` | Talos node m0 |
+| `10.0.40.11` | Talos node m1 |
+| `10.0.40.12` | Talos node m2 |
+| `10.0.40.13` | UNAS Pro 8 |
+| `10.0.10.239` | Frigate NVR on the IoT VLAN |
+| `10.0.10.245` | ESPHome on the IoT VLAN |
+| `10.0.10.250` | Home Assistant on the IoT VLAN |
+| `10.0.20.17` | PostgreSQL |
+| `10.0.20.50` | Mosquitto MQTT |
+| `10.0.20.60` | Frigate streams |
+| `10.0.20.80` | qBittorrent |
+| `10.0.20.100` | Internal Envoy gateway |
+| `10.0.20.110` | Plex |
+| `10.0.20.200` | External Envoy gateway |
+
+The UDM Pro Max connects to all three MS-01 nodes and the UNAS Pro 8 through the aggregation switch.
+Each MS-01 has a Core i9-13900H, 96 GB RAM and a 2 TB Ceph NVMe disk.
+Zigbee2MQTT and Z-Wave JS UI connect home automation devices to the cluster.
+The PiKVM V4 Mini provides console access to the nodes through the TESmart HDMI switch.
+The CyberPower UPS supplies the UniFi PDU Pro, which powers the nodes.

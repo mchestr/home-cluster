@@ -146,7 +146,8 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
     toggle.addEventListener("click", () => {
         const expanded = toggle.getAttribute("aria-expanded") === "true";
         toggle.setAttribute("aria-expanded", String(!expanded));
-        if (!expanded) announceStation();
+        if (expanded) stationStatus.textContent = "";
+        else announceStation();
     });
     play.hidden = false;
     play.addEventListener("click", trace);
