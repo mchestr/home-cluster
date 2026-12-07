@@ -11,7 +11,7 @@
   <div class="metro-layout">
     <svg class="metro-map" viewBox="0 0 360 182" role="group" aria-labelledby="storage-title" aria-describedby="storage-desc">
       <title id="storage-title">Where a volume lives</title>
-      <desc id="storage-desc">A workload uses a claim backed by ceph-block. Rook-Ceph stores the data on NVMe disks. VolSync copies snapshots to R2 on a separate route.</desc>
+      <desc id="storage-desc">A workload uses a claim backed by ceph-block. Rook-Ceph stores the data on NVMe disks. VolSync takes a volume snapshot. Restic backs up its data to R2.</desc>
       <defs>
         <path id="storage-line-claim" d="M22 86 H139"/>
         <path id="storage-line-primary" d="M139 86 L175 50 H335"/>
@@ -56,7 +56,7 @@
         <div id="storage-block"><dt>Ceph block volume</dt><dd>The ceph-block storage class supplies a Rook-Ceph block volume.</dd></div>
         <div id="storage-disks"><dt>Rook-Ceph storage</dt><dd>Rook-Ceph stores volume data across the NVMe disks on the three nodes.</dd></div>
         <div id="storage-sync"><dt>VolSync snapshot</dt><dd>VolSync takes a snapshot and uses Restic to copy the data to Cloudflare R2.</dd></div>
-        <div id="storage-r2"><dt>Cloudflare R2</dt><dd>The off-cluster repository holds the snapshots used for volume recovery.</dd></div>
+        <div id="storage-r2"><dt>Cloudflare R2</dt><dd>The off-cluster Restic repository holds the backups used for volume recovery.</dd></div>
       </dl>
     </div>
   </div>

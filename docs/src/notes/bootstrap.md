@@ -42,5 +42,12 @@ The bootstrap task applies resources for 1Password and the Cloudflare tunnel. He
 
 WARNING: The bootstrap task erases disks that match `ROOK_DISK` on each node. [Bootstrap Taskfile](https://github.com/mchestr/home-cluster/blob/main/.taskfiles/bootstrap/Taskfile.yml)
 
-1. Check the model of the disks you intend to erase.
-2. Run `task bootstrap:apps ROOK_DISK="<disk-model>"` with that model.
+1. Open a shell at the repository root.
+2. Run `talosctl --talosconfig talos/talosconfig config info` to check the target cluster and its default nodes.
+3. If needed, set all three nodes with `talosctl --talosconfig talos/talosconfig config nodes 10.0.40.10 10.0.40.11 10.0.40.12`.
+4. Run `talosctl --talosconfig talos/talosconfig get disks --output json`.
+5. Stop if the command fails or any node is missing.
+6. Check every disk on every node whose `spec.model` exactly matches `ROOK_DISK`.
+7. Confirm that every matching disk is a Ceph disk you intend to erase.
+8. Stop if any matching disk contains data you need to keep.
+9. Run `task bootstrap:apps ROOK_DISK="<disk-model>"` with that model.

@@ -23,7 +23,7 @@ I paid $5 for Pushover to receive cluster alerts on my phone.
 | Gateway | Address | Who can reach it | Who authenticates the request |
 | --- | --- | --- | --- |
 | `envoy-internal` (default) | `10.0.20.100` | LAN and WireGuard clients | Authelia checks each request under the `internal-secure` policy. |
-| `envoy-external` | `10.0.20.200` | LAN clients and internet clients through the Cloudflare tunnel | Each app handles its own login. Some apps use Authelia as their OpenID Connect provider. |
+| `envoy-external` | `10.0.20.200` | LAN clients and internet clients through the Cloudflare tunnel | The gateway allows requests without a login. Apps that require sign-in handle it themselves. Some use Authelia as their OpenID Connect provider. |
 
 If Authelia goes down, the internal gateway blocks requests and the `AutheliaDown` alert fires.
 Plex, Immich, Home Assistant and the Authelia sign-in page use the external gateway. [Gateway configuration for a new app](application-deployment.md#choosing-a-gateway)

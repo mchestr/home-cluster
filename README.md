@@ -123,7 +123,9 @@ This Git repository contains the following directories.
 <details>
   <summary>Checkout my rack</summary>
 
-  <img src="docs/src/assets/myrack.jpg" align="center" alt="rack" height="900px"/>
+  <img src="docs/src/assets/myrack.jpg" align="center" alt="Network switches, KVM, three Minisforum nodes, NAS and battery backup mounted in the home lab rack" height="900px"/>
+
+  [Rack connections and device addresses](https://docs.chestr.dev/notes/networking.html#device-addresses-and-rack-connections)
 </details>
 
 
@@ -132,7 +134,7 @@ This Git repository contains the following directories.
 | UDM-Pro-Max                                           | 1     | -             | -                    | -       | UniFi             | Router            |
 | USW-Pro-Aggregation                                   | 1     | -             | -                    | -       | UniFi             | Switch            |
 | USW-Pro-Max-24-PoE                                    | 1     | -             | -                    | -       | UniFi             | Switch            |
-| UAP-AC-Lite                                           | 1     | -             | -                    | -       | UniFi             | WiFi AP           |
+| U7 Pro XG                                             | 1     | -             | -                    | -       | UniFi             | WiFi AP           |
 | ER-10X                                                | 1     | -             | -                    | -       | EdgeOS           | Switch            |
 | PiKVM V4 Mini                                         | 1     | -             | -                    | -       | PiKVM            | KVM               |
 | TESmart HDMI KVM Switch 8 Ports                       | 1     | -             | -                    | -       | -                | KVM Switch        |

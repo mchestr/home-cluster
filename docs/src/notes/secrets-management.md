@@ -6,7 +6,7 @@ Follow credentials from the 1Password vault into Kubernetes, and learn when boot
 
 {{#include ../../theme/secrets-map.html}}
 
-All my secrets live in the `kubernetes` vault in 1Password. The External Secrets Operator pulls them into the cluster automatically. Two things sit outside that flow:
+All my secrets live in the `Kubernetes` vault in 1Password. The External Secrets Operator pulls them into the cluster automatically. Two things sit outside that flow:
 
 - Talos machine secrets and the bootstrap secrets are rendered with `op inject` (`op://kubernetes/...` references in `talos/controlplane.yaml` and `bootstrap/resources.yaml`).
 - `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_TUNNEL_ID` reach every Kustomization as `${VAR}` substitutions from the `cluster-secrets` Secret (`kubernetes/components/common/secrets/`).

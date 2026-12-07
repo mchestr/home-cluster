@@ -125,7 +125,7 @@ task talos:reboot-node NODE=<node> MODE=powercycle
 
 ### Flux/Helm
 
-Flux rolls back a failed upgrade if the pod fails its health probes before the Helm timeout. [Helm release failure policy](application-deployment.md#2-the-helmrelease)
+Under this cluster’s default remediation policy, Flux rolls back a failed Helm upgrade to the last successful release. An upgrade can fail when a workload stays unready until Helm times out. [Helm release failure policy](application-deployment.md#2-the-helmrelease)
 
 WARNING: The previous app version can fail against a migrated schema. Apps that migrate data use `RetryOnFailure`. [Why these releases retry](faq.md#why-do-some-helm-releases-retry-after-an-upgrade-fails)
 

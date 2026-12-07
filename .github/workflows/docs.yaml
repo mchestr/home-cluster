@@ -55,6 +55,9 @@ jobs:
           cp -R docs/book "$RUNNER_TEMP/site"
           python3 docs/scripts/version-theme-assets.py "$RUNNER_TEMP/site"
 
+      - name: Check published theme assets
+        run: python3 docs/scripts/check-theme-assets.py docs/book "$RUNNER_TEMP/site"
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
