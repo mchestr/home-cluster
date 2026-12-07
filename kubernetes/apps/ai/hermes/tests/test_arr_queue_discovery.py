@@ -5,7 +5,7 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "resources"))
-from arr_path_discovery import MAX_PAGES, PAGE_SIZE, discover_paths, path_warning
+from arr_queue_discovery import MAX_PAGES, PAGE_SIZE, discover_blocked, path_warning
 
 
 PATH = PurePosixPath("/data/downloads/Example")
@@ -14,12 +14,10 @@ WARNING = f"No files found are eligible for import in {PATH}"
 
 class PathDiscoveryTests(TestCase):
     def discover(self, arr, admit, start_page=1):
-        return discover_paths(
+        return discover_blocked(
             arr,
             admit,
-            lambda rows: all(row["status"] == "completed" for row in rows),
-            lambda rows: PATH if all(row["outputPath"] == str(PATH) for row in rows) else None,
-            lambda rows: {message for row in rows for message in row["reasons"]},
+            lambda rows: all(row["status"] == "completed" and row["reasons"] for row in rows),
             start_page,
         )
 
@@ -35,6 +33,7 @@ class PathDiscoveryTests(TestCase):
         }
         conflicting = [
             {**row, "downloadId": "older", "reasons": ["Sample"]},
+            {**row, "downloadId": "healthy", "reasons": []},
             {**row, "downloadId": "bad/id"},
             {**row, "downloadId": "running", "status": "downloading"},
             {**row, "downloadId": "mixed"},
@@ -46,18 +45,19 @@ class PathDiscoveryTests(TestCase):
         }
         admit = Mock(return_value=True)
         self.discover(arr, admit)
-        first = admit.call_args
+        first = admit.call_args_list[0]
         self.assertEqual(first.args[:2], ("sonarr", "aBc"))
-        self.assertEqual(admit.call_count, 1)
+        self.assertEqual([entry.args[1] for entry in admit.call_args_list], ["aBc", "older", "mixed"])
         self.assertEqual(arr.call.call_args.args[1]["status"], "completed")
         self.assertEqual(arr.call.call_args.args[1]["includeUnknownSeriesItems"], "true")
 
         admit.reset_mock()
         self.discover(arr, admit)
-        self.assertEqual(admit.call_args, first)
+        self.assertEqual(admit.call_args_list[0], first)
         row["added"] = "2026-12-07T03:00:00Z"
+        admit.reset_mock()
         self.discover(arr, admit)
-        self.assertNotEqual(admit.call_args, first)
+        self.assertNotEqual(admit.call_args_list[0], first)
 
     def test_large_queue_uses_at_most_two_pages(self):
         arr = Mock()

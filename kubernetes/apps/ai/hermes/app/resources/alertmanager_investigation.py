@@ -10,6 +10,7 @@ from alertmanager_evidence import (
 )
 from alertmanager_logs import collect_logs
 from alertmanager_metrics import collect_metrics
+from arr_alert_evidence import ALERT_NAME as ARR_ALERT_NAME, collect_arr_review
 
 
 ALERTMANAGER = "alertmanager-operated.observability.svc.cluster.local"
@@ -136,6 +137,10 @@ def _broker(alert):
 
 def collect_investigation(alert):
     state = _alert_state(alert)
+    labels = alert["labels"]
+    if labels.get("alertname") == ARR_ALERT_NAME:
+        return {"alertmanager": state, "arrReview": collect_arr_review(labels)}
+
     logs = collect_logs(alert)
     kube = collect_kubernetes(alert, logs["sources"])
     result = {"alertmanager": state, "logs": logs, "kubernetes": kube}
@@ -144,7 +149,6 @@ def collect_investigation(alert):
     has_kube_state = any(_object(resource.get("status")) for resource in kube["resources"])
     if not logs["hasIncidentMatches"] or not has_kube_state:
         result["ruleEvaluation"] = collect_metrics(alert)
-    labels = alert["labels"]
     if labels.get("app") and MQTT_CLIENTS.get(labels.get("alertname")) == labels["app"]:
         result["mqttBroker"] = _broker(alert)
     return result

@@ -169,7 +169,6 @@ spec:
             command: ["/opt/hermes/.venv/bin/python", "/arr-repair/arr-repair.py"]
             env:
               PYTHONDONTWRITEBYTECODE: "1"
-              SSL_CERT_FILE: /signal-trust/ca-certificates.pem
             envFrom:
               - secretRef:
                   name: hermes-arr-secret
@@ -179,10 +178,17 @@ spec:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
-                    path: /health
-                    port: &arrRepairPort 9089
-                    scheme: HTTPS
+                  exec:
+                    command:
+                      - /opt/hermes/.venv/bin/python
+                      - -c
+                      - |-
+                        from contextlib import closing
+                        from http.client import HTTPConnection
+
+                        with closing(HTTPConnection("127.0.0.1", 9090, timeout=1)) as connection:
+                            connection.request("GET", "/health")
+                            raise SystemExit(connection.getresponse().status != 200)
                   periodSeconds: 10
                   timeoutSeconds: 2
             resources:
@@ -213,12 +219,18 @@ spec:
         ports:
           http:
             port: 9088
-      arr-repair:
-        controller: *app
-        forceRename: hermes-arr-repair
-        ports:
-          http:
-            port: *arrRepairPort
+          arr-metrics:
+            port: 9090
+
+    serviceMonitor:
+      arr-metrics:
+        serviceName: hermes-alerts
+        endpoints:
+          - port: arr-metrics
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 5s
 
     route:
       app:
@@ -263,18 +275,12 @@ spec:
                     protocol: TCP
           - fromEndpoints:
               - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: media
-                  k8s:app.kubernetes.io/name: sonarr
-              - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: media
-                  k8s:app.kubernetes.io/name: radarr
+                  k8s:io.kubernetes.pod.namespace: observability
+                  k8s:io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-prometheus
             toPorts:
-              - ports: &arrRepairPorts
-                  - port: "9089"
+              - ports:
+                  - port: "9090"
                     protocol: TCP
-          - fromEntities: [host]
-            toPorts:
-              - ports: *arrRepairPorts
 
     persistence:
       data:
@@ -299,17 +305,6 @@ spec:
           hermes:
             arr-repair:
               - path: /arr-repair
-                readOnly: true
-      arr-repair-tls:
-        type: custom
-        volumeSpec:
-          secret:
-            secretName: hermes-arr-repair-tls
-            defaultMode: 0440
-        advancedMounts:
-          hermes:
-            arr-repair:
-              - path: /arr-repair-tls
                 readOnly: true
       alert-relay:
         type: emptyDir
@@ -423,10 +418,9 @@ spec:
                 mode: 0440
         advancedMounts:
           hermes:
-            app: &signalConfigMount
+            app:
               - path: /etc/hermes-signal
                 readOnly: true
-            arr-repair: *signalConfigMount
       signal-tls:
         type: custom
         volumeSpec:
@@ -446,10 +440,9 @@ spec:
           hermes:
             signal-trust:
               - path: /signal-trust
-            app: &signalTrustMount
+            app:
               - path: /signal-trust
                 readOnly: true
-            arr-repair: *signalTrustMount
       tmp:
         type: emptyDir
         advancedMounts:

@@ -61,6 +61,42 @@ class RepairTests(unittest.TestCase):
         with closing(repair.database()) as db:
             return db.execute("SELECT * FROM alerts").fetchone()
 
+    def test_only_operator_reviews_emit_opaque_metrics(self):
+        repair.update(self.job(), "review", title="Fixture title", note="Check the release")
+        repair.admit("radarr", "other-download", NEXT_EVENT)
+        payload = repair.review_metrics().decode()
+        expected = repair.hashlib.sha256(f"sonarr:{DOWNLOAD.casefold()}".encode()).hexdigest()[:16]
+        self.assertIn(f'hermes_arr_import_needs_review{{app="sonarr",name="{expected}"}} 1', payload)
+        self.assertNotIn(DOWNLOAD, payload)
+        self.assertNotIn("Fixture title", payload)
+        self.assertNotIn('app="radarr"', payload)
+
+    def test_review_metric_resolves_when_download_leaves_queue(self):
+        repair.update(self.job(), "review")
+        self.arr.call.return_value = []
+        repair.reconcile_reviews(self.arr)
+        self.assertEqual("done", self.job()["state"])
+        self.assertNotIn('app="sonarr"', repair.review_metrics().decode())
+
+    def test_new_blocker_reenters_inspection_before_operator_alert(self):
+        repair.update(self.job(), "review", review_signature=repair.queue_signature([self.row]))
+        self.row["statusMessages"][1]["messages"] = ["Not enough free space"]
+        self.arr.call.return_value = [self.row]
+        repair.reconcile_reviews(self.arr)
+        self.assertEqual("inspect", self.job()["state"])
+
+    def test_review_keeps_prior_repair_attempt_when_error_changes(self):
+        repair.update(
+            self.job(), "review", action_at=repair.time(),
+            review_signature=repair.queue_signature([self.row]),
+        )
+        self.row["statusMessages"][1]["messages"] = ["Not enough free space"]
+        self.arr.call.return_value = [self.row]
+        repair.reconcile_reviews(self.arr)
+        self.assertEqual("review", self.job()["state"])
+        self.assertIn("repair was already requested", self.job()["note"])
+        self.assertIn("free space", self.job()["note"])
+
     def test_repeated_alert_does_not_enqueue_twice(self):
         self.assertTrue(repair.admit("sonarr", DOWNLOAD.lower(), EVENT))
         with closing(repair.database()) as db:
@@ -214,7 +250,7 @@ class RepairTests(unittest.TestCase):
 
 class SampleEvidenceTests(unittest.TestCase):
     def setUp(self):
-        patcher = patch.dict(repair.os.environ, {"RADARR_API_KEY": "fixture", "RADARR_HERMES_KEY": "relay"})
+        patcher = patch.dict(repair.os.environ, {"RADARR_API_KEY": "fixture"})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.arr = repair.Arr("radarr")
