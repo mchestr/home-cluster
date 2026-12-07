@@ -6,13 +6,13 @@
   <fieldset class="metro-routes" hidden>
     <legend>Choose a route</legend>
     <label class="metro-teal"><input type="radio" name="data-route" value="app" data-tracks="data-app-track" data-station="data-home" checked> Home Assistant</label>
-    <label class="metro-lilac"><input type="radio" name="data-route" value="postgres" data-tracks="data-db-track data-archive-track" data-station="data-postgres"> PostgreSQL to R2</label>
-    <label class="metro-amber"><input type="radio" name="data-route" value="nas" data-tracks="data-db-track data-dump-track" data-station="data-postgres"> PostgreSQL to NAS</label>
+    <label class="metro-lilac"><input type="radio" name="data-route" value="postgres" data-tracks="data-db-track data-archive-track" data-station="data-postgres"> Immich to R2</label>
+    <label class="metro-amber"><input type="radio" name="data-route" value="nas" data-tracks="data-db-track data-dump-track" data-station="data-postgres"> Immich to NAS</label>
   </fieldset>
   <div class="metro-layout">
     <svg class="metro-map" viewBox="0 0 390 195" role="group" aria-labelledby="data-map-title" aria-describedby="data-map-desc">
-      <title id="data-map-title">Home Assistant and PostgreSQL storage routes</title>
-      <desc id="data-map-desc">Home Assistant writes to Ceph. VolSync backs up the volume to R2. PostgreSQL uses node disks and archives to R2. Per-app database dumps go to the NAS.</desc>
+      <title id="data-map-title">Home Assistant and Immich storage routes</title>
+      <desc id="data-map-desc">Home Assistant writes to Ceph. VolSync backs up the volume to R2. Immich uses local disks for PostgreSQL and archives to R2. Its database dumps also go to the NAS.</desc>
       <defs>
         <path id="data-app-track" d="M24 50 H361"/>
         <path id="data-db-track" d="M24 110 H145"/>
@@ -36,7 +36,7 @@
         <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-16">VolSync</text>
       </a>
       <a class="metro-station metro-blue" data-routes="postgres nas" href="#data-postgres" transform="translate(24 110)">
-        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-12" y="-16" text-anchor="start">PostgreSQL</text>
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-12" y="-16" text-anchor="start">Immich DB</text>
       </a>
       <a class="metro-station metro-blue" data-routes="postgres nas" href="#data-local" transform="translate(145 110)">
         <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-16">Node disk</text>
@@ -60,8 +60,8 @@
         <div id="data-home"><dt>Home Assistant</dt><dd>Home Assistant keeps automations and dashboards in its <code>/config</code> volume.</dd></div>
         <div id="data-ceph"><dt>Ceph disks</dt><dd>Ceph keeps three copies of the volume data, one on each node’s 2 TB NVMe disk.</dd></div>
         <div id="data-volsync"><dt>VolSync</dt><dd>VolSync takes a daily snapshot of the Home Assistant volume. Restic copies the snapshot data to Cloudflare R2.</dd></div>
-        <div id="data-postgres"><dt>PostgreSQL</dt><dd>CloudNativePG runs two database clusters, <code>postgres17</code> and <code>immich</code>. Each has three PostgreSQL instances.</dd></div>
-        <div id="data-local"><dt>Node disk</dt><dd>Each PostgreSQL instance uses a volume on its own node. PostgreSQL replicates changes from the primary to the replicas.</dd></div>
+        <div id="data-postgres"><dt>Immich PostgreSQL</dt><dd>CloudNativePG runs the Immich database on three instances. The <code>postgres17</code> cluster also uses three instances and the same R2 archive policy.</dd></div>
+        <div id="data-local"><dt>Node disk</dt><dd>Each Immich PostgreSQL instance uses a volume on its own node. PostgreSQL replicates changes from the primary to the replicas.</dd></div>
         <div id="data-archive"><dt>PostgreSQL archive</dt><dd>CloudNativePG sends write-ahead log files and a daily base backup to R2. These support recovery to a point in time.</dd></div>
         <div id="data-r2"><dt>Cloudflare R2</dt><dd>R2 keeps both kinds of backup outside the rack. Volume restores use Restic. Database restores use the PostgreSQL archive.</dd></div>
         <div id="data-dump"><dt>Per-app database dump</dt><dd>Every four hours, a scheduled job runs a logical backup for each app that uses the shared database component.</dd></div>

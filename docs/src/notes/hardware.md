@@ -10,7 +10,7 @@
     <p>All three run Talos Linux. Kubernetes runs both its control plane and the apps on these computers.</p>
     <p><strong>A separate NAS holds shared files.</strong> The aggregation switch connects the three nodes to a UNAS Pro 8 with four 28 TB drives.</p>
     <p><strong>The rack has its own console and battery.</strong> A PiKVM and an eight-port HDMI switch give console access to the nodes. A CyberPower battery backup feeds the UniFi power distribution unit.</p>
-    <p><a href="network-reference.html#rack-connections-and-device-addresses">Rack connections</a> · <a href="https://github.com/mchestr/home-cluster#hardware">Full hardware inventory</a></p>
+    <p><a href="network-reference.html#rack-connections-and-device-addresses">Rack connections</a> · <a href="https://github.com/mchestr/home-cluster#-hardware">Full hardware inventory</a></p>
   </div>
 </div>
 
