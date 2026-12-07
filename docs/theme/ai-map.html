@@ -73,9 +73,9 @@
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">CI gate</text>
       </a>
     </svg>
-    <details class="metro-guide">
-      <summary>Station details</summary>
-      <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+    <div class="metro-guide">
+      <button type="button" class="metro-guide-toggle" aria-controls="remote-diagram-notes" aria-expanded="false" hidden>Station details</button>
+      <dl id="remote-diagram-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
         <div id="ai-phone"><dt>ChatGPT on my phone</dt><dd>I send alerts to the paired Codex session and answer approval requests on my phone.</dd></div>
         <div id="ai-pod"><dt>Remote Codex pod</dt><dd>Codex uses my ChatGPT sign-in to work in a cluster checkout of this repository.</dd></div>
         <div id="ai-skills"><dt>Skills and incident history</dt><dd>Codex checks wiki incident records and follows repository skills for repeatable tasks.</dd></div>
@@ -90,7 +90,7 @@
         <div id="ai-kritika"><dt>Kritika reviewer</dt><dd>Kritika reviews this repository’s pull requests in the <code>kritika-system</code> namespace.</dd></div>
         <div id="ai-confidence"><dt>Renovate review gate</dt><dd>GitHub requires CI and a Kritika confidence score of 4/5 for in-repository Renovate updates.</dd></div>
       </dl>
-    </details>
+    </div>
   </div>
   <p class="schematic-note"><a href="#codex-and-my-chatgpt-subscription">Pair the Codex pod</a> · <a href="#repository-skills">Browse the skills</a> · <a href="#review-and-approval-gates">Read the review and approval gates</a></p>
 </figure>

@@ -6,6 +6,7 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
     const rails = map.querySelectorAll(".metro-rails use");
     const stations = map.querySelectorAll(".metro-station");
     const guide = figure.querySelector(".metro-guide");
+    const toggle = guide.querySelector(".metro-guide-toggle");
     const stops = guide.querySelectorAll(".metro-guide-stops > div");
     const play = figure.querySelector("[data-trace]");
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
@@ -75,7 +76,7 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
 
     function selectStation(station) {
         const id = station.getAttribute("href").slice(1);
-        for (const stop of stops) stop.hidden = stop.id !== id;
+        for (const stop of stops) stop.toggleAttribute("data-selected", stop.id === id);
         for (const link of stations) link.removeAttribute("aria-current");
         station.setAttribute("aria-current", "step");
     }
@@ -114,7 +115,7 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
             setRoute(routes.querySelector(`input[value="${lines[0]}"]`));
         }
         selectStation(station);
-        guide.open = true;
+        toggle.setAttribute("aria-expanded", "true");
     }
 
     for (const station of stations) {
@@ -122,6 +123,9 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             inspect(station);
+            const note = guide.querySelector("[data-selected]");
+            note.tabIndex = -1;
+            note.focus();
         });
     }
 
@@ -129,6 +133,11 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
     const initial = Array.from(stations).find((station) => station.getAttribute("href") === location.hash);
     if (initial) inspect(initial);
     else showRouteStart();
+    toggle.hidden = false;
+    toggle.addEventListener("click", () => {
+        const expanded = toggle.getAttribute("aria-expanded") === "true";
+        toggle.setAttribute("aria-expanded", String(!expanded));
+    });
     play.hidden = false;
     play.addEventListener("click", trace);
     motion.addEventListener("change", stopTrain);
