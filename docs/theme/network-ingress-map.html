@@ -63,9 +63,9 @@
     </svg>
     <div class="metro-guide">
       <button type="button" class="metro-guide-toggle" aria-controls="ingress-diagram-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="ingress-diagram-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+      <dl id="ingress-diagram-notes" class="metro-guide-stops">
         <div id="ingress-lan"><dt>LAN or WireGuard</dt><dd>A home device or WireGuard client looks up the app hostname with UniFi DNS.</dd></div>
-        <div id="ingress-dns"><dt>UniFi DNS</dt><dd>External-DNS publishes each HTTPRoute’s gateway address in UniFi DNS on the UDM Pro Max.</dd></div>
+        <div id="ingress-dns"><dt>UniFi DNS</dt><dd>External-DNS points app hostnames to their gateways in UniFi DNS on the UDM Pro Max. The <code>httpsredirect</code> HTTPRoute opts out.</dd></div>
         <div id="ingress-internal"><dt>Internal Envoy</dt><dd>The gateway at <code>10.0.20.100</code> uses the <code>internal-secure</code> policy to check access with Authelia.</dd></div>
         <div id="ingress-access"><dt>Authelia access check</dt><dd>Envoy denies the request if Authelia rejects it or cannot respond.</dd></div>
         <div id="ingress-private-app"><dt>Private app</dt><dd>Envoy routes requests by hostname to private apps such as Frigate, Sonarr, and Radarr.</dd></div>

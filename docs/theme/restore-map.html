@@ -52,7 +52,7 @@
     </svg>
     <div class="metro-guide">
       <button type="button" class="metro-guide-toggle" aria-controls="restore-diagram-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="restore-diagram-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+      <dl id="restore-diagram-notes" class="metro-guide-stops">
         <div id="restore-r2"><dt>Cloudflare R2</dt><dd>R2 holds Restic volume snapshots and separate PostgreSQL base backups and write-ahead logs.</dd></div>
         <div id="restore-snapshot"><dt>Restic snapshot</dt><dd>VolSync uses a daily snapshot from the app’s Restic repository.</dd></div>
         <div id="restore-sync"><dt>Restore the volume</dt><dd>The restore task suspends Flux and stops the workload before VolSync writes to the PVC.</dd></div>

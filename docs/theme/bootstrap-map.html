@@ -33,7 +33,7 @@
     </svg>
     <div class="metro-guide">
       <button type="button" class="metro-guide-toggle" aria-controls="bootstrap-caption-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="bootstrap-caption-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+      <dl id="bootstrap-caption-notes" class="metro-guide-stops">
         <div id="bootstrap-image"><dt>Secure Boot</dt><dd>Each MS-01 boots the Talos Secure Boot image for the cluster version and schematic.</dd></div>
         <div id="bootstrap-control"><dt>Talos bootstrap</dt><dd><code>task bootstrap:talos</code> starts the configured control plane and retrieves the kubeconfig.</dd></div>
         <div id="bootstrap-core"><dt>Helmfile</dt><dd>The bootstrap task prepares the disks and installs the services that Flux needs.</dd></div>

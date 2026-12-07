@@ -50,7 +50,7 @@
     </svg>
     <div class="metro-guide">
       <button type="button" class="metro-guide-toggle" aria-controls="deployment-caption-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="deployment-caption-notes" class="metro-guide-stops" aria-live="polite" aria-atomic="true">
+      <dl id="deployment-caption-notes" class="metro-guide-stops">
         <div id="deployment-git"><dt>App manifests</dt><dd>The namespace lists the Flux Kustomization that points to the app directory.</dd></div>
         <div id="deployment-ks"><dt>Flux Kustomization</dt><dd>After its dependencies become ready, Flux applies the resources in the app directory.</dd></div>
         <div id="deployment-helm"><dt>HelmRelease</dt><dd>The Helm controller installs the chart with the values from Git.</dd></div>
