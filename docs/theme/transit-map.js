@@ -5,7 +5,8 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
     const routes = figure.querySelector(".metro-routes");
     const rails = map.querySelectorAll(".metro-rails use");
     const stations = map.querySelectorAll(".metro-station");
-    const stops = figure.querySelectorAll(".metro-guide-stops > div");
+    const guide = figure.querySelector(".metro-guide");
+    const stops = guide.querySelectorAll(".metro-guide-stops > div");
     const play = figure.querySelector("[data-trace]");
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
     let selected;
@@ -113,6 +114,7 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
             setRoute(routes.querySelector(`input[value="${lines[0]}"]`));
         }
         selectStation(station);
+        guide.open = true;
     }
 
     for (const station of stations) {
@@ -127,7 +129,6 @@ document.querySelectorAll(".transit-map").forEach((figure) => {
     const initial = Array.from(stations).find((station) => station.getAttribute("href") === location.hash);
     if (initial) inspect(initial);
     else showRouteStart();
-    figure.querySelector(".metro-guide-label").textContent = "Select a station";
     play.hidden = false;
     play.addEventListener("click", trace);
     motion.addEventListener("change", stopTrain);

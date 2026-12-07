@@ -4,9 +4,9 @@ Three Minisforum MS-01s run Talos Linux and share distributed block storage. Git
 
 ## Hardware
 
-<figure class="rack-figure">
-  <img src="../assets/rack-map.svg" width="440" height="280" alt="The aggregation switch connects the Talos nodes and NAS. PiKVM provides node console access, and the UPS supplies power through the PDU.">
-  <figcaption><a href="../assets/myrack.jpg">Rack photograph <span aria-hidden="true">→</span></a></figcaption>
+<figure class="article-photo">
+  <a href="../assets/myrack.jpg"><img src="../assets/rack.webp" width="1080" height="1434" loading="lazy" alt="Network switches, KVM, three Minisforum nodes, NAS and battery backup mounted in the home lab rack"></a>
+  <figcaption>The home lab rack. Open the photo for the full-resolution image.</figcaption>
 </figure>
 
 | Device | Count | Role |

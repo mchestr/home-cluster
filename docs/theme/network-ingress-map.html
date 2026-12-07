@@ -61,20 +61,20 @@
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-15">App</text>
       </a>
     </svg>
-    <div class="metro-guide">
-      <p class="metro-guide-label">Station guide</p>
+    <details class="metro-guide">
+      <summary>Station details</summary>
       <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
         <div id="ingress-lan"><dt>LAN or WireGuard</dt><dd>A home device or WireGuard client looks up the app hostname with UniFi DNS.</dd></div>
-        <div id="ingress-dns"><dt>UniFi DNS</dt><dd>The UDM Pro Max returns the gateway IP for the app. External-DNS keeps these records in sync with the HTTPRoutes.</dd></div>
-        <div id="ingress-internal"><dt>Internal Envoy</dt><dd>The internal gateway listens at <code>10.0.20.100</code>. Its <code>internal-secure</code> policy sends an authorization check to Authelia.</dd></div>
-        <div id="ingress-access"><dt>Authelia access check</dt><dd>Envoy forwards the request only when Authelia allows it. If Authelia is down, Envoy denies the request.</dd></div>
-        <div id="ingress-private-app"><dt>Private app</dt><dd>Envoy uses the hostname to select the app. Frigate, Sonarr and Radarr use the internal gateway.</dd></div>
+        <div id="ingress-dns"><dt>UniFi DNS</dt><dd>External-DNS publishes each HTTPRoute’s gateway address in UniFi DNS on the UDM Pro Max.</dd></div>
+        <div id="ingress-internal"><dt>Internal Envoy</dt><dd>The gateway at <code>10.0.20.100</code> uses the <code>internal-secure</code> policy to check access with Authelia.</dd></div>
+        <div id="ingress-access"><dt>Authelia access check</dt><dd>Envoy denies the request if Authelia rejects it or cannot respond.</dd></div>
+        <div id="ingress-private-app"><dt>Private app</dt><dd>Envoy routes requests by hostname to private apps such as Frigate, Sonarr, and Radarr.</dd></div>
         <div id="ingress-internet"><dt>Internet client</dt><dd>Public DNS resolves the app hostname to the Cloudflare edge.</dd></div>
         <div id="ingress-cloudflare"><dt>Cloudflare edge</dt><dd>Cloudflare receives the HTTPS request and sends it through the tunnel.</dd></div>
-        <div id="ingress-tunnel"><dt>Tunnel connector</dt><dd>The cloudflared pod receives the tunneled request and sends it to the external gateway.</dd></div>
-        <div id="ingress-external"><dt>External Envoy</dt><dd>The external gateway listens at <code>10.0.20.200</code>. LAN and tunnel requests meet here. Envoy selects the app by hostname.</dd></div>
-        <div id="ingress-public-app"><dt>Public app</dt><dd>The app handles its own login. Plex, Home Assistant and Radicale use the external gateway.</dd></div>
+        <div id="ingress-tunnel"><dt>Tunnel connector</dt><dd>The cloudflared pod forwards tunnel requests to the external gateway.</dd></div>
+        <div id="ingress-external"><dt>External Envoy</dt><dd>The gateway at <code>10.0.20.200</code> routes LAN and tunnel requests by hostname.</dd></div>
+        <div id="ingress-public-app"><dt>Public app</dt><dd>Public apps such as Plex, Home Assistant, and Radicale handle their own login.</dd></div>
       </dl>
-    </div>
+    </details>
   </div>
 </figure>

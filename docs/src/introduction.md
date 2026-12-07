@@ -8,7 +8,7 @@
     </div>
   </div>
   <figure class="rack-figure">
-    <a href="notes/hardware.html#hardware"><img src="assets/rack-map.svg" width="440" height="280" fetchpriority="high" alt="Network, console and power connections to the Talos nodes and NAS"></a>
+    <a href="notes/hardware.html#hardware"><img src="assets/rack.webp" width="1080" height="1434" fetchpriority="high" alt="Home lab rack with three Minisforum nodes, network switches, a KVM and battery backup"></a>
     <figcaption><a href="notes/hardware.html#hardware">The home lab rack <span aria-hidden="true">→</span></a></figcaption>
   </figure>
 </section>
