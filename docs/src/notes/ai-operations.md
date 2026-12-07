@@ -61,6 +61,24 @@ To stop new triage jobs, remove the Hermes webhook from the Alertmanager receive
 
 To roll back webhook delivery, first remove the Hermes webhook and wait for Alertmanager to apply it. Wait for the queue to schedule every accepted receipt and for queued or running **Alertmanager triage** jobs to finish in Cron. The queue has drained when the `batches` table in `/opt/data/alertmanager-inbox/receipts.sqlite3` has no rows with a null `job_id`. Remove the receiver, queue, and private service, then wait for Hermes to be Ready before removing the mounted script keys. If you choose to restore polling, restore the previous polling implementation, resume the legacy **Alertmanager triage** job in Cron, and verify its next scheduled run.
 
+## Sonarr and Radarr import triage
+
+Hermes checks the exact download ID from each manual-intervention Pushover alert. Every minute it also checks up to 100 completed queue records per app for the exact no-files warning. Both apps can leave those downloads pending without sending an alert. [Sonarr import service](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3041/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L143-L221) · [Radarr import service](https://github.com/Radarr/Radarr/blob/v7.1.0.10948/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L122-L190)
+
+| Import evidence | Hermes response |
+|---|---|
+| Archive or active unpacking | Wait up to 60 minutes. Request a normal import check if the extracted video matches the queued movie or episode and the app accepts it. |
+| Missing or empty download path | Wait up to 30 minutes. Request a normal import check after the app finds an eligible video for the queued movie or episode. |
+| File lock | Give the process ten minutes to release the file. Ask for a decision if the lock persists. |
+| Sonarr episode title missing or TBA | Wait for the normal metadata update if the UTC air time gives a valid deadline. Sonarr's title check expires after 48 hours. |
+| Sample only | Compare the complete download inventory with Manual Import. Blocklist and request a replacement only when the evidence and search checks pass. |
+| Quality, duplicate, title, or episode mismatch | State the app's reason and ask which file, profile, or library item to check. |
+| Storage, permissions, missing library root, invalid path mapping, or unreadable media | Name the failed check and request a scoped decision. |
+
+Unpackerr extracts completed torrent downloads and cleans up the extracted copy after import. A sample beside an archive can appear in Sonarr or Radarr before the full video. Hermes uses recent history for the same download ID to verify recovery. [Unpackerr import flow](https://unpackerr.zip/docs/introduction/) · [Sonarr title check](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3041/src/NzbDrone.Core/MediaFiles/EpisodeImport/Specifications/EpisodeTitleSpecification.cs)
+
+The review brief uses an ARR reference and the queue link. Set the optional `ARR_REVIEW_RECIPIENT` field in the Hermes 1Password item if the Signal allowlist has multiple operators. Use an account from that allowlist.
+
 ## Signal for Hermes
 
 The Signal daemon runs in its own pod with a loopback-only administration endpoint. Hermes verifies the proxy's dedicated TLS certificate over a private ClusterIP. The proxy accepts only health and event reads plus text messaging, typing, reaction, and contact lookup calls. Device enrollment and account administration require the Kubernetes port forward below. Cilium limits outbound traffic to CoreDNS lookups for the pinned Signal client's service names and TCP 443 to those names. VolSync backs up the Signal device state daily through the cluster's encrypted Restic repository.

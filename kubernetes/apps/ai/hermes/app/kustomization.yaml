@@ -22,6 +22,8 @@ configMapGenerator:
     name: hermes-alert-triage
   - files:
       - ./resources/arr-repair.py
+      - ./resources/arr_diagnostics.py
+      - ./resources/arr_path_discovery.py
     name: hermes-arr-repair
 generatorOptions:
   # Shell scripts and ${VAR} text: no postBuild substitution.
