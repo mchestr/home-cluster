@@ -164,21 +164,6 @@ spec:
                 memory: 64Mi
               limits:
                 memory: 256Mi
-          arr-repair:
-            image: *hermesImage
-            command: ["/opt/hermes/.venv/bin/python", "/arr-repair/arr-repair.py"]
-            env:
-              PYTHONDONTWRITEBYTECODE: "1"
-            envFrom:
-              - secretRef:
-                  name: hermes-arr-secret
-            securityContext: *initSecurityContext
-            resources:
-              requests:
-                cpu: 25m
-                memory: 64Mi
-              limits:
-                memory: 256Mi
 
     defaultPodOptions:
       automountServiceAccountToken: false
@@ -259,17 +244,6 @@ spec:
                 subPath: alertmanager-inbox
               - path: /opt/data/arr-repair
                 subPath: arr-repair
-                readOnly: true
-            arr-repair:
-              - path: /opt/data/arr-repair
-                subPath: arr-repair
-      arr-repair-script:
-        type: configMap
-        name: hermes-arr-repair
-        advancedMounts:
-          hermes:
-            arr-repair:
-              - path: /arr-repair
                 readOnly: true
       alert-relay:
         type: emptyDir
@@ -362,6 +336,10 @@ spec:
             queue: *alertScriptsMount
             app:
               - path: /opt/data/scripts/alertmanager
+                readOnly: true
+              # Only this Pod template can run the native Arr repair job.
+              - path: /opt/data/scripts/arr-repair.py
+                subPath: arr-repair.py
                 readOnly: true
       talosconfig:
         type: secret

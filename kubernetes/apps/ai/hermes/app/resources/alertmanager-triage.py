@@ -2,19 +2,16 @@
 
 import json
 import os
-import re
-import stat
 import sys
-from contextlib import ExitStack
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
+from alertmanager_evidence import ARR_TRIAGE_SKILL, BATCH_ID, TRIAGE_TOOLSETS, TRIAGE_SKILL, read_batch
 
 
 HERMES_STATE_DIR = Path("/opt/data")
 SCRIPT = "alertmanager/alertmanager-push.py"
 POLL_SCRIPT = "alertmanager/alertmanager-triage.py"
-BATCH_ID = re.compile(r"[a-f0-9]{32}")
-MAX_BATCH_BYTES = 64 * 1024
 
 
 def configure(model, data_dir=HERMES_STATE_DIR):
@@ -43,29 +40,15 @@ def configure(model, data_dir=HERMES_STATE_DIR):
             print("Paused the previous Alertmanager polling job")
 
 
-def read_batch(inbox, batch_id):
-    from alertmanager_evidence import normalize_notifications
+def skill_writes_require_approval(data_dir):
+    from ruamel.yaml import YAML
+    from ruamel.yaml.error import YAMLError
 
-    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    with ExitStack() as files:
-        inbox_fd = os.open(inbox, directory_flags)
-        files.callback(os.close, inbox_fd)
-        batch_fd = os.open(batch_id, directory_flags, dir_fd=inbox_fd)
-        files.callback(os.close, batch_fd)
-        descriptor = os.open("alerts.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=batch_fd)
-        with os.fdopen(descriptor, "rb") as evidence:
-            if not stat.S_ISREG(os.fstat(evidence.fileno()).st_mode):
-                raise ValueError("Expected a regular alert evidence file")
-            body = evidence.read(MAX_BATCH_BYTES + 1)
-    if len(body) > MAX_BATCH_BYTES:
-        raise ValueError("Alert evidence is too large")
-    alerts = json.loads(body)
-    if not isinstance(alerts, list) or not 1 <= len(alerts) <= 6 or not all(isinstance(alert, dict) for alert in alerts):
-        raise ValueError("Expected a batch of one to six pushed alerts")
-    normalized = normalize_notifications({"alerts": [{**alert, "status": "firing"} for alert in alerts]})
-    if normalized != alerts:
-        raise ValueError("The alert evidence does not match the normalized schema")
-    return normalized
+    try:
+        config = YAML(typ="safe").load((data_dir / "config.yaml").read_text(encoding="utf-8"))
+        return config["skills"]["write_approval"] is True
+    except (OSError, KeyError, TypeError, ValueError, YAMLError):
+        return False
 
 
 def run(data_dir=HERMES_STATE_DIR, *, workdir=None):
@@ -84,8 +67,19 @@ def run(data_dir=HERMES_STATE_DIR, *, workdir=None):
         job for job in jobs
         if job.get("script") == SCRIPT and job.get("workdir") == str(batch_dir)
     ]
-    if len(batch_jobs) != 1 or batch_jobs[0].get("enabled_toolsets") != []:
-        print("Alertmanager triage requires one batch job with an empty tool allowlist", file=sys.stderr)
+    if len(batch_jobs) != 1:
+        print("Alertmanager triage requires one batch job", file=sys.stderr)
+        print('{"wakeAgent": false}')
+        return
+    job = batch_jobs[0]
+    policy = (job.get("enabled_toolsets"), job.get("skills") or [])
+    if policy not in (([], []), ([], [ARR_TRIAGE_SKILL]), (list(TRIAGE_TOOLSETS), [TRIAGE_SKILL])):
+        print("Alertmanager triage requires the approved read-only tool allowlist", file=sys.stderr)
+        print('{"wakeAgent": false}')
+        return
+
+    if policy[0] and not skill_writes_require_approval(data_dir):
+        print("Alertmanager triage requires approval for skill changes", file=sys.stderr)
         print('{"wakeAgent": false}')
         return
 

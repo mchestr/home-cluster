@@ -5,6 +5,7 @@ import json
 import re
 import sqlite3
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 from time import time
 
@@ -17,6 +18,10 @@ MAX_REVIEWS = 256
 MAX_CASES = 3
 REVIEW_FRESHNESS_SECONDS = 5 * 60
 ARR_RECEIPT_SEPARATOR = "/arr/"
+ARR_REPAIR_SCRIPT = "arr-repair.py"
+HERMES_PYTHON = "/opt/hermes/.venv/bin/python"
+ARR_REPAIR_INTERVAL = 1
+ARR_REPAIR_PAUSED_REASON = "The Alertmanager queue alert cleared"
 QUEUE_URLS = {
     "sonarr": "https://sonarr.chestr.dev/activity/queue",
     "radarr": "https://radarr.chestr.dev/activity/queue",
@@ -49,6 +54,15 @@ def queue_alert_app(labels):
     return app if app and labels.get("app") == app and labels.get("namespace") == "media" else None
 
 
+def arr_job_name(alert):
+    app = queue_alert_app(alert.get("labels") or {})
+    if not app:
+        return None
+    identity = json.dumps([alert["fingerprint"], alert["startsAt"]], separators=(",", ":"))
+    reference = hashlib.sha256(identity.encode()).hexdigest()[:16]
+    return f"Arr repair · {app} · {reference}"
+
+
 def _read_reviews(app, starts_at):
     started = _timestamp(starts_at)
     if started is None:
@@ -57,9 +71,11 @@ def _read_reviews(app, starts_at):
     fresh_since = max(started.timestamp(), now - REVIEW_FRESHNESS_SECONDS)
     try:
         with closing(sqlite3.connect(f"{DATABASE.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
+            columns = {column[1] for column in db.execute("PRAGMA table_info(alerts)")}
+            active_only = " AND retired_at IS NULL" if "retired_at" in columns else ""
             rows = db.execute(
                 "SELECT download_id, created, due, substr(title, 1, 512), substr(note, 1, 512) "
-                "FROM alerts WHERE app = ? AND state = 'review' ORDER BY created, download_id LIMIT ?",
+                f"FROM alerts WHERE app = ? AND state = 'review'{active_only} ORDER BY created, download_id LIMIT ?",
                 (app, MAX_REVIEWS + 1),
             ).fetchall()
     except sqlite3.Error:
@@ -85,7 +101,7 @@ def _read_reviews(app, starts_at):
             "finding": finding,
         }))
     if rows and not reviews:
-        return [], "The worker has not recently refreshed an Arr review for this queue alert."
+        return [], "The repair job has not recently refreshed an Arr review for this queue alert."
     return reviews, None
 
 
@@ -98,24 +114,62 @@ def review_revisions(alert):
     return tuple(token for token, _ in reviews)
 
 
+@dataclass(frozen=True)
+class _EmptyReviewReceipt:
+    database: Path
+    batch_id: str
+    fingerprint: str
+    prefix: str
+
+
+def _saved_revisions(database, receipt):
+    rows = database.execute(
+        "SELECT starts_at FROM occurrences WHERE batch_id = ? AND fingerprint = ? "
+        "AND starts_at >= ? AND starts_at < ? LIMIT ?",
+        (receipt.batch_id, receipt.fingerprint, receipt.prefix, receipt.prefix + "g", MAX_REVIEWS + 1),
+    ).fetchall()
+    if len(rows) > MAX_REVIEWS:
+        raise sqlite3.DatabaseError("Too many stored Arr revisions")
+    return {value[len(receipt.prefix):] for value, in rows}
+
+
 def preferred_reviews(inbox, batch_id, alert):
-    """Return revision keys delivered in this job, or None for old jobs."""
+    """Return saved revisions, a deferred empty receipt, or None for old jobs."""
     if not queue_alert_app(alert["labels"]):
         return None
-    prefix = alert["startsAt"] + ARR_RECEIPT_SEPARATOR
-    database = inbox / "receipts.sqlite3"
+    receipt = _EmptyReviewReceipt(
+        inbox / "receipts.sqlite3", batch_id, alert["fingerprint"], alert["startsAt"] + ARR_RECEIPT_SEPARATOR,
+    )
     try:
-        with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
-            rows = db.execute(
-                "SELECT starts_at FROM occurrences WHERE batch_id = ? AND fingerprint = ? "
-                "AND starts_at >= ? AND starts_at < ? LIMIT ?",
-                (batch_id, alert["fingerprint"], prefix, prefix + "g", MAX_REVIEWS + 1),
-            ).fetchall()
+        with closing(sqlite3.connect(f"{receipt.database.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
+            revisions = _saved_revisions(db, receipt)
     except sqlite3.Error:
         return None
-    if not rows or len(rows) > MAX_REVIEWS:
-        return None
-    return {receipt[len(prefix):] for receipt, in rows}
+    return receipt if revisions == {"empty"} else revisions or None
+
+
+def _bind_empty_receipt(receipt, reviews):
+    with closing(sqlite3.connect(f"{receipt.database.as_uri()}?mode=rw", uri=True, timeout=1)) as db, db:
+        db.execute("PRAGMA foreign_keys = ON")
+        db.execute("BEGIN IMMEDIATE")
+        saved = _saved_revisions(db, receipt)
+        if saved != {"empty"} or not reviews:
+            return saved - {"empty"}
+
+        # A webhook may have already assigned a newly found case to a follow-up.
+        # Keep that ownership. Record only cases this initial brief can report.
+        added = db.executemany(
+            "INSERT INTO occurrences (fingerprint, starts_at, batch_id) VALUES (?, ?, ?) "
+            "ON CONFLICT(fingerprint, starts_at) DO NOTHING",
+            [(receipt.fingerprint, receipt.prefix + token, receipt.batch_id) for token, _ in reviews],
+        ).rowcount
+        if added == 0:
+            return set()
+        db.execute(
+            "DELETE FROM occurrences WHERE fingerprint = ? AND starts_at = ? AND batch_id = ?",
+            (receipt.fingerprint, receipt.prefix + "empty", receipt.batch_id),
+        )
+        return _saved_revisions(db, receipt)
 
 
 def collect_arr_review(labels, starts_at, state, preferred=None):
@@ -136,6 +190,11 @@ def collect_arr_review(labels, starts_at, state, preferred=None):
     reviews, error = _read_reviews(app, starts_at)
     if error:
         return {**context, "status": "unknown", "error": error}
+    if isinstance(preferred, _EmptyReviewReceipt):
+        try:
+            preferred = _bind_empty_receipt(preferred, reviews)
+        except sqlite3.Error:
+            return {**context, "status": "unknown", "error": "The Arr review receipt could not be updated."}
     cases = [review for token, review in reviews if preferred is None or token in preferred]
     if not cases:
         finding = "Hermes has no active review receipt for this app." if not reviews else (

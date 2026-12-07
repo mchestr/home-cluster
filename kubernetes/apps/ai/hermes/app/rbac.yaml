@@ -16,3 +16,55 @@ subjects:
   - kind: ServiceAccount
     name: *app
     namespace: ai
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hermes-flux-alerts
+  namespace: ai
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hermes-flux-alerts
+rules:
+  # The trace tool reads the object by name and follows its owner references.
+  - apiGroups: [""]
+    resources: [pods, persistentvolumeclaims, services]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [daemonsets, deployments, replicasets, statefulsets]
+    verbs: [get]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [get]
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [get]
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [get]
+  - apiGroups: [source.toolkit.fluxcd.io]
+    resources: [buckets, externalartifacts, gitrepositories, helmcharts, helmrepositories, ocirepositories]
+    verbs: [get]
+  - apiGroups: [fluxcd.controlplane.io]
+    resources: [fluxinstances, resourcesets]
+    verbs: [get]
+  # The metrics tool can select one pod or list metrics for a namespace.
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-flux-alerts
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: hermes-flux-alerts
+subjects:
+  - kind: ServiceAccount
+    name: hermes-flux-alerts
+    namespace: ai

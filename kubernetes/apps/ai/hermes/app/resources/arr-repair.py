@@ -1,4 +1,4 @@
-"""Diagnose Sonarr and Radarr imports when Alertmanager reports an active queue alert."""
+"""Run a bounded Hermes repair check for one Alertmanager queue alert."""
 
 import hashlib
 import http.client
@@ -7,19 +7,27 @@ import logging
 import os
 import re
 import sqlite3
-from contextlib import closing
+import sys
+from base64 import b64decode
+from contextlib import closing, contextmanager
 from datetime import datetime
+from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path, PurePosixPath
-from time import monotonic, sleep, time
+from time import time
 from urllib.parse import urlencode
 
+# Hermes mounts this repair entry point separately from the Alertmanager helpers.
+sys.path.insert(0, str(Path(__file__).with_name("alertmanager")))
+
+from alertmanager_evidence import BATCH_ID, EvidenceUnavailable, _kubernetes_get, _object, read_batch
+from alertmanager_investigation import _alert_state
+from arr_alert_evidence import QUEUE_URLS, _case_name, queue_alert_app
 from arr_diagnostics import ARCHIVE_REASONS, diagnose, queue_reasons, temporary_lock, temporary_metadata
 from arr_queue_discovery import discover_blocked, path_warning
 
 
 APPS = {"sonarr": 8989, "radarr": 7878}
-QUEUE_ALERTS = {"SonarrQueueNotEmpty": "sonarr", "RadarrQueueNotEmpty": "radarr"}
-ALERTMANAGER = "alertmanager-operated.observability.svc.cluster.local"
+HERMES_HOME = Path("/opt/data")
 STATE = Path("/opt/data/arr-repair/alerts.sqlite3")
 DOWNLOAD_ROOT = PurePosixPath("/data/downloads")
 TERMINAL_EVENTS = {"downloadFolderImported", "downloadFailed"}
@@ -30,6 +38,9 @@ SIDECAR_EXTENSIONS = {
 }
 MAX_SAMPLE_DIRECTORIES = 16
 MAX_ACTIVE = 256
+MAX_REPAIRS_PER_RUN = 4
+MAX_CLEARANCE_CASES = 5
+CLEARANCE_RETRY_WAIT = 5 * 60
 PATH_WAIT = 30 * 60
 ARCHIVE_WAIT = 60 * 60
 LOCK_WAIT = 10 * 60
@@ -40,6 +51,23 @@ VERIFY_WAIT = 5 * 60
 RETENTION = 30 * 24 * 3600
 MAX_RESPONSE = 4 * 1024 * 1024
 RECHECK = 30
+
+
+SECRET_PATH = "/api/v1/namespaces/ai/secrets/hermes-arr-secret"
+KEY_NAMES = {"sonarr": "SONARR_API_KEY", "radarr": "RADARR_API_KEY"}
+
+
+def get_arr_key(app):
+    name = KEY_NAMES[app]
+    secret = _object(_kubernetes_get(SECRET_PATH))
+    value = _object(secret.get("data")).get(name)
+    try:
+        key = b64decode(value, validate=True).decode("ascii").strip()
+    except (TypeError, ValueError):
+        raise EvidenceUnavailable("Arr credentials are invalid") from None
+    if not key or not key.isprintable() or any(char.isspace() for char in key):
+        raise EvidenceUnavailable("Arr credentials are invalid")
+    return key
 
 
 def request(connection, method, route, headers, body=None):
@@ -56,11 +84,14 @@ def request(connection, method, route, headers, body=None):
 
 
 class Arr:
-    def __init__(self, name):
+    def __init__(self, name, alert=None, *, key=None):
         self.name = name
-        self.key = os.environ[f"{name.upper()}_API_KEY"]
+        self.alert = alert
+        self.key = key
 
     def call(self, route, params=None, method="GET", body=None):
+        if self.key is None:
+            self.key = get_arr_key(self.name)
         query = f"?{urlencode(params)}" if params else ""
         connection = http.client.HTTPConnection(
             f"{self.name}.media.svc.cluster.local", APPS[self.name], timeout=12
@@ -186,7 +217,7 @@ class Arr:
         return newest + TITLE_WAIT
 
     def queue_alert_active(self):
-        return self.name in active_queue_apps()
+        return self.alert is not None and alert_is_active(_alert_state(self.alert))
 
     def blocklist(self, row):
         self.call(f"queue/{row['id']}", {
@@ -209,6 +240,7 @@ def database():
 def initialize():
     STATE.parent.mkdir(parents=True, exist_ok=True)
     with closing(database()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute("""
             CREATE TABLE IF NOT EXISTS alerts (
                 app TEXT NOT NULL,
@@ -221,12 +253,28 @@ def initialize():
                 path TEXT NOT NULL DEFAULT '',
                 action_at REAL,
                 review_signature TEXT NOT NULL DEFAULT '',
+                occurrence TEXT NOT NULL DEFAULT '',
+                retired_at REAL,
+                clearance_emitted_at REAL,
                 PRIMARY KEY (app, download_id)
             )
         """)
         columns = {column["name"] for column in db.execute("PRAGMA table_info(alerts)")}
         if "review_signature" not in columns:
             db.execute("ALTER TABLE alerts ADD COLUMN review_signature TEXT NOT NULL DEFAULT ''")
+        if "occurrence" not in columns:
+            db.execute("ALTER TABLE alerts ADD COLUMN occurrence TEXT NOT NULL DEFAULT ''")
+        if "retired_at" not in columns:
+            db.execute("ALTER TABLE alerts ADD COLUMN retired_at REAL")
+        if "clearance_emitted_at" not in columns:
+            db.execute("ALTER TABLE alerts ADD COLUMN clearance_emitted_at REAL")
+        # The old worker had no alert scope. Let a live queue scan bind these
+        # cases without letting unscoped records consume active capacity.
+        db.execute(
+            "UPDATE alerts SET retired_at = ? WHERE occurrence = '' AND retired_at IS NULL "
+            "AND state IN ('inspect', 'review', 'watch')",
+            (time(),),
+        )
         db.execute("""
             CREATE TABLE IF NOT EXISTS deliveries (
                 app TEXT NOT NULL,
@@ -235,37 +283,79 @@ def initialize():
                 PRIMARY KEY (app, event_id)
             )
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS discovery (
+                app TEXT PRIMARY KEY,
+                occurrence TEXT NOT NULL,
+                page INTEGER NOT NULL
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS clearance_notices (
+                app TEXT NOT NULL,
+                occurrence TEXT NOT NULL,
+                cases_json TEXT NOT NULL,
+                attempted_at REAL,
+                attempt_id TEXT,
+                attempt_job_id TEXT,
+                PRIMARY KEY (app, occurrence)
+            )
+        """)
 
 
-def admit(app, download_id, event_id):
+def capacity_available(db, app):
+    return db.execute(
+        "SELECT count(*) FROM alerts WHERE app = ? AND state != 'done' "
+        "AND (retired_at IS NULL OR state IN ('verify-retry', 'verify-blocklist'))",
+        (app,),
+    ).fetchone()[0] < MAX_ACTIVE
+
+
+def admit(app, download_id, event_id, occurrence=""):
     now = time()
     with closing(database()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("DELETE FROM alerts WHERE state = 'done' AND due < ?", (now - RETENTION,))
+        db.execute(
+            "DELETE FROM alerts WHERE due < ? AND (state = 'done' OR "
+            "(retired_at < ? AND action_at IS NULL AND state IN ('inspect', 'review', 'watch')))",
+            (now - RETENTION, now - RETENTION),
+        )
         db.execute("DELETE FROM deliveries WHERE created < ?", (now - RETENTION,))
-        if db.execute(
-            "SELECT 1 FROM deliveries WHERE app = ? AND event_id = ?", (app, event_id)
-        ).fetchone():
-            return True
         job = db.execute(
-            "SELECT state FROM alerts WHERE app = ? AND download_id = ?", (app, download_id)
+            "SELECT state, occurrence, retired_at FROM alerts WHERE app = ? AND download_id = ?",
+            (app, download_id),
         ).fetchone()
-        if job is None or job["state"] == "done":
-            active_count = db.execute(
-                "SELECT count(*) FROM alerts WHERE app = ? AND state != 'done'", (app,)
-            ).fetchone()[0]
-            if active_count >= MAX_ACTIVE:
+        retired = job is not None and job["retired_at"] is not None
+        delivery = db.execute(
+            "SELECT 1 FROM deliveries WHERE app = ? AND event_id = ?", (app, event_id)
+        ).fetchone()
+        if (
+            occurrence and job and (retired or occurrence != job["occurrence"])
+            and job["state"] in {"inspect", "review", "watch"}
+        ):
+            if retired and not capacity_available(db, app):
+                return False
+            # A current queue confirms the blocker. An absent receipt does
+            # not establish a new grab or permit another ambiguous repair.
+            db.execute(
+                "UPDATE alerts SET occurrence = ?, retired_at = NULL WHERE app = ? AND download_id = ?",
+                (occurrence, app, download_id),
+            )
+        elif not delivery and (job is None or job["state"] == "done"):
+            if not capacity_available(db, app):
                 return False
             db.execute(
                 """
-                INSERT INTO alerts (app, download_id, created, due) VALUES (?, ?, ?, ?)
+                INSERT INTO alerts (app, download_id, created, due, occurrence) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (app, download_id) DO UPDATE SET
                     created = excluded.created, due = excluded.due, state = 'inspect',
-                    title = '', note = '', path = '', action_at = NULL, review_signature = ''
+                    title = '', note = '', path = '', action_at = NULL, review_signature = '',
+                    occurrence = excluded.occurrence, retired_at = NULL, clearance_emitted_at = NULL
                 """,
-                (app, download_id, now, now),
+                (app, download_id, now, now, occurrence),
             )
-        db.execute("INSERT INTO deliveries (app, event_id, created) VALUES (?, ?, ?)", (app, event_id, now))
+        if not delivery:
+            db.execute("INSERT INTO deliveries (app, event_id, created) VALUES (?, ?, ?)", (app, event_id, now))
     return True
 
 
@@ -382,10 +472,13 @@ def queue_signature(rows):
     return hashlib.sha256(evidence.encode()).hexdigest()
 
 
-def reconcile_reviews(arr):
+def reconcile_reviews(arr, occurrence=""):
     with closing(database()) as db:
         jobs = db.execute(
-            "SELECT * FROM alerts WHERE app = ? AND state IN ('review', 'watch')", (arr.name,)
+            "SELECT * FROM alerts WHERE app = ? AND occurrence = ? AND retired_at IS NULL "
+            "AND state IN ('review', 'watch') "
+            "ORDER BY due LIMIT ?",
+            (arr.name, occurrence, MAX_ACTIVE),
         ).fetchall()
     if not jobs:
         return
@@ -559,94 +652,289 @@ def verify(arr, job):
         update(job, job["state"], RECHECK)
 
 
-def active_queue_apps():
-    """Allow queue work only while Alertmanager reports an active Arr alert."""
-    names = "|".join(QUEUE_ALERTS)
-    query = urlencode({
-        "filter": f'alertname=~"{names}"',
-        "active": "true",
-        "silenced": "false",
-        "inhibited": "false",
-        "unprocessed": "false",
-    })
-    connection = http.client.HTTPConnection(ALERTMANAGER, 9093, timeout=8)
-    alerts = request(connection, "GET", f"/api/v2/alerts?{query}", {})
-    enabled = set()
-    for alert in alerts:
-        labels = alert.get("labels", {})
-        app = QUEUE_ALERTS.get(labels.get("alertname"))
-        status = alert.get("status", {})
-        if (
-            app and labels.get("app") == app and labels.get("namespace") == "media"
-            and status.get("state") == "active"
-            and not status.get("silencedBy") and not status.get("inhibitedBy")
-        ):
-            enabled.add(app)
-    return enabled
+
+def alert_is_active(state):
+    return state["status"] == "active" and not state.get("silenced") and not state.get("inhibited")
 
 
-def process_jobs(apps):
-    next_discovery = monotonic()
-    next_pages = dict.fromkeys(apps, 1)
-    enabled = set()
-    while True:
-        if monotonic() >= next_discovery:
-            next_discovery = monotonic() + DISCOVERY_INTERVAL
-            try:
-                enabled = active_queue_apps()
-            except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException):
-                enabled = set()
-                logging.warning("Could not confirm active Arr alerts in Alertmanager")
-            for app in enabled:
-                arr = apps[app]
-                try:
-                    reconcile_reviews(arr)
-                    next_pages[arr.name] = discover_blocked(arr, admit, blocked, next_pages[arr.name])
-                except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as error:
-                    logging.warning("%s queue discovery failed (%s)", arr.name, type(error).__name__)
-        with closing(database()) as db:
-            jobs = db.execute(
-                """SELECT * FROM alerts
-                   WHERE state IN ('inspect', 'verify-retry', 'verify-blocklist')
-                     AND due <= ? ORDER BY due""",
-                (time(),),
-            )
-            job = next((row for row in jobs if row["app"] in enabled), None)
-        if job is None:
-            sleep(2)
-            continue
+@contextmanager
+def app_lock(app):
+    descriptor = os.open(STATE.parent / f"{app}.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "rb") as lock:
         try:
-            if job["state"] == "inspect":
-                inspect(apps[job["app"]], job)
-            else:
-                verify(apps[job["app"]], job)
-        except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as error:
-            logging.warning("%s %s check failed (%s)", job["app"], job["state"], type(error).__name__)
-            # State may have advanced before an ambiguous API write failure.
-            # Leave that action in verification instead of sending it twice.
-            with closing(database()) as db:
-                current = db.execute(
-                    "SELECT * FROM alerts WHERE app = ? AND download_id = ?",
-                    (job["app"], job["download_id"]),
-                ).fetchone()
-            if current["state"] in {"verify-retry", "verify-blocklist"}:
-                if time() - current["action_at"] >= VERIFY_WAIT:
-                    review(current, "I could not check the result of the repair. Check the queue before trying it again.")
-                else:
-                    update(current, current["state"], RECHECK)
-            elif current["state"] == "inspect" and time() - current["created"] >= PATH_WAIT:
-                review(current, "I could not check the queue or download path for 30 minutes.")
+            flock(lock, LOCK_EX | LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+
+
+def discover(arr, occurrence):
+    with closing(database()) as db:
+        cursor = db.execute(
+            "SELECT page FROM discovery WHERE app = ? AND occurrence = ?", (arr.name, occurrence)
+        ).fetchone()
+    start_page = cursor["page"] if cursor else 1
+
+    def accept(app, download_id, event_id):
+        return admit(app, download_id, event_id, occurrence)
+
+    next_page = discover_blocked(arr, accept, blocked, start_page)
+    with closing(database()) as db, db:
+        db.execute(
+            """
+            INSERT INTO discovery VALUES (?, ?, ?)
+            ON CONFLICT (app) DO UPDATE SET
+                occurrence = excluded.occurrence, page = excluded.page
+            """,
+            (arr.name, occurrence, next_page),
+        )
+
+
+def run_job(arr, job):
+    try:
+        if job["state"] == "inspect":
+            inspect(arr, job)
+        else:
+            verify(arr, job)
+    except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as error:
+        logging.warning("%s %s check failed (%s)", arr.name, job["state"], type(error).__name__)
+        # An ambiguous API write must remain in verification after any error.
+        with closing(database()) as db:
+            current = db.execute(
+                "SELECT * FROM alerts WHERE app = ? AND download_id = ?",
+                (arr.name, job["download_id"]),
+            ).fetchone()
+        if current["state"] in {"verify-retry", "verify-blocklist"}:
+            if time() - current["action_at"] >= VERIFY_WAIT:
+                review(current, "I could not check the repair result. Check the queue before trying it again.")
             else:
                 update(current, current["state"], RECHECK)
+        elif current["state"] == "inspect" and time() - current["created"] >= PATH_WAIT:
+            review(current, "I could not check the queue or download path for 30 minutes.")
+        else:
+            update(current, current["state"], RECHECK)
 
 
-def main():
+def alert_occurrence(alert):
+    return f"{alert['fingerprint']}/{alert['startsAt']}"
+
+
+def read_notice(app, occurrence):
+    with closing(database()) as db:
+        return db.execute(
+            "SELECT * FROM clearance_notices WHERE app = ? AND occurrence = ?",
+            (app, occurrence),
+        ).fetchone()
+
+
+def run_once(arr, alert, job_id=None):
+    """Return true when the occurrence ended and no verification or notice remains."""
+    occurrence = alert_occurrence(alert)
+    notice = read_notice(arr.name, occurrence)
+    if notice is not None and send_clearance_notice(notice, job_id):
+        notice = None
+
+    state = _alert_state(alert)
+    active = alert_is_active(state)
+    if active or state["status"] == "not listed":
+        # Legacy worker actions had no stored alert identity. This exact
+        # alert can inherit their read-only verification and outcome notices.
+        with closing(database()) as db, db:
+            db.execute(
+                "UPDATE alerts SET occurrence = ? WHERE app = ? AND occurrence = '' "
+                "AND action_at IS NOT NULL AND state IN ('verify-retry', 'verify-blocklist', 'review', 'watch')",
+                (occurrence, arr.name),
+            )
+    if active:
+        with closing(database()) as db, db:
+            db.execute(
+                "UPDATE alerts SET retired_at = ? WHERE app = ? AND occurrence != ? "
+                "AND retired_at IS NULL AND state IN ('inspect', 'review', 'watch')",
+                (time(), arr.name, occurrence),
+            )
+        try:
+            discover(arr, occurrence)
+            reconcile_reviews(arr, occurrence)
+        except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as error:
+            logging.warning("%s queue discovery failed (%s)", arr.name, type(error).__name__)
+
+    with closing(database()) as db:
+        due = db.execute(
+            """
+            SELECT * FROM alerts
+            WHERE app = ? AND due <= ?
+              AND (state IN ('verify-retry', 'verify-blocklist')
+                   OR (state = 'inspect' AND occurrence = ? AND retired_at IS NULL AND ?))
+            ORDER BY state = 'inspect', due LIMIT ?
+            """,
+            (arr.name, time(), occurrence, active, MAX_REPAIRS_PER_RUN),
+        ).fetchall()
+    for job in due:
+        run_job(arr, job)
+
+    if state["status"] != "not listed" or notice is not None:
+        return False
+    if finish_occurrence(arr.name, occurrence):
+        return True
+    notice = read_notice(arr.name, occurrence)
+    if notice is not None:
+        send_clearance_notice(notice, job_id)
+    return False
+
+
+def finish_occurrence(app, occurrence):
+    with closing(database()) as db, db:
+        db.execute(
+            "UPDATE alerts SET retired_at = ? WHERE app = ? AND occurrence = ? "
+            "AND retired_at IS NULL AND state IN ('inspect', 'review', 'watch')",
+            (time(), app, occurrence),
+        )
+        inflight = db.execute(
+            "SELECT 1 FROM alerts WHERE app = ? AND state IN ('verify-retry', 'verify-blocklist') LIMIT 1",
+            (app,),
+        ).fetchone()
+        if inflight is not None:
+            return False
+        uncertain = db.execute(
+            "SELECT download_id, action_at FROM alerts WHERE app = ? AND occurrence = ? "
+            "AND action_at IS NOT NULL AND clearance_emitted_at IS NULL AND state IN ('review', 'watch') "
+            "ORDER BY download_id",
+            (app, occurrence),
+        ).fetchall()
+        if uncertain:
+            db.execute(
+                "INSERT INTO clearance_notices (app, occurrence, cases_json) VALUES (?, ?, ?)",
+                (app, occurrence, json.dumps([tuple(row) for row in uncertain])),
+            )
+    return not uncertain
+
+
+def send_clearance_notice(notice, job_id):
+    """Offer a pending notice to Hermes delivery, or confirm its exact prior send."""
+    if not job_id:
+        return False
+    from cron.executions import cancellable_execution, get_execution
+
+    app, occurrence = notice["app"], notice["occurrence"]
+    cases = json.loads(notice["cases_json"])
+    try:
+        previous = get_execution(notice["attempt_id"]) if notice["attempt_id"] else None
+        if previous and previous["job_id"] == notice["attempt_job_id"]:
+            if previous["status"] == "completed" and previous.get("delivery_outcome") == "delivered":
+                with closing(database()) as db, db:
+                    db.executemany(
+                        "UPDATE alerts SET clearance_emitted_at = ? "
+                        "WHERE app = ? AND download_id = ? AND action_at = ?",
+                        [(time(), app, download_id, action_at) for download_id, action_at in cases],
+                    )
+                    db.execute("DELETE FROM clearance_notices WHERE app = ? AND occurrence = ?", (app, occurrence))
+                return True
+            if previous["status"] in {"claimed", "running"} or previous.get("delivery_outcome") == "queued":
+                return False
+        now = time()
+        if notice["attempted_at"] is not None and now - notice["attempted_at"] < CLEARANCE_RETRY_WAIT:
+            return False
+        current = cancellable_execution(job_id)
+    except (OSError, sqlite3.Error):
+        logging.warning("Hermes could not check the Arr notice delivery")
+        return False
+    if (
+        not current or current["job_id"] != job_id or current["status"] != "running"
+        or current["pid"] != os.getppid() or current["id"] == notice["attempt_id"]
+    ):
+        return False
+
+    with closing(database()) as db, db:
+        db.execute(
+            "UPDATE clearance_notices SET attempted_at = ?, attempt_id = ?, attempt_job_id = ? "
+            "WHERE app = ? AND occurrence = ?",
+            (now, current["id"], job_id, app, occurrence),
+        )
+    references = ", ".join(_case_name(app, download_id) for download_id, _ in cases[:MAX_CLEARANCE_CASES])
+    more = len(cases) - MAX_CLEARANCE_CASES
+    if more > 0:
+        references += f" and {more} more"
+    suffix = "s" if len(cases) > 1 else ""
+    print(
+        f"Hermes could not confirm {len(cases)} {app.capitalize()} repair request{suffix}.\n"
+        f"Review {references} in Hermes. {QUEUE_URLS[app]}"
+    )
+    return False
+
+
+def read_alert(batch_dir):
+    alerts = read_batch(batch_dir.parent, batch_dir.name)
+    return alerts[0] if len(alerts) == 1 and queue_alert_app(alerts[0]["labels"]) else None
+
+
+def owned_repair_job(alert, batch_dir):
+    from arr_alert_evidence import HERMES_PYTHON, ARR_REPAIR_INTERVAL, ARR_REPAIR_SCRIPT, arr_job_name
+
+    # The script lives on the data volume. Import the cron package installed
+    # alongside the Hermes gateway even when Python drops inherited PYTHONPATH.
+    if "/opt/hermes" not in sys.path:
+        sys.path.append("/opt/hermes")
+    os.environ["HERMES_HOME"] = str(HERMES_HOME)
+    from cron.jobs import list_jobs
+
+    jobs = [
+        job for job in list_jobs(include_disabled=True)
+        if job.get("name") == arr_job_name(alert)
+        and job.get("script") == ARR_REPAIR_SCRIPT
+        and job.get("interpreter") == HERMES_PYTHON
+        and job.get("workdir") == str(batch_dir)
+        and job.get("no_agent") is True
+        and job.get("deliver") == "signal"
+        and job.get("failure_deliver") == "local"
+        and job.get("wrap_response") is False
+        and job.get("schedule", {}).get("kind") == "interval"
+        and job["schedule"].get("minutes") == ARR_REPAIR_INTERVAL
+        and (job.get("repeat") or {}).get("times") is None
+        and job.get("enabled_toolsets") == []
+        and job.get("enabled")
+    ]
+    return jobs[0] if len(jobs) == 1 else None
+
+
+def pause_repair(alert, batch_dir, job_id):
+    from arr_alert_evidence import ARR_REPAIR_PAUSED_REASON
+    from cron.jobs import _jobs_lock, pause_job
+
+    with _jobs_lock():
+        current = owned_repair_job(alert, batch_dir)
+        if current is not None and current["id"] == job_id:
+            pause_job(job_id, ARR_REPAIR_PAUSED_REASON)
+
+
+def main(workdir=None):
     logging.basicConfig(level=logging.INFO)
-    apps = {name: Arr(name) for name in APPS}
-    if not all(arr.key for arr in apps.values()):
-        raise ValueError("Missing Arr API key")
+    batch_dir = (workdir or Path.cwd()).absolute()
+    if batch_dir.parent != HERMES_HOME / "alertmanager-inbox" or not BATCH_ID.fullmatch(batch_dir.name):
+        return
+    try:
+        alert = read_alert(batch_dir)
+    except (OSError, ValueError, KeyError, TypeError):
+        logging.warning("The Arr repair job could not read its alert")
+        return
+    if alert is None:
+        return
+    job = owned_repair_job(alert, batch_dir)
+    if job is None:
+        return
+
+    app = queue_alert_app(alert["labels"])
     initialize()
-    process_jobs(apps)
+    with app_lock(app) as acquired:
+        if not acquired:
+            return
+        try:
+            finished = run_once(Arr(app, alert), alert, job["id"])
+        except EvidenceUnavailable:
+            logging.warning("The Arr repair job could not read its credentials")
+            return
+        if finished:
+            pause_repair(alert, batch_dir, job["id"])
 
 
 if __name__ == "__main__":

@@ -1,10 +1,12 @@
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import Mock, patch
+from types import ModuleType
+from unittest.mock import Mock, call, patch
 
 
 script = Path(__file__).resolve().parents[1] / "app/resources/arr-repair.py"
@@ -20,6 +22,20 @@ FOLDER = "/data/downloads/torrents/complete/sonarr/Release"
 VIDEO = f"{FOLDER}/release.mkv"
 SAMPLE = f"{FOLDER}/sample.mkv"
 ARCHIVE = f"{FOLDER}/release.r00"
+ALERT = {
+    "labels": {"alertname": "SonarrQueueNotEmpty", "app": "sonarr", "namespace": "media", "severity": "critical"},
+    "fingerprint": "0123456789abcdef",
+    "startsAt": "2026-12-07T01:23:45Z",
+}
+OCCURRENCE = f"{ALERT['fingerprint']}/{ALERT['startsAt']}"
+
+
+def notice_ledger():
+    cron = ModuleType("cron")
+    executions = ModuleType("cron.executions")
+    executions.get_execution = Mock(return_value=None)
+    executions.cancellable_execution = Mock()
+    return {"cron": cron, "cron.executions": executions}, executions
 
 
 class RepairTests(unittest.TestCase):
@@ -62,19 +78,313 @@ class RepairTests(unittest.TestCase):
         with closing(repair.database()) as db:
             return db.execute("SELECT * FROM alerts").fetchone()
 
-    def test_worker_uses_only_active_queue_alerts(self):
-        sonarr = {"alertname": "SonarrQueueNotEmpty", "app": "sonarr", "namespace": "media"}
-        radarr = {"alertname": "RadarrQueueNotEmpty", "app": "radarr", "namespace": "media"}
-        active = {"state": "active"}
-        payload = [
-            {"labels": sonarr, "status": active},
-            {"labels": radarr, "status": {**active, "silencedBy": ["silence"]}},
-            {"labels": {**radarr, "namespace": "ai"}, "status": active},
-            {"labels": {**radarr, "app": "sonarr"}, "status": active},
-            {"labels": {**radarr, "alertname": "UnrelatedAlert"}, "status": active},
+    def test_write_guard_checks_the_original_unsilenced_occurrence(self):
+        arr = repair.Arr("sonarr", ALERT, key="fixture")
+        with patch.object(repair, "_alert_state", side_effect=[
+            {"status": "active"}, {"status": "active", "silenced": True}, {"status": "unknown"}
+        ]) as check:
+            self.assertTrue(arr.queue_alert_active())
+            self.assertFalse(arr.queue_alert_active())
+            self.assertFalse(arr.queue_alert_active())
+        self.assertEqual([call(ALERT)] * 3, check.call_args_list)
+
+    def test_active_job_only_inspects_confirmed_downloads_in_its_scope(self):
+        repair.admit("sonarr", "old-case", NEXT_EVENT, "other-occurrence")
+        with patch.object(repair, "_alert_state", return_value={"status": "active"}), \
+                patch.object(repair, "discover"), patch.object(repair, "reconcile_reviews"), \
+                patch.object(repair, "inspect") as inspect, patch("builtins.print") as output:
+            self.assertFalse(repair.run_once(self.arr, ALERT))
+            inspect.assert_not_called()
+            self.assertTrue(repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE))
+            self.assertFalse(repair.run_once(self.arr, ALERT))
+            inspect.assert_called_once()
+            self.assertEqual(DOWNLOAD, inspect.call_args.args[1]["download_id"])
+            output.assert_not_called()
+
+    def test_new_active_scope_retires_old_cases_before_applying_capacity(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, "superseded-alert")
+        repair.update(self.job(), "review", action_at=7, note="Verify the prior action")
+        with patch.object(repair, "MAX_ACTIVE", 1), \
+                patch.object(repair, "_alert_state", return_value={"status": "active"}), \
+                patch.object(repair, "discover", side_effect=lambda *_: repair.admit(
+                    "sonarr", "new-case", NEXT_EVENT, OCCURRENCE,
+                )) as discover, patch.object(repair, "inspect") as inspect:
+            self.assertFalse(repair.run_once(self.arr, ALERT))
+        discover.assert_called_once()
+        self.assertIsNotNone(self.job()["retired_at"])
+        self.assertEqual("review", self.job()["state"])
+        self.assertEqual(7, self.job()["action_at"])
+        inspect.assert_called_once()
+        self.assertEqual("new-case", inspect.call_args.args[1]["download_id"])
+
+    def test_verification_continues_after_the_occurrence_clears(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        repair.update(self.job(), "verify-retry", action_at=repair.time())
+        self.arr.queue.return_value = []
+        self.arr.history.return_value = [{
+            "eventType": "downloadFolderImported",
+            "date": repair.datetime.fromtimestamp(repair.time()).astimezone().isoformat(),
+        }]
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}), \
+                patch.object(repair, "discover") as discover:
+            self.assertTrue(repair.run_once(self.arr, ALERT))
+        discover.assert_not_called()
+        self.arr.retry_import.assert_not_called()
+        self.arr.blocklist.assert_not_called()
+        self.assertEqual("done", self.job()["state"])
+
+    def test_still_waiting_for_verification_prevents_pause_and_output(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        repair.update(self.job(), "verify-retry", delay=60, action_at=repair.time())
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}), \
+                patch("builtins.print") as output:
+            self.assertFalse(repair.run_once(self.arr, ALERT))
+            output.assert_not_called()
+        self.assertEqual("verify-retry", self.job()["state"])
+
+    def test_clearance_retries_the_summary_until_its_delivery_is_confirmed(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        attempted = repair.time() - repair.VERIFY_WAIT - 1
+        repair.update(
+            self.job(), "verify-blocklist", action_at=attempted, title="Untrusted release text",
+        )
+        now = repair.time()
+        self.arr.queue.return_value = []
+        modules, executions = notice_ledger()
+        running = {"id": "first", "job_id": "job", "status": "running", "pid": repair.os.getppid()}
+        executions.cancellable_execution.return_value = running
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}), \
+                patch.dict(sys.modules, modules), patch.object(repair, "time", return_value=now) as clock, \
+                patch("builtins.print") as output:
+            self.assertFalse(repair.run_once(self.arr, ALERT, "job"))
+            output.assert_called_once()
+            message = output.call_args.args[0]
+            self.assertIsNone(self.job()["clearance_emitted_at"])
+            executions.get_execution.return_value = {**running, "status": "failed", "delivery_outcome": "delivered"}
+            self.arr.reset_mock()
+            self.assertFalse(repair.run_once(self.arr, ALERT, "job"))
+            output.assert_called_once()
+            clock.return_value += repair.CLEARANCE_RETRY_WAIT
+            executions.cancellable_execution.return_value = {**running, "id": "second"}
+            self.assertFalse(repair.run_once(self.arr, ALERT, "job"))
+            self.assertEqual([call(message), call(message)], output.call_args_list)
+            self.assertEqual("second", repair.read_notice("sonarr", OCCURRENCE)["attempt_id"])
+            executions.get_execution.return_value = {
+                **running, "id": "second", "status": "completed", "delivery_outcome": "delivered",
+            }
+            self.assertTrue(repair.run_once(self.arr, ALERT, "job"))
+            self.assertEqual([call("first"), call("first"), call("second")], executions.get_execution.call_args_list)
+            self.assertIsNone(repair.read_notice("sonarr", OCCURRENCE))
+            self.assertEqual([call(message), call(message)], output.call_args_list)
+        self.assertIn("Sonarr", message)
+        self.assertIn(repair._case_name("sonarr", DOWNLOAD), message)
+        self.assertNotIn(DOWNLOAD, message)
+        self.assertNotIn("Untrusted", message)
+        self.assertEqual("review", self.job()["state"])
+        self.assertEqual(attempted, self.job()["action_at"])
+        self.assertIn("could not verify", self.job()["note"])
+        self.assertIsNotNone(self.job()["retired_at"])
+        self.assertIsNotNone(self.job()["clearance_emitted_at"])
+        self.assertEqual([], self.arr.mock_calls)
+
+    def test_clearance_adopts_legacy_unscoped_actions_for_verification_and_notice(self):
+        attempted = repair.time() - repair.VERIFY_WAIT - 1
+        repair.update(self.job(), "verify-blocklist", action_at=attempted)
+        self.assertEqual("", self.job()["occurrence"])
+        self.arr.queue.return_value = []
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}), \
+                patch.object(repair, "discover") as discover:
+            self.assertFalse(repair.run_once(self.arr, ALERT))
+        self.assertEqual("review", self.job()["state"])
+        self.assertEqual(OCCURRENCE, self.job()["occurrence"])
+        self.assertEqual(attempted, self.job()["action_at"])
+        self.assertEqual([[DOWNLOAD, attempted]], json.loads(repair.read_notice("sonarr", OCCURRENCE)["cases_json"]))
+        discover.assert_not_called()
+        self.arr.retry_import.assert_not_called()
+        self.arr.blocklist.assert_not_called()
+
+    def test_clearance_does_not_offer_a_notice_from_an_unowned_execution(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        repair.update(self.job(), "review", action_at=repair.time())
+        modules, executions = notice_ledger()
+        executions.cancellable_execution.return_value = {
+            "id": "foreign-run", "job_id": "job", "status": "running", "pid": repair.os.getppid() + 1,
+        }
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}), \
+                patch.dict(sys.modules, modules), patch("builtins.print") as output:
+            self.assertFalse(repair.run_once(self.arr, ALERT, "job"))
+        output.assert_not_called()
+        self.assertIsNone(repair.read_notice("sonarr", OCCURRENCE)["attempt_id"])
+
+    def test_pending_notice_does_not_suspend_a_returning_alert(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        repair.update(self.job(), "review", action_at=repair.time())
+        modules, executions = notice_ledger()
+        running = {"id": "first", "job_id": "job", "status": "running", "pid": repair.os.getppid()}
+        executions.cancellable_execution.return_value = running
+        states = [{"status": "not listed"}, {"status": "active"}, {"status": "active"}]
+        with patch.object(repair, "_alert_state", side_effect=states), patch.dict(sys.modules, modules), \
+                patch.object(repair, "time", return_value=repair.time()) as clock, \
+                patch.object(repair, "discover", side_effect=lambda *_: repair.admit(
+                    "sonarr", "new-download", NEXT_EVENT, OCCURRENCE,
+                )) as discover, patch.object(repair, "inspect") as inspect, patch("builtins.print") as output:
+            self.assertFalse(repair.run_once(self.arr, ALERT, "job"))
+            output.assert_called_once()
+            discover.assert_not_called()
+            inspect.assert_not_called()
+
+            clock.return_value += repair.CLEARANCE_RETRY_WAIT
+            executions.get_execution.return_value = {**running, "status": "completed", "delivery_outcome": "failed"}
+            executions.cancellable_execution.return_value = {**running, "id": "second"}
+            self.assertFalse(repair.run_once(self.arr, ALERT, "job"))
+            self.assertEqual("second", repair.read_notice("sonarr", OCCURRENCE)["attempt_id"])
+            self.assertEqual(2, output.call_count)
+            discover.assert_called_once_with(self.arr, OCCURRENCE)
+            inspect.assert_called_once()
+            self.assertEqual("new-download", inspect.call_args.args[1]["download_id"])
+
+            executions.get_execution.return_value = {
+                **running, "id": "second", "status": "completed", "delivery_outcome": "delivered",
+            }
+            self.assertFalse(repair.run_once(self.arr, ALERT, "job"))
+            self.assertIsNone(repair.read_notice("sonarr", OCCURRENCE))
+            self.assertEqual(2, discover.call_count)
+            self.assertEqual(2, output.call_count)
+
+    def test_unknown_and_suppressed_alerts_stay_armed_without_inspections(self):
+        states = [
+            {"status": "unknown"},
+            {"status": "suppressed", "silenced": True},
+            {"status": "active", "inhibited": True},
         ]
-        with patch.object(repair, "request", return_value=payload):
-            self.assertEqual({"sonarr"}, repair.active_queue_apps())
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        with patch.object(repair, "_alert_state", side_effect=states), \
+                patch.object(repair, "discover") as discover, patch.object(repair, "inspect") as inspect:
+            for state in states:
+                with self.subTest(state=state):
+                    self.assertFalse(repair.run_once(self.arr, ALERT))
+        discover.assert_not_called()
+        inspect.assert_not_called()
+
+    def test_retired_case_retains_legacy_state_and_rejoins_the_same_alert_on_discovery(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        original_due = self.job()["due"]
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}):
+            self.assertTrue(repair.run_once(self.arr, ALERT))
+        self.assertEqual("inspect", self.job()["state"])
+        self.assertEqual(original_due, self.job()["due"])
+        self.assertIsNotNone(self.job()["retired_at"])
+        with closing(repair.database()) as db:
+            legacy_due = db.execute(
+                "SELECT download_id FROM alerts WHERE state IN ('inspect', 'verify-retry', 'verify-blocklist') "
+                "AND due <= ?",
+                (repair.time(),),
+            ).fetchone()
+        self.assertEqual(DOWNLOAD, legacy_due["download_id"])
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        self.assertIsNone(self.job()["retired_at"])
+        self.assertEqual(OCCURRENCE, self.job()["occurrence"])
+
+    def test_new_occurrence_keeps_retired_review_action_checkpoint(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        requested_at = repair.time()
+        repair.update(self.job(), "review", action_at=requested_at, note="Check the result")
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}), \
+                patch("builtins.print") as output:
+            self.assertFalse(repair.run_once(self.arr, ALERT))
+            output.assert_not_called()
+        self.assertTrue(repair.admit("sonarr", DOWNLOAD, EVENT, "next-occurrence"))
+        self.assertEqual("review", self.job()["state"])
+        self.assertEqual(requested_at, self.job()["action_at"])
+        self.assertEqual("Check the result", self.job()["note"])
+        self.assertIsNone(self.job()["retired_at"])
+
+    def test_expired_receipt_does_not_discard_an_uncertain_action(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        old = repair.time() - repair.RETENTION - 100
+        repair.update(
+            self.job(), "review", action_at=old, retired_at=old, note="The repair result is unknown",
+            delay=-repair.RETENTION - 100,
+        )
+        with closing(repair.database()) as db, db:
+            db.execute("UPDATE deliveries SET created = ?", (old,))
+        self.assertTrue(repair.admit("sonarr", DOWNLOAD, EVENT, "next-occurrence"))
+        row = self.job()
+        self.assertEqual("review", row["state"])
+        self.assertEqual(old, row["action_at"])
+        self.assertEqual("The repair result is unknown", row["note"])
+        self.assertIsNone(row["retired_at"])
+
+    def test_legacy_unscoped_case_without_receipt_does_not_block_admission(self):
+        with closing(repair.database()) as db, db:
+            db.execute("DELETE FROM deliveries")
+        repair.initialize()
+        with patch.object(repair, "MAX_ACTIVE", 1):
+            self.assertTrue(repair.admit("sonarr", "new-download", NEXT_EVENT, OCCURRENCE))
+            self.assertFalse(repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE))
+            with closing(repair.database()) as db, db:
+                db.execute("UPDATE alerts SET state = 'done' WHERE download_id = 'new-download'")
+            self.assertTrue(repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE))
+        with closing(repair.database()) as db:
+            old = db.execute("SELECT * FROM alerts WHERE download_id = ?", (DOWNLOAD,)).fetchone()
+        self.assertIsNone(old["retired_at"])
+        self.assertEqual(OCCURRENCE, old["occurrence"])
+        self.assertEqual("inspect", old["state"])
+
+    def test_retired_case_reactivation_does_not_exceed_active_capacity(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}):
+            self.assertTrue(repair.run_once(self.arr, ALERT))
+        with patch.object(repair, "MAX_ACTIVE", 1):
+            self.assertTrue(repair.admit("sonarr", "other-id", NEXT_EVENT, "next-occurrence"))
+            self.assertFalse(repair.admit("sonarr", DOWNLOAD, EVENT, "next-occurrence"))
+        with closing(repair.database()) as db:
+            rows = db.execute("SELECT download_id, retired_at FROM alerts ORDER BY download_id").fetchall()
+        self.assertIsNotNone(rows[0]["retired_at"])
+        self.assertIsNone(rows[1]["retired_at"])
+
+    def test_migration_preserves_existing_pending_and_ambiguous_action_states(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(repair, "STATE", Path(temp) / "legacy.sqlite3"):
+            with closing(repair.database()) as db, db:
+                db.executescript("""
+                    CREATE TABLE alerts (
+                        app TEXT NOT NULL,
+                        download_id TEXT NOT NULL COLLATE NOCASE,
+                        created REAL NOT NULL,
+                        due REAL NOT NULL,
+                        state TEXT NOT NULL,
+                        title TEXT NOT NULL DEFAULT '',
+                        note TEXT NOT NULL DEFAULT '',
+                        path TEXT NOT NULL DEFAULT '',
+                        action_at REAL,
+                        review_signature TEXT NOT NULL DEFAULT '',
+                        PRIMARY KEY (app, download_id)
+                    );
+                    INSERT INTO alerts (app, download_id, created, due, state, action_at)
+                    VALUES ('sonarr', 'case-a', 1, 2, 'inspect', NULL),
+                           ('sonarr', 'case-b', 1, 2, 'verify-blocklist', 3);
+                """)
+            repair.initialize()
+            with closing(repair.database()) as db:
+                rows = db.execute("SELECT state, action_at, retired_at FROM alerts ORDER BY download_id").fetchall()
+            self.assertEqual(("inspect", None), (rows[0]["state"], rows[0]["action_at"]))
+            self.assertIsNotNone(rows[0]["retired_at"])
+            self.assertEqual(("verify-blocklist", 3, None), tuple(rows[1]))
+
+    def test_discovery_cursor_survives_independent_ticks(self):
+        with patch.object(repair, "discover_blocked", side_effect=[3, 1, 1]) as discover:
+            repair.discover(self.arr, OCCURRENCE)
+            repair.discover(self.arr, OCCURRENCE)
+            repair.discover(self.arr, "next-occurrence")
+        self.assertEqual([1, 3, 1], [item.args[-1] for item in discover.call_args_list])
+
+    def test_app_lock_does_not_wait_for_another_job(self):
+        with repair.app_lock("sonarr") as first:
+            self.assertTrue(first)
+            with repair.app_lock("sonarr") as second:
+                self.assertFalse(second)
+            with repair.app_lock("radarr") as other_app:
+                self.assertTrue(other_app)
 
     def test_review_closes_when_download_leaves_queue(self):
         repair.update(self.job(), "review")
@@ -265,6 +575,30 @@ class RepairTests(unittest.TestCase):
         self.assertIn("blocklisted", self.job()["note"])
         self.assertIn("sample-only check", self.job()["note"])
 
+    def test_failed_write_request_stays_in_verification_on_the_next_tick(self):
+        repair.admit("sonarr", DOWNLOAD, EVENT, OCCURRENCE)
+        self.arr.blocklist.side_effect = OSError("transport interrupted")
+        with patch.object(repair, "_alert_state", return_value={"status": "active"}), \
+                patch.object(repair, "discover"), self.assertLogs(level="WARNING"):
+            self.assertFalse(repair.run_once(self.arr, ALERT))
+        self.assertEqual("verify-blocklist", self.job()["state"])
+        self.assertIsNotNone(self.job()["action_at"])
+
+        started = self.job()["action_at"]
+        self.arr.queue.return_value = []
+        self.arr.history.return_value = [{
+            "eventType": "downloadFailed",
+            "date": repair.datetime.fromtimestamp(started).astimezone().isoformat(),
+        }]
+        with patch.object(repair, "_alert_state", return_value={"status": "not listed"}), \
+                patch.object(repair, "time", return_value=started + repair.RECHECK + 2), \
+                patch("builtins.print") as output:
+            self.assertTrue(repair.run_once(self.arr, ALERT))
+            output.assert_not_called()
+        self.assertEqual("done", self.job()["state"])
+        self.arr.history.assert_called_once_with(DOWNLOAD)
+        self.arr.blocklist.assert_called_once()
+
     def test_old_history_cannot_confirm_a_retry(self):
         repair.update(self.job(), "verify-retry", action_at=repair.time())
         self.arr.queue.return_value = []
@@ -273,12 +607,147 @@ class RepairTests(unittest.TestCase):
         self.assertEqual("verify-retry", self.job()["state"])
 
 
+class NativeEntryTests(unittest.TestCase):
+    def test_credential_lookup_failure_does_not_start_repair_work(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            batch = root / "alertmanager-inbox" / ("a" * 32)
+            batch.mkdir(parents=True)
+            (batch / "alerts.json").write_text(json.dumps([ALERT]))
+            with patch.object(repair, "HERMES_HOME", root), \
+                    patch.object(repair, "STATE", root / "arr-repair" / "alerts.sqlite3"), \
+                    patch.object(repair, "owned_repair_job", return_value={"id": "safe-job"}), \
+                    patch.object(repair, "_alert_state", return_value={"status": "active"}), \
+                    patch.object(repair, "get_arr_key", side_effect=repair.EvidenceUnavailable("unavailable")) as key, \
+                    patch.object(repair, "request") as request, patch.object(repair, "pause_repair") as pause, \
+                    self.assertLogs(level="WARNING"):
+                repair.main(batch)
+            key.assert_called_once_with("sonarr")
+            request.assert_not_called()
+            pause.assert_not_called()
+
+    def test_pending_clearance_notice_retries_without_arr_credentials(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            batch = root / "alertmanager-inbox" / ("a" * 32)
+            batch.mkdir(parents=True)
+            (batch / "alerts.json").write_text(json.dumps([ALERT]))
+            order = Mock()
+            order.send.return_value = False
+            order.key.side_effect = repair.EvidenceUnavailable("unavailable")
+            with patch.object(repair, "HERMES_HOME", root), \
+                    patch.object(repair, "STATE", root / "arr-repair" / "alerts.sqlite3"), \
+                    patch.object(repair, "owned_repair_job", return_value={"id": "safe-job"}), \
+                    patch.object(repair, "_alert_state", return_value={"status": "active"}), \
+                    patch.object(repair, "get_arr_key", order.key), \
+                    patch.object(repair, "send_clearance_notice", order.send), \
+                    patch.object(repair, "pause_repair") as pause, self.assertLogs(level="WARNING"):
+                repair.initialize()
+                with closing(repair.database()) as db, db:
+                    db.execute(
+                        "INSERT INTO clearance_notices (app, occurrence, cases_json) VALUES (?, ?, ?)",
+                        ("sonarr", OCCURRENCE, json.dumps([[DOWNLOAD, 1]])),
+                    )
+                repair.main(batch)
+            notice, job = order.send.call_args.args
+            self.assertEqual(OCCURRENCE, notice["occurrence"])
+            self.assertEqual("safe-job", job)
+            self.assertEqual([call.send(notice, job), call.key("sonarr")], order.mock_calls)
+            pause.assert_not_called()
+
+    def test_native_entry_reads_only_its_apps_key_after_validating_ownership(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            batch = root / "alertmanager-inbox" / ("a" * 32)
+            batch.mkdir(parents=True)
+            (batch / "alerts.json").write_text(json.dumps([ALERT]))
+            order = Mock()
+            order.owned.return_value = {"id": "safe-job"}
+            order.key.return_value = "fixture-key"
+
+            def run_repair(arr, alert, job_id):
+                arr.call("queue")
+                arr.call("history")
+                return True
+
+            with patch.object(repair, "HERMES_HOME", root), \
+                    patch.object(repair, "STATE", root / "arr-repair" / "alerts.sqlite3"), \
+                    patch.object(repair, "owned_repair_job", order.owned), patch.object(repair, "get_arr_key", order.key), \
+                    patch.object(repair, "run_once", side_effect=run_repair) as run, \
+                    patch.object(repair, "request", return_value=[]) as request, \
+                    patch.object(repair, "pause_repair") as pause:
+                repair.main(batch)
+            self.assertEqual([call.owned(ALERT, batch), call.key("sonarr")], order.mock_calls)
+            arr, payload, job = run.call_args.args
+            self.assertEqual("fixture-key", arr.key)
+            self.assertEqual(ALERT, payload)
+            self.assertEqual("safe-job", job)
+            self.assertEqual([{"X-Api-Key": "fixture-key"}] * 2, [item.args[3] for item in request.call_args_list])
+            pause.assert_called_once_with(ALERT, batch, "safe-job")
+
+    def test_wrong_job_cannot_read_credentials_for_a_valid_saved_alert(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            batch = root / "alertmanager-inbox" / ("a" * 32)
+            batch.mkdir(parents=True)
+            (batch / "alerts.json").write_text(json.dumps([ALERT]))
+
+            entry = self.repair_job_record(batch)
+            cron = ModuleType("cron")
+            cron_jobs = ModuleType("cron.jobs")
+            with patch.object(repair, "HERMES_HOME", root), patch.object(repair, "get_arr_key") as key, \
+                    patch.object(repair, "initialize") as initialize, \
+                    patch.dict(sys.modules, {"cron": cron, "cron.jobs": cron_jobs}), \
+                    patch.object(sys, "path", list(sys.path)), patch.dict(repair.os.environ):
+                for change in ({"no_agent": False}, {"workdir": str(batch.parent / ("b" * 32))}):
+                    with self.subTest(change=change):
+                        cron_jobs.list_jobs = Mock(return_value=[{**entry, **change}])
+                        repair.main(batch)
+                        cron_jobs.list_jobs.assert_called_once()
+                key.assert_not_called()
+                initialize.assert_not_called()
+
+    @staticmethod
+    def repair_job_record(batch):
+        from arr_alert_evidence import HERMES_PYTHON, ARR_REPAIR_INTERVAL, ARR_REPAIR_SCRIPT, arr_job_name
+
+        return {
+            "id": "safe-job",
+            "name": arr_job_name(ALERT),
+            "script": ARR_REPAIR_SCRIPT,
+            "interpreter": HERMES_PYTHON,
+            "workdir": str(batch),
+            "no_agent": True,
+            "deliver": "signal",
+            "failure_deliver": "local",
+            "wrap_response": False,
+            "schedule": {"kind": "interval", "minutes": ARR_REPAIR_INTERVAL},
+            "repeat": {"times": None},
+            "enabled_toolsets": [],
+            "enabled": True,
+        }
+    def test_ownership_requires_the_exact_script_only_job(self):
+        batch = Path("/opt/data/alertmanager-inbox") / ("a" * 32)
+        entry = self.repair_job_record(batch)
+        cron = ModuleType("cron")
+        cron_jobs = ModuleType("cron.jobs")
+        cron_jobs.list_jobs = Mock(return_value=[entry])
+        with patch.dict(sys.modules, {"cron": cron, "cron.jobs": cron_jobs}), \
+                patch.object(sys, "path", list(sys.path)), patch.dict(repair.os.environ):
+            self.assertEqual(entry, repair.owned_repair_job(ALERT, batch))
+            for change in ({"no_agent": False}, {"interpreter": "/usr/bin/python3"}, {"enabled_toolsets": ["terminal"]},
+                           {"repeat": {"times": 5}}, {"workdir": str(batch.parent)}, {"enabled": False},
+                           {"deliver": "local"}, {"failure_deliver": "signal"}, {"wrap_response": True}):
+                with self.subTest(change=change):
+                    cron_jobs.list_jobs.return_value = [{**entry, **change}]
+                    self.assertIsNone(repair.owned_repair_job(ALERT, batch))
+            cron_jobs.list_jobs.return_value = [entry, {**entry, "id": "duplicate"}]
+            self.assertIsNone(repair.owned_repair_job(ALERT, batch))
+
+
 class SampleEvidenceTests(unittest.TestCase):
     def setUp(self):
-        patcher = patch.dict(repair.os.environ, {"RADARR_API_KEY": "fixture"})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.arr = repair.Arr("radarr")
+        self.arr = repair.Arr("radarr", key="fixture")
         self.samples = [{"path": VIDEO, "rejections": [{"reason": "Sample"}]}]
         self.disk = [{"path": VIDEO}]
         self.listing = {"files": [{"path": VIDEO}, {"path": f"{FOLDER}/release.nfo"}], "directories": []}

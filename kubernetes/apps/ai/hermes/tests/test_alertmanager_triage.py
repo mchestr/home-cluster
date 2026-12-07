@@ -39,6 +39,12 @@ def alert(number=1, *, status="firing", app="autobrr"):
     }
 
 
+def arr_alert(app="sonarr", number=1, namespace="media"):
+    notification = alert(number, app=app)
+    notification["labels"].update(alertname=f"{app.title()}QueueNotEmpty", namespace=namespace, severity="critical")
+    return notification
+
+
 class AlertTriageTest(unittest.TestCase):
     def setUp(self):
         self.data_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -47,14 +53,21 @@ class AlertTriageTest(unittest.TestCase):
         self.batch_dir = self.data_dir / "alertmanager-inbox" / ("a" * 32)
         self.batch_dir.mkdir(parents=True)
 
-    def run_batch(self, *, workdir=None, tools=None):
-        jobs = [{"script": triage.SCRIPT, "workdir": str(self.batch_dir), "enabled_toolsets": tools or []}]
+    def run_batch(self, *, workdir=None, tools=None, skills=None, skill_approval=True):
+        jobs = [{
+            "script": triage.SCRIPT, "workdir": str(self.batch_dir),
+            "enabled_toolsets": tools or [], "skills": skills or [],
+        }]
         (self.cron_dir / "jobs.json").write_text(json.dumps({"jobs": jobs}))
         notifications = evidence.normalize_notifications({"alerts": [alert()]})
         (self.batch_dir / "alerts.json").write_text(json.dumps(notifications))
 
         output = io.StringIO()
-        with contextlib.redirect_stdout(output), patch("alertmanager_investigation.collect_investigation", return_value={"status": "Pending"}) as collect:
+        with (
+            contextlib.redirect_stdout(output),
+            patch.object(triage, "skill_writes_require_approval", return_value=skill_approval),
+            patch("alertmanager_investigation.collect_investigation", return_value={"status": "Pending"}) as collect,
+        ):
             triage.run(self.data_dir, workdir=workdir or self.batch_dir)
         return json.loads(output.getvalue()), collect
 
@@ -72,6 +85,24 @@ class AlertTriageTest(unittest.TestCase):
     def test_disables_agent_if_the_tool_allowlist_has_changed(self):
         with contextlib.redirect_stderr(io.StringIO()):
             result, collect = self.run_batch(tools=["terminal"])
+        self.assertEqual(result, {"wakeAgent": False})
+        collect.assert_not_called()
+
+    def test_pushed_batch_accepts_only_the_matching_read_only_toolset_and_skill(self):
+        toolset = list(evidence.TRIAGE_TOOLSETS)
+        result, collect = self.run_batch(tools=toolset, skills=[evidence.TRIAGE_SKILL])
+        self.assertEqual(result[0]["observations"]["status"], "Pending")
+        collect.assert_called_once()
+        with contextlib.redirect_stderr(io.StringIO()):
+            result, collect = self.run_batch(tools=toolset, skills=["other"])
+        self.assertEqual(result, {"wakeAgent": False})
+        collect.assert_not_called()
+
+    def test_general_skill_tools_require_skill_write_approval(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            result, collect = self.run_batch(
+                tools=list(evidence.TRIAGE_TOOLSETS), skills=[evidence.TRIAGE_SKILL], skill_approval=False,
+            )
         self.assertEqual(result, {"wakeAgent": False})
         collect.assert_not_called()
 
@@ -170,21 +201,33 @@ class AlertReceiverTest(unittest.TestCase):
         executions._transaction = lambda: nullcontext(self.execution_db)
 
         def create_job(**settings):
+            is_interval = settings["schedule"].startswith("every ")
+            schedule = {"kind": "once"}
+            if is_interval:
+                schedule = {"kind": "interval", "minutes": int(settings["schedule"].removeprefix("every ").removesuffix("m"))}
             job = {
                 **settings,
                 "id": f"job-{len(self.jobs)}",
-                "schedule": {"kind": "once"},
-                "repeat": {"times": 1},
+                "schedule": schedule,
+                "repeat": {"times": settings.get("repeat")},
                 "state": "scheduled",
             }
+            job["prompt"] = (job.get("prompt") or "").strip()
             self.jobs.append(job)
             return job
 
+        def remove_job(job_id):
+            self.jobs[:] = [job for job in self.jobs if job["id"] != job_id]
+            return True
+
         self.rearm = Mock()
+        self.trigger = Mock()
         jobs._jobs_lock = nullcontext
         jobs.create_job = create_job
-        jobs.list_jobs = lambda **_settings: self.jobs
+        jobs.list_jobs = lambda **_settings: list(self.jobs)
         jobs.rearm_oneshot = self.rearm
+        jobs.trigger_job = self.trigger
+        jobs.remove_job = remove_job
         self.enterContext(patch.dict(sys.modules, {"cron": cron, "cron.jobs": jobs, "cron.executions": executions}))
 
     def receive(self, notifications):
@@ -204,7 +247,8 @@ class AlertReceiverTest(unittest.TestCase):
         self.assertEqual(len(self.jobs), 2)
         self.rearm.assert_not_called()
         for batch, job in zip(batches, self.jobs, strict=True):
-            self.assertEqual(job["enabled_toolsets"], [])
+            self.assertEqual(job["enabled_toolsets"], ["mcp-flux-alerts", "skills", "no_mcp"])
+            self.assertEqual(job["skills"], [evidence.TRIAGE_SKILL])
             self.assertEqual(job["repeat"]["times"], 1)
             self.assertTrue(job["catch_up"])
             self.assertEqual(job["deliver"], "signal")
@@ -213,6 +257,121 @@ class AlertReceiverTest(unittest.TestCase):
             self.assertIs(job["wrap_response"], True)
             self.assertIn(batch[:8], job["prompt"])
             self.assertTrue((Path(job["workdir"]) / "alerts.json").exists())
+
+    def test_arr_alert_triggers_one_native_repair_for_each_occurrence(self):
+        for index, app in enumerate(("sonarr", "radarr"), start=1):
+            notification = arr_alert(app, index)
+            batches = self.receive([notification])
+            receiver.schedule_batches(self.database, self.inbox, batches)
+            repair, report = self.jobs[-2:]
+            self.assertEqual(repair["script"], receiver.ARR_REPAIR_SCRIPT)
+            self.assertEqual(repair["interpreter"], receiver.HERMES_PYTHON)
+            self.assertTrue(repair["no_agent"])
+            self.assertEqual(repair["enabled_toolsets"], [])
+            self.assertEqual(repair["deliver"], "signal")
+            self.assertEqual(repair["failure_deliver"], "local")
+            self.assertFalse(repair["wrap_response"])
+            self.assertEqual(repair["schedule"], {"kind": "interval", "minutes": 1})
+            self.assertEqual(repair["repeat"], {"times": None})
+            self.assertEqual(report["workdir"], repair["workdir"])
+            self.assertEqual(report["enabled_toolsets"], [])
+            self.assertEqual(report["skills"], ["arr-queue-repair"])
+            self.assertEqual(evidence.read_batch(self.inbox, batches[0])[0]["labels"]["app"], app)
+            self.trigger.assert_called_with(repair["id"])
+
+            # A new review for the same alert can produce a new report, with the
+            # repair still using its original evidence and job.
+            revision = f"{index:064x}"
+            with patch.object(receiver, "review_revisions", return_value=(revision,)):
+                receiver.schedule_batches(self.database, self.inbox, self.receive([notification]))
+            self.assertEqual([job for job in self.jobs if job["name"] == repair["name"]], [repair])
+            self.assertEqual(self.trigger.call_count, index)
+
+    def test_a_later_start_for_the_same_fingerprint_starts_a_new_repair(self):
+        notification = arr_alert()
+        for started in ["2026-12-05T08:00:00Z", "2026-12-05T10:00:00Z"]:
+            notification["startsAt"] = started
+            receiver.schedule_batches(self.database, self.inbox, self.receive([notification]))
+            repair = self.jobs[-2]
+            self.assertEqual(evidence.read_batch(self.inbox, Path(repair["workdir"]).name)[0]["startsAt"], started)
+        repairs = [job for job in self.jobs if job["script"] == receiver.ARR_REPAIR_SCRIPT]
+        self.assertEqual(len(repairs), 2)
+        self.assertNotEqual(repairs[0]["name"], repairs[1]["name"])
+        self.assertEqual(self.trigger.call_count, 2)
+
+    def test_linked_pruned_report_can_start_a_missing_repair_on_repeat(self):
+        notification = arr_alert()
+        with patch.object(receiver, "ensure_arr_job"):
+            receiver.schedule_batches(self.database, self.inbox, self.receive([notification]))
+        report = self.jobs.pop()
+        receiver.schedule_batches(self.database, self.inbox, self.receive([notification]))
+        repair, = self.jobs
+        self.assertEqual(repair["script"], receiver.ARR_REPAIR_SCRIPT)
+        self.assertEqual(self.database.execute("SELECT job_id FROM batches").fetchone(), (report["id"],))
+
+    def test_transient_repair_scheduling_error_leaves_the_receipt_pending(self):
+        notification = arr_alert()
+        batches = self.receive([notification])
+        with patch.object(receiver, "ensure_arr_job", side_effect=receiver.RequestDeadline("timed out")):
+            with self.assertRaises(receiver.RequestDeadline):
+                receiver.schedule_batches(self.database, self.inbox, batches)
+        self.assertEqual(self.database.execute("SELECT job_id FROM batches").fetchone(), (None,))
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.assertEqual([job["script"] for job in self.jobs], [receiver.ARR_REPAIR_SCRIPT, receiver.SCRIPT])
+
+    def test_modified_repair_does_not_prevent_review_brief(self):
+        notification = arr_alert()
+        receiver.schedule_batches(self.database, self.inbox, self.receive([notification]))
+        repair = self.jobs[0]
+        repair.update(enabled_toolsets=["terminal"])
+        with patch.object(receiver, "review_revisions", return_value=("1" * 64,)):
+            batches = self.receive([notification])
+            with self.assertLogs(level="WARNING") as logs:
+                receiver.schedule_batches(self.database, self.inbox, batches)
+        self.assertIn("Arr repair could not be scheduled", logs.output[0])
+        self.assertEqual(len(self.jobs), 3)
+        self.assertEqual(self.jobs[-1]["deliver"], "signal")
+        self.assertEqual(self.jobs[-1]["script"], receiver.SCRIPT)
+        self.assertEqual(self.database.execute("SELECT count(*) FROM batches WHERE job_id IS NULL").fetchone(), (0,))
+        self.trigger.assert_called_once()
+
+    def test_arr_repeat_can_resume_only_a_repair_paused_after_clearance(self):
+        batches = self.receive([arr_alert()])
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        repair = self.jobs[0]
+        repair.update(state="paused", paused_reason="Paused by the operator")
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.trigger.assert_called_once()
+        repair.update(paused_reason=receiver.ARR_REPAIR_PAUSED_REASON)
+        receiver.schedule_batches(self.database, self.inbox, batches)
+        self.assertEqual(self.trigger.call_count, 2)
+        self.trigger.assert_called_with(repair["id"])
+
+    def test_a_mixed_or_wrong_scope_alert_cannot_start_a_repair(self):
+        for notification in ([arr_alert(namespace="default")], [arr_alert(number=2), alert(3)]):
+            receiver.schedule_batches(self.database, self.inbox, self.receive(notification))
+        self.assertEqual(len(self.jobs), 2)
+        self.assertTrue(all(job["script"] == receiver.SCRIPT for job in self.jobs))
+        self.trigger.assert_not_called()
+
+    def test_pruning_removes_only_an_expired_repair_that_cleared(self):
+        retired, = self.receive([arr_alert()])
+        active, = self.receive([arr_alert("radarr", 2)])
+        receiver.schedule_batches(self.database, self.inbox, [retired, active])
+        repair, _, radarr_repair, _ = self.jobs
+        repair.update(state="paused", paused_reason=receiver.ARR_REPAIR_PAUSED_REASON)
+        self.jobs[:] = [repair, radarr_repair]
+        with self.database:
+            self.database.execute("UPDATE batches SET received_at = 1")
+        self.execution_db.execute("INSERT INTO executions VALUES (?, 'running')", (repair["id"],))
+        receiver.prune_receipts(self.database, self.inbox)
+        self.assertEqual(self.jobs, [repair, radarr_repair])
+        self.assertTrue((self.inbox / retired / "alerts.json").exists())
+        self.execution_db.execute("DELETE FROM executions WHERE job_id = ?", (repair["id"],))
+        receiver.prune_receipts(self.database, self.inbox)
+        self.assertEqual(self.jobs, [radarr_repair])
+        self.assertFalse((self.inbox / retired).exists())
+        self.assertTrue((self.inbox / active).exists())
 
     def test_retry_recovers_if_the_job_exists_before_its_receipt_is_updated(self):
         batch_ids = self.receive([alert()])
@@ -238,7 +397,7 @@ class AlertReceiverTest(unittest.TestCase):
         job.update(last_status="error", enabled_toolsets=["terminal"])
         receiver.schedule_batches(self.database, self.inbox, batches)
         self.rearm.assert_not_called()
-        job.update(enabled_toolsets=[], deliver="all")
+        job.update(enabled_toolsets=list(evidence.TRIAGE_TOOLSETS), deliver="all")
         receiver.schedule_batches(self.database, self.inbox, batches)
         self.rearm.assert_not_called()
         job.update(deliver="signal")
@@ -252,8 +411,9 @@ class AlertReceiverTest(unittest.TestCase):
                 receiver.schedule_batches(self.database, self.inbox, batches)
         local_job, = self.jobs
         local_job.update(prompt=receiver.LOCAL_PROMPT, deliver="local", failure_deliver="local",
-                         attach_to_session=False)
+                         attach_to_session=False, enabled_toolsets=[], interpreter="/usr/bin/python3")
         local_job.pop("wrap_response")
+        local_job.pop("skills")
 
         receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
 
@@ -284,7 +444,9 @@ class AlertReceiverTest(unittest.TestCase):
         receiver.schedule_batches(self.database, self.inbox, [batch])
         job, = self.jobs
         job.update(prompt=receiver.PREVIOUS_SIGNAL_PROMPT.format(incident=batch[:8]), state="completed",
-                   last_run_at="2026-12-05T08:01:00Z", last_status="error")
+                   last_run_at="2026-12-05T08:01:00Z", last_status="error", enabled_toolsets=[],
+                   interpreter="/usr/bin/python3")
+        job.pop("skills")
         receiver.schedule_batches(self.database, self.inbox, self.receive([alert()]))
         self.assertEqual(len(self.jobs), 1)
         self.assertEqual(self.rearm.call_args.args[0], job["id"])

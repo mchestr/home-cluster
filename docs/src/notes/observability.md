@@ -24,11 +24,11 @@ Alertmanager groups alerts by alert name, cluster, and job. The default receiver
 
 ### Hermes alert triage
 
-Hermes queues a one-time job for new warning, error, and critical alerts. The collector checks the original alert, incident logs, and current workload state. A model with an empty tool allowlist writes the brief from that evidence.
+Hermes queues a one-time job for new warning, error, and critical alerts. The collector checks the original alert, incident logs, and current workload state. Hermes uses the Alertmanager triage skill and the read-only Flux Operator MCP tools to check general alerts. It asks for approval before making a change.
 
 The brief goes to the configured Signal conversation. The incident ID starts with `AM-` followed by eight hexadecimal characters. The same eight characters identify the saved brief under **Sessions → Automation**. A reply with the ID can request details or approve a specific proposed change. Git-managed fixes go through a pull request. [Hermes sessions](https://hermes.chestr.dev/sessions) · [Delivery checks and setup](ai-operations.md#hermes-alert-triage)
 
-Hermes also investigates Sonarr and Radarr import failures using the download queue and import history. [Sonarr and Radarr import triage](ai-operations.md#sonarr-and-radarr-import-triage)
+Sonarr and Radarr queue alerts start a Hermes Cron job that checks the download queue and import history. The job can make the approved repairs. [Sonarr and Radarr import triage](ai-operations.md#sonarr-and-radarr-import-triage)
 
 ## Off-Cluster Monitoring
 
