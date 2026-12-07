@@ -72,19 +72,6 @@ if [[ "${sonarr_eventtype:-}" == "Download" ]]; then
     printf -v PUSHOVER_URL_TITLE "View series in %s" "${sonarr_instancename:-Sonarr}"
 fi
 
-#
-# Send notification on Manual Interaction Required
-#
-if [[ "${sonarr_eventtype:-}" == "ManualInteractionRequired" ]]; then
-    PUSHOVER_PRIORITY="1"
-    printf -v PUSHOVER_TITLE "Episode requires manual interaction"
-    printf -v PUSHOVER_MESSAGE "<b>%s</b><small>\n<b>Client:</b> %s</small>" \
-        "${sonarr_series_title:-Unknown series}" \
-        "${sonarr_download_client:-Unknown}"
-    printf -v PUSHOVER_URL "%s/activity/queue" "${sonarr_applicationurl:-localhost}"
-    printf -v PUSHOVER_URL_TITLE "View queue in %s" "${sonarr_instancename:-Sonarr}"
-fi
-
 if [[ -z "${PUSHOVER_TITLE}" ]]; then
     printf "%s - No notification for event type %s\n" "$(date)" "${sonarr_eventtype:-unknown}"
     exit 0
@@ -118,23 +105,4 @@ if [[ "${status_code}" -ne 200 ]] ; then
     exit 1
 else
     printf "%s - Sent notification with status code %s\n" "$(date)" "${status_code}"
-fi
-
-if [[ "${sonarr_eventtype:-}" == "ManualInteractionRequired" ]]; then
-    if [[ -z "${sonarr_download_id:-}" || -z "${HERMES_ARR_KEY:-}" ]]; then
-        printf "%s - Cannot send event to Hermes without a download ID and relay key\n" "$(date)" >&2
-    elif ! IFS= read -r event_id < /proc/sys/kernel/random/uuid ||
-        ! hermes_event=$(jq -cn --arg downloadId "${sonarr_download_id}" --arg eventId "${event_id}" \
-            '{downloadId: $downloadId, eventId: $eventId}') ||
-        ! curl --silent --show-error --fail --connect-timeout 2 --max-time 5 \
-            --retry 2 --retry-connrefused --retry-delay 1 --retry-max-time 12 \
-            --output /dev/null \
-            --header "Content-Type: application/json" \
-            --header @- \
-            --noproxy "hermes-arr-repair.chestr.dev" \
-            --connect-to "hermes-arr-repair.chestr.dev:9089:hermes-arr-repair.ai.svc.cluster.local:9089" \
-            --data-binary "${hermes_event}" "https://hermes-arr-repair.chestr.dev:9089/sonarr" \
-            <<< "X-Hermes-Key: ${HERMES_ARR_KEY}"; then
-        printf "%s - Cannot send event to Hermes\n" "$(date)" >&2
-    fi
 fi

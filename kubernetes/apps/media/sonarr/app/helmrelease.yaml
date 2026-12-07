@@ -104,6 +104,7 @@ spec:
             args: ["sonarr"]
             env:
               PORT: "9707"
+              ENABLE_UNKNOWN_QUEUE_ITEMS: "true"
               URL: http://sonarr.media.svc.cluster.local:8989
               APIKEY:
                 valueFrom:

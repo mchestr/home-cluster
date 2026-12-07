@@ -29,6 +29,12 @@ spec:
           - name: alertname
             value: LogPipelineWatchdog
             matchType: =
+      - receiver: hermes-arr
+        groupBy: [alertname, cluster, app, name]
+        matchers:
+          - name: alertname
+            value: ArrImportNeedsReview|SonarrQueueNotEmpty|RadarrQueueNotEmpty
+            matchType: '=~'
     groupBy:
       - alertname
       - cluster
@@ -37,6 +43,15 @@ spec:
     groupWait: 1m
 
   inhibitRules:
+    - equal: [app, namespace]
+      sourceMatch:
+        - name: alertname
+          value: ArrImportNeedsReview
+          matchType: =
+      targetMatch:
+        - name: alertname
+          value: SonarrQueueNotEmpty|RadarrQueueNotEmpty
+          matchType: '=~'
     - equal:
         - alertname
         - namespace
@@ -62,6 +77,11 @@ spec:
             name: alertmanager-secret
             key: LOGS_HEARTBEAT_URL
           sendResolved: false
+    - name: hermes-arr
+      webhookConfigs:
+        - url: http://hermes-alerts.ai.svc.cluster.local:9088/alerts
+          sendResolved: false
+          timeout: 20s
     - name: pushover
       webhookConfigs:
         - url: http://hermes-alerts.ai.svc.cluster.local:9088/alerts

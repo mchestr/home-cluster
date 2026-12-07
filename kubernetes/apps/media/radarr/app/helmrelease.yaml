@@ -105,6 +105,7 @@ spec:
             args: ["radarr"]
             env:
               PORT: "9707"
+              ENABLE_UNKNOWN_QUEUE_ITEMS: "true"
               URL: http://radarr.media.svc.cluster.local:7878
               APIKEY:
                 valueFrom:

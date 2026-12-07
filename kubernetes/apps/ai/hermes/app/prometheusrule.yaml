@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: hermes-arr-rules
+spec:
+  groups:
+    - name: hermes.arr.rules
+      rules:
+        - alert: ArrImportNeedsReview
+          expr: |
+            max by (app, name) (hermes_arr_import_needs_review) > 0
+          for: 2m
+          annotations:
+            summary: "{{ $labels.app }} import {{ $labels.name }} needs review"
+            description: Hermes found an import that still needs a decision after its automatic checks.
+          labels:
+            namespace: media
+            severity: warning

@@ -1,4 +1,4 @@
-"""Find completed downloads whose path warning does not emit a webhook."""
+"""Find completed downloads that need an import check."""
 
 from re import fullmatch
 from uuid import NAMESPACE_URL, uuid5
@@ -14,8 +14,8 @@ def path_warning(reasons, path):
     )
 
 
-def discover_paths(arr, admit, blocked, valid_path, queue_reasons, start_page=1):
-    """Register path warnings for the worker to recheck against the full queue."""
+def discover_blocked(arr, admit, blocked, start_page=1):
+    """Register blocked downloads for a fresh check against the full queue."""
     params = {
         "status": "completed",
         "pageSize": PAGE_SIZE,
@@ -37,13 +37,13 @@ def discover_paths(arr, admit, blocked, valid_path, queue_reasons, start_page=1)
         next_page = page + 1
 
     for download_id, rows in by_download.items():
-        if not blocked(rows) or not path_warning(queue_reasons(rows), valid_path(rows)):
+        if not blocked(rows):
             continue
         # The app can return one record per episode. Its download time stays
         # the same across scans and distinguishes a later grab of the same release.
         row = rows[0]
         added = row.get("added") or ""
-        event = uuid5(NAMESPACE_URL, f"hermes-arr-path:{arr.name}:{download_id}:{added}")
+        event = uuid5(NAMESPACE_URL, f"hermes-arr-queue:{arr.name}:{download_id}:{added}")
         if not admit(arr.name, row["downloadId"], str(event)):
             break
     return next_page

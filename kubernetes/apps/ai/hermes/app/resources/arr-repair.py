@@ -1,32 +1,26 @@
 """Diagnose and handle Sonarr and Radarr import alerts."""
 
-import base64
 import hashlib
-import hmac
 import http.client
 import json
 import logging
 import os
 import re
 import sqlite3
-import ssl
 from contextlib import closing
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path, PurePosixPath
 from threading import Thread
 from time import monotonic, sleep, time
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 from arr_diagnostics import ARCHIVE_REASONS, diagnose, queue_reasons, temporary_lock, temporary_metadata
-from arr_path_discovery import discover_paths, path_warning
+from arr_queue_discovery import discover_blocked, path_warning
 
 
 APPS = {"sonarr": 8989, "radarr": 7878}
 STATE = Path("/opt/data/arr-repair/alerts.sqlite3")
-SIGNAL_ENV = Path("/etc/hermes-signal/.env")
-RELAY_TLS = Path("/arr-repair-tls")
-EVENT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 DOWNLOAD_ROOT = PurePosixPath("/data/downloads")
 TERMINAL_EVENTS = {"downloadFolderImported", "downloadFailed"}
 ARCHIVE_SUFFIXES = re.compile(r"\.(?:rar|r\d{2}|7z|zip|[0-9]{3})$", re.IGNORECASE)
@@ -35,7 +29,6 @@ SIDECAR_EXTENSIONS = {
     ".ssa", ".sub", ".txt", ".vtt", ".webp",
 }
 MAX_SAMPLE_DIRECTORIES = 16
-DOWNLOAD_ID = re.compile(r"[a-zA-Z0-9_-]{1,128}")
 MAX_ACTIVE = 256
 PATH_WAIT = 30 * 60
 ARCHIVE_WAIT = 60 * 60
@@ -66,7 +59,6 @@ class Arr:
     def __init__(self, name):
         self.name = name
         self.key = os.environ[f"{name.upper()}_API_KEY"]
-        self.relay_key = os.environ[f"{name.upper()}_HERMES_KEY"]
 
     def call(self, route, params=None, method="GET", body=None):
         query = f"?{urlencode(params)}" if params else ""
@@ -225,9 +217,13 @@ def initialize():
                 note TEXT NOT NULL DEFAULT '',
                 path TEXT NOT NULL DEFAULT '',
                 action_at REAL,
+                review_signature TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (app, download_id)
             )
         """)
+        columns = {column["name"] for column in db.execute("PRAGMA table_info(alerts)")}
+        if "review_signature" not in columns:
+            db.execute("ALTER TABLE alerts ADD COLUMN review_signature TEXT NOT NULL DEFAULT ''")
         db.execute("""
             CREATE TABLE IF NOT EXISTS deliveries (
                 app TEXT NOT NULL,
@@ -259,7 +255,7 @@ def admit(app, download_id, event_id):
                 INSERT INTO alerts (app, download_id, created, due) VALUES (?, ?, ?, ?)
                 ON CONFLICT (app, download_id) DO UPDATE SET
                     created = excluded.created, due = excluded.due, state = 'inspect',
-                    title = '', note = '', path = '', action_at = NULL
+                    title = '', note = '', path = '', action_at = NULL, review_signature = ''
                 """,
                 (app, download_id, now, now + 10),
             )
@@ -278,52 +274,14 @@ def update(job, state, delay=0, **details):
 
 
 def review(job, reason, title=None):
-    update(job, "review", note=reason, title=title if title is not None else job["title"])
+    update(
+        job, "review", note=reason, title=title if title is not None else job["title"],
+        review_signature=job["review_signature"],
+    )
 
 
 def clean_title(value):
     return "".join(char for char in value if char.isprintable()).strip()[:200]
-
-
-def notify_review(job):
-    raw_url = next((
-        line.partition("=")[2] for line in SIGNAL_ENV.read_text().splitlines()
-        if line.startswith("SIGNAL_HTTP_URL=")
-    ), "")
-    url = urlsplit(raw_url)
-    if url.scheme != "https" or url.hostname != "signal-cli.ai.svc.cluster.local":
-        raise ValueError("Unexpected Signal RPC host")
-    account = os.environ["HERMES_1PASS_SIGNAL_ACCOUNT"].strip()
-    allowed = {
-        item.strip() for item in os.environ["HERMES_1PASS_SIGNAL_ALLOWED_USERS"].split(",") if item.strip()
-    }
-    recipient = os.environ.get("ARR_REVIEW_RECIPIENT", "").strip()
-    if not recipient and len(allowed) == 1:
-        recipient = next(iter(allowed))
-    if not account or recipient not in allowed:
-        raise ValueError("Signal needs one approved operator")
-    auth = base64.b64encode(f"{url.username}:{url.password}".encode()).decode()
-    host = job["app"]
-    reference = hashlib.sha256(f"{host}:{job['download_id'].casefold()}".encode()).hexdigest()[:8]
-    message = (
-        f"{host.capitalize()} import needs your review (ARR-{reference}).\n"
-        f"{job['title'] or 'Download ' + job['download_id']}\n"
-        f"{job['note']}\n"
-        f"Queue: https://{host}.chestr.dev/activity/queue"
-    )
-    connection = http.client.HTTPSConnection(
-        url.hostname, url.port, timeout=12, context=ssl.create_default_context()
-    )
-    reply = request(connection, "POST", "/api/v1/rpc", {"Authorization": f"Basic {auth}"}, {
-        "jsonrpc": "2.0", "id": reference, "method": "send",
-        "params": {"account": account, "recipient": [recipient], "message": message},
-    })
-    results = (reply.get("result") or {}).get("results", [])
-    if reply.get("id") != reference or "error" in reply or not any(
-        item.get("type") == "SUCCESS" or item.get("success") is True for item in results
-    ):
-        raise ValueError("Signal rejected the review message")
-    update(job, "done")
 
 
 def valid_path(rows):
@@ -410,8 +368,54 @@ def retry_import(arr, job, title):
     arr.retry_import()
 
 
+def queue_signature(rows):
+    evidence = json.dumps([sorted(queue_reasons(rows)), str(valid_path(rows))])
+    return hashlib.sha256(evidence.encode()).hexdigest()
+
+
+def reconcile_reviews(arr):
+    with closing(database()) as db:
+        jobs = db.execute(
+            "SELECT * FROM alerts WHERE app = ? AND state IN ('review', 'watch')", (arr.name,)
+        ).fetchall()
+    if not jobs:
+        return
+
+    records = {}
+    for row in arr.call("queue/details"):
+        download_id = row.get("downloadId") or ""
+        records.setdefault(download_id.casefold(), []).append(row)
+    for job in jobs:
+        rows = records.get(job["download_id"].casefold(), [])
+        if not rows:
+            action_at = job["action_at"]
+            if (
+                job["state"] == "review" and action_at is not None
+                and time() - action_at < PATH_WAIT
+                and not has_history(arr, job["download_id"], TERMINAL_EVENTS, action_at - 5)
+            ):
+                continue
+            update(job, "done")
+        elif not blocked(rows):
+            update(job, "watch")
+        else:
+            signature = queue_signature(rows)
+            changed = job["review_signature"] and signature != job["review_signature"]
+            if changed and job["action_at"] is None:
+                update(job, "inspect", review_signature=signature)
+            elif changed:
+                finding, next_step = diagnose(queue_reasons(rows))
+                update(
+                    job, "review", review_signature=signature,
+                    note=f"A repair was already requested for this download. {finding} {next_step}",
+                )
+            else:
+                update(job, "review", review_signature=signature)
+
+
 def inspect(arr, job):
     rows = arr.queue(job["download_id"])
+    job = {**dict(job), "review_signature": queue_signature(rows)}
     elapsed = time() - job["created"]
     if not rows:
         if has_history(arr, job["download_id"], TERMINAL_EVENTS, job["created"] - QUEUE_WAIT):
@@ -536,6 +540,7 @@ def verify(arr, job):
     if not rows and has_history(arr, job["download_id"], expected, job["action_at"] - 5):
         update(job, "done")
     elif time() - job["action_at"] >= VERIFY_WAIT:
+        job = {**dict(job), "review_signature": queue_signature(rows)}
         reasons = queue_reasons(rows)
         if reasons:
             review_reasons(job, reasons, job["title"], attempt=problem)
@@ -546,30 +551,29 @@ def verify(arr, job):
 
 
 def process_jobs(apps):
-    next_discovery = monotonic() + DISCOVERY_INTERVAL
+    next_discovery = monotonic()
     next_pages = dict.fromkeys(apps, 1)
     while True:
         if monotonic() >= next_discovery:
             next_discovery = monotonic() + DISCOVERY_INTERVAL
             for arr in apps.values():
                 try:
-                    next_pages[arr.name] = discover_paths(
-                        arr, admit, blocked, valid_path, queue_reasons, next_pages[arr.name]
-                    )
+                    reconcile_reviews(arr)
+                    next_pages[arr.name] = discover_blocked(arr, admit, blocked, next_pages[arr.name])
                 except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as error:
-                    logging.warning("%s path discovery failed (%s)", arr.name, type(error).__name__)
+                    logging.warning("%s queue discovery failed (%s)", arr.name, type(error).__name__)
         with closing(database()) as db:
             job = db.execute(
-                "SELECT * FROM alerts WHERE state != 'done' AND due <= ? ORDER BY due LIMIT 1",
+                """SELECT * FROM alerts
+                   WHERE state IN ('inspect', 'verify-retry', 'verify-blocklist')
+                     AND due <= ? ORDER BY due LIMIT 1""",
                 (time(),),
             ).fetchone()
         if job is None:
             sleep(2)
             continue
         try:
-            if job["state"] == "review":
-                notify_review(job)
-            elif job["state"] == "inspect":
+            if job["state"] == "inspect":
                 inspect(apps[job["app"]], job)
             else:
                 verify(apps[job["app"]], job)
@@ -593,58 +597,57 @@ def process_jobs(apps):
                 update(current, current["state"], RECHECK)
 
 
-class Receiver(BaseHTTPRequestHandler):
+def review_metrics():
+    lines = [
+        "# HELP hermes_arr_import_needs_review An import that needs an operator decision.",
+        "# TYPE hermes_arr_import_needs_review gauge",
+    ]
+    with closing(database()) as db:
+        for job in db.execute(
+            "SELECT app, download_id FROM alerts WHERE state = 'review' ORDER BY app, download_id"
+        ):
+            app, download_id = job["app"], job["download_id"]
+            if app in APPS:
+                reference = hashlib.sha256(f"{app}:{download_id.casefold()}".encode()).hexdigest()[:16]
+                lines.append(f'hermes_arr_import_needs_review{{app="{app}",name="{reference}"}} 1')
+    return ("\n".join(lines) + "\n").encode()
+
+
+class Metrics(BaseHTTPRequestHandler):
     timeout = 3
 
     def log_message(self, *_args):
         pass
 
-    def reply(self, status):
+    def reply(self, status, body=b""):
         self.send_response(status)
-        self.send_header("Content-Length", "0")
+        self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
-        self.reply(200 if self.path == "/health" else 404)
-
-    def do_POST(self):
-        app = self.path.removeprefix("/")
-        if app not in self.server.apps:
+        if self.path == "/health":
+            self.reply(200)
+        elif self.path == "/metrics":
+            try:
+                body = review_metrics()
+            except sqlite3.Error:
+                logging.warning("Could not read Arr review metrics")
+                self.reply(503)
+            else:
+                self.reply(200, body)
+        else:
             self.reply(404)
-            return
-        provided = self.headers.get("X-Hermes-Key", "").encode()
-        if not hmac.compare_digest(provided, self.server.apps[app].relay_key.encode()):
-            self.reply(401)
-            return
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            data = json.loads(self.rfile.read(length)) if 0 < length <= 512 else None
-            download_id, event_id = data["downloadId"], data["eventId"]
-            if set(data) != {"downloadId", "eventId"} or not (
-                DOWNLOAD_ID.fullmatch(download_id) and EVENT_ID.fullmatch(event_id)
-            ):
-                raise ValueError("Invalid alert")
-        except (ValueError, TypeError, KeyError, OSError):
-            self.reply(400)
-            return
-        try:
-            self.reply(202 if admit(app, download_id, event_id) else 503)
-        except sqlite3.Error:
-            logging.error("Could not save %s import alert", app)
-            self.reply(503)
 
 
 def main():
     logging.basicConfig(level=logging.INFO)
     apps = {name: Arr(name) for name in APPS}
-    if not all(arr.key and arr.relay_key for arr in apps.values()):
-        raise ValueError("Missing Arr API or webhook key")
+    if not all(arr.key for arr in apps.values()):
+        raise ValueError("Missing Arr API key")
     initialize()
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.load_cert_chain(RELAY_TLS / "tls.crt", RELAY_TLS / "tls.key")
-    with HTTPServer(("0.0.0.0", 9089), Receiver) as server:
-        server.apps = apps
-        server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    with HTTPServer(("0.0.0.0", 9090), Metrics) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         process_jobs(apps)
 
