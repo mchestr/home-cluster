@@ -254,7 +254,8 @@ html:is(.light, .rust) .transit-map {
 .metro-guide-stops div + div { margin-block-start: 0.8rem; }
 @media screen {
     /* Without the script, a station link reveals its note through the URL fragment. */
-    .transit-map:not([data-route]) .metro-guide:not(:has(:target)),
+    .transit-map:not([data-route]) .metro-guide:not(:has(:target)) { display: none; }
+
     .transit-map:not([data-route]) .metro-guide-stops > div:not(:target),
     .transit-map[data-route] .metro-guide-stops > div:not([data-selected]),
     .metro-guide-toggle[aria-expanded="false"]:not([hidden]) + .metro-guide-stops { display: none; }
