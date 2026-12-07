@@ -142,6 +142,31 @@ class RepairTests(unittest.TestCase):
         self.arr.blocklist.assert_not_called()
         self.arr.retry_import.assert_called_once()
 
+    def test_archive_with_extracted_video_reports_disk_space_failure(self):
+        self.arr.inventory.return_value = ({ARCHIVE, VIDEO}, True)
+        self.arr.import_candidates.return_value = [{
+            **self.approved_video(), "rejections": [{"reason": "Not enough free space"}]
+        }]
+        repair.inspect(self.arr, self.job())
+        self.assertEqual("review", self.job()["state"])
+        self.assertIn("free space", self.job()["note"])
+        self.arr.retry_import.assert_not_called()
+
+    def test_newly_visible_video_waits_for_temporary_title_rejection(self):
+        self.row["statusMessages"] = [
+            {"title": "Example release", "messages": [f"No files found are eligible for import in {FOLDER}"]}
+        ]
+        self.arr.import_candidates.return_value = [{
+            **self.approved_video(), "rejections": [{"reason": "Episode has a TBA title and recently aired"}]
+        }]
+        self.arr.metadata_deadline.return_value = repair.time() + 600
+        repair.inspect(self.arr, self.job())
+        self.assertEqual("inspect", self.job()["state"])
+
+        self.arr.import_candidates.return_value = [self.approved_video()]
+        repair.inspect(self.arr, self.job())
+        self.arr.retry_import.assert_called_once()
+
     def test_archive_does_not_retry_extracted_video_for_wrong_episode(self):
         self.arr.inventory.return_value = ({ARCHIVE, VIDEO}, True)
         self.arr.import_candidates.return_value = [{**self.approved_video(), "episodes": [{"id": 9}]}]
@@ -172,6 +197,13 @@ class RepairTests(unittest.TestCase):
         self.arr.path_type.assert_not_called()
         self.assertEqual("review", self.job()["state"])
 
+    def test_verification_review_keeps_attempt_and_current_rejection(self):
+        repair.update(self.job(), "verify-blocklist", action_at=repair.time() - repair.VERIFY_WAIT - 1)
+        repair.verify(self.arr, self.job())
+        self.assertEqual("review", self.job()["state"])
+        self.assertIn("blocklisted", self.job()["note"])
+        self.assertIn("sample-only check", self.job()["note"])
+
     def test_old_history_cannot_confirm_a_retry(self):
         repair.update(self.job(), "verify-retry", action_at=repair.time())
         self.arr.queue.return_value = []
@@ -200,6 +232,16 @@ class SampleEvidenceTests(unittest.TestCase):
         self.disk.append({"path": f"{FOLDER}/movie.mkv"})
         self.assertIn("2 on disk", repair.sample_blocker(files, complete, self.arr.videos(path, "folder"), self.samples))
 
+    def test_only_episodes_missing_titles_contribute_to_deadline(self):
+        self.arr.call = Mock(side_effect=lambda route: {
+            "episode/1": {"title": "TBA", "airDateUtc": "2026-12-07T08:00:00Z"},
+            "episode/2": {"title": "A published title"},
+        }[route])
+        self.assertEqual(
+            repair.datetime.fromisoformat("2026-12-09T08:00:00Z").timestamp(),
+            self.arr.metadata_deadline([{"episodeId": 1}, {"episodeId": 2}]),
+        )
+
     def test_replacement_search_requires_grab_and_a_matching_indexer(self):
         history = [{"eventType": "grabbed", "movieId": 1}]
         indexers = [{"name": "Test provider", "enableAutomaticSearch": True, "tags": [4]}]
@@ -218,6 +260,8 @@ class SampleEvidenceTests(unittest.TestCase):
         self.assertIsNone(self.arr.search_blocker(row))
         alerts.append({"source": "IndexerLongTermStatusCheck", "message": "Indexers unavailable: Test provider"})
         self.assertIn("outage warning", self.arr.search_blocker(row))
+        alerts[:] = [{"source": "IndexerStatusCheck", "type": "error", "message": "Indexeurs indisponibles"}]
+        self.assertIn("all indexers", self.arr.search_blocker(row))
         alerts.clear()
         tags.clear()
         self.assertIn("no eligible", self.arr.search_blocker(row))
