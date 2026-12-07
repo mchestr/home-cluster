@@ -13,13 +13,14 @@ WARNING = f"No files found are eligible for import in {PATH}"
 
 
 class PathDiscoveryTests(TestCase):
-    def discover(self, arr, admit):
-        discover_paths(
+    def discover(self, arr, admit, start_page=1):
+        return discover_paths(
             arr,
             admit,
             lambda rows: all(row["status"] == "completed" for row in rows),
             lambda rows: PATH if all(row["outputPath"] == str(PATH) for row in rows) else None,
             lambda rows: {message for row in rows for message in row["reasons"]},
+            start_page,
         )
 
     def test_scan_admits_one_job_for_a_season_pack(self):
@@ -67,6 +68,17 @@ class PathDiscoveryTests(TestCase):
         self.assertEqual(arr.call.call_count, MAX_PAGES)
         self.assertEqual(arr.call.call_args.args[1]["includeUnknownMovieItems"], "true")
         admit.assert_not_called()
+
+    def test_scans_older_pages_and_then_returns_to_page_one(self):
+        arr = Mock()
+        arr.name = "sonarr"
+        arr.call.return_value = {"records": [], "totalRecords": PAGE_SIZE * (MAX_PAGES + 1)}
+        admit = Mock()
+        next_page = self.discover(arr, admit)
+        self.assertEqual(next_page, MAX_PAGES + 1)
+        arr.call.reset_mock()
+        self.assertEqual(self.discover(arr, admit, next_page), 1)
+        self.assertEqual(arr.call.call_args.args[1]["page"], MAX_PAGES + 1)
 
     def test_only_a_warning_for_the_same_path_matches(self):
         self.assertTrue(path_warning({WARNING}, PATH))

@@ -167,13 +167,13 @@ class Arr:
             if item.get("tags") == [] or tags.intersection(item.get("tags") or [])
         ]
         alerts = [
-            item.get("message", "") for item in self.call("health")
+            item for item in self.call("health")
             if item.get("source") in {"IndexerStatusCheck", "IndexerLongTermStatusCheck"}
         ]
-        if any(health.casefold().startswith("all indexers") for health in alerts):
+        if any(health.get("type") == "error" for health in alerts):
             return "The app reports that all indexers are unavailable."
         if not any(
-            item.get("name") and not any(item["name"] in alert for alert in alerts)
+            item.get("name") and not any(item["name"] in (alert.get("message") or "") for alert in alerts)
             for item in indexers
         ):
             return "The app has no eligible automatic-search indexer without an outage warning."
@@ -183,8 +183,12 @@ class Arr:
         episodes = {row.get("episodeId") for row in rows}
         if None in episodes or not episodes or len(episodes) > 16:
             return None
-        dates = [self.call(f"episode/{episode}").get("airDateUtc") for episode in episodes]
-        if not all(dates):
+        details = [self.call(f"episode/{episode}") for episode in episodes]
+        dates = [
+            episode.get("airDateUtc") for episode in details
+            if not (episode.get("title") or "").strip() or episode["title"] == "TBA"
+        ]
+        if not dates or not all(dates):
             return None
         newest = max(datetime.fromisoformat(date).timestamp() for date in dates)
         return newest + TITLE_WAIT
@@ -342,9 +346,9 @@ def blocked(rows):
     )
 
 
-def review_reasons(job, reasons, title):
+def review_reasons(job, reasons, title, attempt=""):
     finding, next_step = diagnose(reasons)
-    review(job, f"{finding} {next_step}", title)
+    review(job, " ".join(filter(None, (attempt, finding, next_step))), title)
 
 
 def candidate_reasons(candidates):
@@ -354,12 +358,16 @@ def candidate_reasons(candidates):
     }
 
 
-def wait_for_metadata(arr, job, rows, title):
-    expiry = arr.metadata_deadline(rows)
-    remaining = expiry - time() if expiry is not None else None
-    if remaining is not None and -2 * RECHECK < remaining <= TITLE_WAIT:
-        update(job, "inspect", max(RECHECK, min(300, remaining + RECHECK)), title=title)
+def wait_for_transient(arr, job, rows, reasons, title):
+    if temporary_lock(reasons) and time() - job["created"] < LOCK_WAIT:
+        update(job, "inspect", RECHECK, title=title)
         return True
+    if arr.name == "sonarr" and temporary_metadata(reasons):
+        expiry = arr.metadata_deadline(rows)
+        remaining = expiry - time() if expiry is not None else None
+        if remaining is not None and -2 * RECHECK < remaining <= TITLE_WAIT:
+            update(job, "inspect", max(RECHECK, min(300, remaining + RECHECK)), title=title)
+            return True
     return False
 
 
@@ -380,23 +388,21 @@ def sample_blocker(files, complete, videos, candidates):
     return None
 
 
-def approved_candidate(app, rows, videos, candidates):
+def matched_candidates(app, rows, videos, candidates):
+    candidates = [candidate for candidate in candidates if candidate["path"] in videos]
     if app == "radarr":
         target = rows[0].get("movieId")
-        return bool(target) and any(
-            candidate["path"] in videos and not candidate["rejections"]
-            and (candidate.get("movie") or {}).get("id") == target
-            for candidate in candidates
-        )
+        return [
+            candidate for candidate in candidates
+            if target and (candidate.get("movie") or {}).get("id") == target
+        ]
     series = rows[0].get("seriesId")
     episodes = {row.get("episodeId") for row in rows}
-    return bool(series) and None not in episodes and any(
-        candidate["path"] in videos and not candidate["rejections"]
-        and (candidate.get("series") or {}).get("id") == series
-        and bool(candidate.get("episodes"))
-        and {episode["id"] for episode in candidate["episodes"]} <= episodes
-        for candidate in candidates
-    )
+    return [
+        candidate for candidate in candidates
+        if series and None not in episodes and (candidate.get("series") or {}).get("id") == series
+        and candidate.get("episodes") and {episode["id"] for episode in candidate["episodes"]} <= episodes
+    ]
 
 
 def retry_import(arr, job, title):
@@ -436,12 +442,7 @@ def inspect(arr, job):
             review(job, "The queue has no stable local download path. Check the download client's reported path.", title)
         return
 
-    if arr.name == "sonarr" and temporary_metadata(reasons):
-        if not wait_for_metadata(arr, job, rows, title):
-            review_reasons(job, reasons, title)
-        return
-    if temporary_lock(reasons) and elapsed < LOCK_WAIT:
-        update(job, "inspect", RECHECK, title=title)
+    if wait_for_transient(arr, job, rows, reasons, title):
         return
 
     path_issue = path_warning(reasons, path)
@@ -457,9 +458,20 @@ def inspect(arr, job):
     videos = arr.videos(path, path_type)
     archives = sum(bool(ARCHIVE_SUFFIXES.search(entry)) for entry in files)
     candidates = arr.import_candidates(row) if videos else []
+    matched = matched_candidates(arr.name, rows, videos, candidates)
     if archive_issue or archives:
-        if approved_candidate(arr.name, rows, videos, candidates):
+        # Extracted videos may still be accompanied by the original
+        # archives. Report other rejections from the extracted video now.
+        extracted = [
+            candidate for candidate in matched
+            if "Sample" not in candidate_reasons([candidate])
+        ]
+        rejected = candidate_reasons(extracted)
+        if any(not candidate["rejections"] for candidate in extracted):
             retry_import(arr, job, title)
+        elif rejected and not rejected <= ARCHIVE_REASONS:
+            if not wait_for_transient(arr, job, rows, rejected, title):
+                review_reasons(job, rejected, title)
         elif elapsed < ARCHIVE_WAIT:
             update(job, "inspect", DISCOVERY_INTERVAL, title=title, path=str(path))
         else:
@@ -470,21 +482,24 @@ def inspect(arr, job):
         return
 
     if path_issue:
-        if approved_candidate(arr.name, rows, videos, candidates):
+        rejected = candidate_reasons(matched or candidates)
+        if any(not candidate["rejections"] for candidate in matched):
             retry_import(arr, job, title)
+        elif wait_for_transient(arr, job, rows, rejected, title):
+            return
         elif not videos and elapsed < PATH_WAIT:
             update(job, "inspect", RECHECK, title=title, path=str(path))
         elif not videos:
             evidence = "The download path is missing or unreadable" if path_type is None else "The download path has no video files"
             review(job, f"{evidence} after 30 minutes. Check the download client and its storage.", title)
-        elif candidate_reasons(candidates):
-            review_reasons(job, candidate_reasons(candidates), title)
+        elif rejected:
+            review_reasons(job, rejected, title)
         else:
             review(job, f"The path contains {len(videos)} video files. The app could not match an eligible file to the queued item.", title)
         return
 
     if metadata_and_sample:
-        if not wait_for_metadata(arr, job, rows, title):
+        if not wait_for_transient(arr, job, rows, reasons - {"Sample"}, title):
             review_reasons(job, reasons, title)
         return
 
@@ -523,7 +538,7 @@ def verify(arr, job):
     elif time() - job["action_at"] >= VERIFY_WAIT:
         reasons = queue_reasons(rows)
         if reasons:
-            review_reasons(job, reasons, job["title"])
+            review_reasons(job, reasons, job["title"], attempt=problem)
         else:
             review(job, problem)
     else:
@@ -532,12 +547,15 @@ def verify(arr, job):
 
 def process_jobs(apps):
     next_discovery = monotonic() + DISCOVERY_INTERVAL
+    next_pages = dict.fromkeys(apps, 1)
     while True:
         if monotonic() >= next_discovery:
             next_discovery = monotonic() + DISCOVERY_INTERVAL
             for arr in apps.values():
                 try:
-                    discover_paths(arr, admit, blocked, valid_path, queue_reasons)
+                    next_pages[arr.name] = discover_paths(
+                        arr, admit, blocked, valid_path, queue_reasons, next_pages[arr.name]
+                    )
                 except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as error:
                     logging.warning("%s path discovery failed (%s)", arr.name, type(error).__name__)
         with closing(database()) as db:
