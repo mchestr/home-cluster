@@ -121,7 +121,7 @@ class WebhookReceiverTest(unittest.TestCase):
         _, new_message = next(receiver.deliveries({"alerts": [refired]}))
         self.assertNotEqual(new_message["incident"], reference)
 
-    def test_singleton_queue_sends_new_review_decisions(self):
+    def test_singleton_queue_sends_only_current_review_revisions(self):
         for name in ("sonarr", "radarr"):
             with self.subTest(app=name), patch.object(receiver, "review_revisions", return_value=("a"*64, "b"*64)):
                 message = {"alerts": [arr_alert(name)]}
@@ -131,6 +131,14 @@ class WebhookReceiverTest(unittest.TestCase):
                 self.assertTrue(all(item["repair"] for _, item in deliveries))
                 self.assertEqual(len({item["incident"] for _, item in deliveries}), 2)
                 self.assertEqual(list(receiver.deliveries(message)), deliveries)
+
+    def test_singleton_queue_starts_repair_and_reports_queue_without_reviews(self):
+        for name in ("sonarr", "radarr"):
+            with self.subTest(app=name), patch.object(receiver, "review_revisions", return_value=()):
+                (route, delivery), = receiver.deliveries({"alerts": [arr_alert(name)]})
+                self.assertEqual(route, "arr-queue")
+                self.assertEqual(delivery["revision"], "")
+                self.assertTrue(delivery["repair"])
 
     def test_mixed_truncated_or_wrong_scope_queue_cannot_start_repairs(self):
         notifications = [
