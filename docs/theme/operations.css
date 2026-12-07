@@ -26,9 +26,8 @@ html {
     --on-danger: var(--fg);
 }
 
-html.light,
-html:not(.js),
-html.navy {
+html.light.js,
+html.navy.js {
     --links: var(--accent);
     --sidebar-fg: var(--ink-muted);
     --sidebar-active: var(--accent);
@@ -38,7 +37,6 @@ html.navy {
     --theme-popup-border: var(--rule);
     --theme-hover: var(--accent-wash);
     --table-border-color: var(--rule);
-    --inline-code-color: var(--fg);
     --searchbar-bg: var(--bg);
     --searchbar-fg: var(--fg);
     --searchbar-border-color: var(--rule);
@@ -48,8 +46,7 @@ html.navy {
     --searchresults-li-bg: var(--surface);
 }
 
-html.light,
-html:not(.js) {
+html.light.js {
     --bg: #faf9f5;
     --fg: #172438;
     --sidebar-bg: #eeeee8;
@@ -62,7 +59,7 @@ html:not(.js) {
     --on-danger: #672b14;
 }
 
-html.navy {
+html.navy.js {
     --bg: #131c29;
     --fg: #e7edf4;
     --sidebar-bg: #101823;
@@ -78,6 +75,7 @@ html.navy {
 html.rust {
     --accent: #8b3c26;
     --surface: color-mix(in srgb, var(--bg) 90%, var(--accent));
+    --code-bg: #faf5ef;
 }
 
 html.coal { --accent: #91ccf4; }
@@ -334,11 +332,18 @@ html.rust .sidebar {
 .content table thead tr { background: var(--surface); border: 0; }
 .content table tbody tr:nth-child(2n) { background: transparent; }
 
+.content blockquote {
+    color: var(--fg);
+    background: var(--surface);
+    border-color: var(--rule);
+}
+
 .content pre {
     margin-block: 1.5rem 2rem;
     border: 1px solid var(--rule);
     border-radius: 4px;
-    background: var(--surface);
+    background: var(--code-bg, var(--bg));
+    color: var(--fg);
 }
 
 .content pre > code {
@@ -358,14 +363,18 @@ html.rust .sidebar {
     min-inline-size: 3.8rem;
     min-block-size: 3.8rem;
     border: 0;
-    background: var(--surface);
+    background: var(--code-bg, var(--bg));
 }
 
 .content :not(pre) > code {
     padding: 0.1em 0.3em;
     border-radius: 2px;
     background: var(--surface);
+    color: var(--fg);
 }
+
+.content a > code { color: inherit; }
+.content pre :is(.hljs-comment, .hljs-quote) { color: var(--ink-muted); }
 
 .content .admonition {
     margin: 2.3rem 0;
@@ -444,7 +453,8 @@ html.rust .sidebar {
     text-decoration: none;
 }
 
-.rack-figure { margin: 0; }
+.rack-figure,
+.article-photo { margin: 0; }
 
 .rack-figure {
     background: var(--surface);
@@ -456,6 +466,9 @@ html.rust .sidebar {
     display: block;
     inline-size: 100%;
     block-size: auto;
+    aspect-ratio: 1.21;
+    object-fit: cover;
+    object-position: center 44%;
 }
 
 .rack-figure figcaption {
@@ -469,6 +482,10 @@ html.rust .sidebar {
     gap: 1rem;
     text-decoration: none;
 }
+
+.article-photo { max-inline-size: 47rem; margin-block: 2rem; }
+.article-photo img { display: block; block-size: auto; }
+.article-photo figcaption { margin-block-start: 0.75rem; }
 
 .content figcaption {
     color: var(--ink-muted);
@@ -583,6 +600,7 @@ html.rust .sidebar {
 @media screen and (max-width: 57rem) {
     .landing-hero { grid-template-columns: 1fr; }
     .hero-copy h1 { font-size: clamp(4.5rem, 10vw, 7.8rem); }
+    .rack-figure img { aspect-ratio: 1.55; }
 }
 
 @media screen and (max-width: 43rem) {
@@ -611,5 +629,5 @@ html.rust .sidebar {
     .content, .content > main { max-inline-size: none; padding: 0; }
     .skip-link, .chapter-outline, .hero-actions, .content .nav-wrapper,
     .content pre > .buttons { display: none; }
-    .rack-figure { break-inside: avoid; }
+    .rack-figure, .article-photo { break-inside: avoid; }
 }

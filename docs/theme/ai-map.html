@@ -73,24 +73,24 @@
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">CI gate</text>
       </a>
     </svg>
-    <div class="metro-guide">
-      <p class="metro-guide-label">Station guide</p>
+    <details class="metro-guide">
+      <summary>Station details</summary>
       <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
-        <div id="ai-phone"><dt>ChatGPT on my phone</dt><dd>I pair the app with my Codex pod once. When an alert arrives, I send it to that session and can answer approval prompts from the same thread.</dd></div>
-        <div id="ai-pod"><dt>Remote Codex pod</dt><dd>The session runs inside the cluster with a checkout of this repo. I sign Codex in with the OpenAI account that carries my ChatGPT subscription.</dd></div>
-        <div id="ai-skills"><dt>Skills and incident history</dt><dd>Codex starts at the knowledge base index and reads the matching incident or procedure. Repo skills give it the steps and checks for jobs such as a VolSync restore.</dd></div>
-        <div id="ai-tools"><dt>Inspect the cluster</dt><dd>Codex checks Kubernetes events and Flux conditions against Git. The Kubernetes and Flux MCP tools are read-only and ask for approval. Home Assistant has its own MCP connection for home automation.</dd></div>
-        <div id="ai-verify"><dt>Fix and verify</dt><dd>For a Git-managed fix, Codex can prepare a PR and check reconciliation after merge. For a live fix, commands covered by the project rules prompt me in the app. Codex then checks recovery.</dd></div>
-        <div id="ai-record"><dt>Record what worked</dt><dd>After a new fix, Codex offers to record the symptoms, cause, and recovery evidence. The knowledge base’s <code>kb-ingest</code> skill turns the note into a wiki entry for the next investigation.</dd></div>
-        <div id="ai-memini"><dt>Persistent agent memory</dt><dd>The pod connects to memini over MCP to store or recall context across sessions. Memini keeps the memory in a SQLite database on a persistent cluster volume.</dd></div>
-        <div id="ai-api"><dt>OpenAI API</dt><dd>Memini calls OpenAI for embeddings and language-model processing. It uses its own API key supplied by External Secrets.</dd></div>
-        <div id="ai-pr"><dt>GitHub pull request</dt><dd>A PR can take two review paths. Hosted Codex reviews the commit on GitHub. Kritika has a separate GitHub App and webhook configured in the cluster.</dd></div>
-        <div id="ai-hosted"><dt>Hosted Codex review</dt><dd>Hosted Codex checks the diff against this repo’s review rules and posts its findings on the pull request. It looks for cluster-specific issues backed by configuration, upstream changes, or CI evidence.</dd></div>
-        <div id="ai-findings"><dt>Advisory findings</dt><dd>Hosted Codex posts findings for maintainers to consider during review.</dd></div>
-        <div id="ai-kritika"><dt>Kritika reviewer</dt><dd>The repo configures a GitHub webhook and ChatGPT-backed reviewer in <code>kritika-system</code>. The repo must also be enabled in Kritika’s dashboard. Fork PRs are excluded.</dd></div>
-        <div id="ai-confidence"><dt>Renovate review gate</dt><dd>GitHub requires Kritika’s review status alongside CI Success. Kritika applies a confidence threshold of 4/5 to in-repo Renovate PRs and can carry forward a score after an unchanged rebase.</dd></div>
+        <div id="ai-phone"><dt>ChatGPT on my phone</dt><dd>I send alerts to the paired Codex session and answer approval requests on my phone.</dd></div>
+        <div id="ai-pod"><dt>Remote Codex pod</dt><dd>Codex uses my ChatGPT sign-in to work in a cluster checkout of this repository.</dd></div>
+        <div id="ai-skills"><dt>Skills and incident history</dt><dd>Codex checks wiki incident records and follows repository skills for repeatable tasks.</dd></div>
+        <div id="ai-tools"><dt>Inspect the cluster</dt><dd>Codex reads Kubernetes events and Flux conditions to compare the cluster with Git.</dd></div>
+        <div id="ai-verify"><dt>Fix and verify</dt><dd>After a fix, Codex checks the affected workload and the original alert.</dd></div>
+        <div id="ai-record"><dt>Record what worked</dt><dd>The wiki records the symptoms, fix, and recovery evidence for the next incident.</dd></div>
+        <div id="ai-memini"><dt>Persistent agent memory</dt><dd>Memini stores agent memory across sessions in SQLite on a persistent volume.</dd></div>
+        <div id="ai-api"><dt>OpenAI API</dt><dd>Memini uses its own OpenAI API key for embeddings and language model requests.</dd></div>
+        <div id="ai-pr"><dt>GitHub pull request</dt><dd>Pull requests reach hosted Codex on GitHub and Kritika through its GitHub App.</dd></div>
+        <div id="ai-hosted"><dt>Hosted Codex review</dt><dd>Hosted Codex checks pull requests against the repository’s review rules.</dd></div>
+        <div id="ai-findings"><dt>Advisory findings</dt><dd>Codex posts its findings on the pull request for the owner to review.</dd></div>
+        <div id="ai-kritika"><dt>Kritika reviewer</dt><dd>Kritika reviews this repository’s pull requests in the <code>kritika-system</code> namespace.</dd></div>
+        <div id="ai-confidence"><dt>Renovate review gate</dt><dd>GitHub requires CI and a Kritika confidence score of 4/5 for in-repository Renovate updates.</dd></div>
       </dl>
-    </div>
+    </details>
   </div>
   <p class="schematic-note"><a href="#codex-and-my-chatgpt-subscription">Pair the Codex pod</a> · <a href="#repository-skills">Browse the skills</a> · <a href="#review-and-approval-gates">Read the review and approval gates</a></p>
 </figure>

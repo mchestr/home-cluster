@@ -47,17 +47,17 @@
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="-16">Wi-Fi</text>
       </a>
     </svg>
-    <div class="metro-guide">
-      <p class="metro-guide-label">Station guide</p>
+    <details class="metro-guide">
+      <summary>Station details</summary>
       <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
-        <div id="network-wan"><dt>Internet uplink</dt><dd>The UDM Pro Max provides the WAN connection. Public requests for cluster apps enter through the Cloudflare tunnel.</dd></div>
-        <div id="network-router"><dt>UDM Pro Max</dt><dd>The router connects the home LAN, server network and IoT VLAN. It peers with the Talos nodes over BGP.</dd></div>
-        <div id="network-switch"><dt>Aggregation switch</dt><dd>The USW-Pro-Aggregation has separate links to the three Talos nodes, the UNAS Pro 8 and the PoE switch.</dd></div>
-        <div id="network-nodes"><dt>Talos nodes</dt><dd>Each MS-01 connects to the switch over 10 GbE with LACP. A separate <a href="#thunderbolt-ring-network">Thunderbolt ring</a> carries Ceph replication traffic between nodes.</dd></div>
-        <div id="network-nas"><dt>UNAS Pro 8</dt><dd>The NAS connects to the switch over 10 GbE at <code>10.0.40.13</code>. Four 28 TB drives provide 112 TB of raw storage.</dd></div>
+        <div id="network-wan"><dt>Internet uplink</dt><dd>Public app requests enter the home network through the Cloudflare tunnel over the UDM’s WAN connection.</dd></div>
+        <div id="network-router"><dt>UDM Pro Max</dt><dd>The router connects the LAN, servers, and IoT VLAN and peers with Talos over BGP.</dd></div>
+        <div id="network-switch"><dt>Aggregation switch</dt><dd>The USW-Pro-Aggregation connects all three Talos nodes, the UNAS Pro 8, and the PoE switch.</dd></div>
+        <div id="network-nodes"><dt>Talos nodes</dt><dd>Each MS-01 uses 10 GbE with LACP and a separate <a href="#thunderbolt-ring-network">Thunderbolt ring</a> for Ceph replication.</dd></div>
+        <div id="network-nas"><dt>UNAS Pro 8</dt><dd>The 10 GbE NAS at <code>10.0.40.13</code> has four 28 TB drives (112 TB raw).</dd></div>
         <div id="network-poe"><dt>Access switch</dt><dd>The USW-Pro-Max-24-PoE connects wired home devices and the wireless access point.</dd></div>
         <div id="network-ap"><dt>Wireless access point</dt><dd>The UAP-AC-Lite connects computers, TVs, phones and tablets to the home network.</dd></div>
       </dl>
-    </div>
+    </details>
   </div>
 </figure>

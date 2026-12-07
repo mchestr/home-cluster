@@ -50,18 +50,18 @@
         <text x="7" y="24" text-anchor="end">Database</text>
       </a>
     </svg>
-    <div class="metro-guide">
-      <p class="metro-guide-label">Station guide</p>
+    <details class="metro-guide">
+      <summary>Station details</summary>
       <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
         <div id="restore-r2"><dt>Cloudflare R2</dt><dd>R2 holds Restic volume snapshots and separate PostgreSQL base backups and write-ahead logs.</dd></div>
         <div id="restore-snapshot"><dt>Restic snapshot</dt><dd>VolSync uses a daily snapshot from the app’s Restic repository.</dd></div>
         <div id="restore-sync"><dt>Restore the volume</dt><dd>The restore task suspends Flux and stops the workload before VolSync writes to the PVC.</dd></div>
-        <div id="restore-app"><dt>Verify the app</dt><dd>The task resumes Flux after the restore succeeds. Check the recovered data in the app.</dd></div>
-        <div id="restore-backup"><dt>Base backup and WAL</dt><dd>CloudNativePG restores a base backup and replays archived write-ahead logs. Per-app NAS dumps provide a fallback if R2 has no usable backup.</dd></div>
+        <div id="restore-app"><dt>Verify the app</dt><dd>After Flux resumes, the recovered app should show the expected data.</dd></div>
+        <div id="restore-backup"><dt>Base backup and WAL</dt><dd>CloudNativePG restores a base backup from R2 and replays its archived write-ahead logs.</dd></div>
         <div id="restore-cnpg"><dt>CloudNativePG recovery</dt><dd>CloudNativePG bootstraps a new PostgreSQL cluster from the selected backup.</dd></div>
-        <div id="restore-db"><dt>Verify the database</dt><dd>Check the recovered database before resuming dependent apps.</dd></div>
+        <div id="restore-db"><dt>Verify the database</dt><dd>The owner verifies the recovered database before resuming dependent apps.</dd></div>
       </dl>
-    </div>
+    </details>
   </div>
   <p class="schematic-note"><a href="#restore-from-backup">Volume restore procedure</a> · <a href="#database-recovery">PostgreSQL recovery procedure</a></p>
 </figure>

@@ -41,13 +41,13 @@
         <circle class="metro-target" r="18"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text x="29" y="4">m2</text>
       </a>
     </svg>
-    <div class="metro-guide">
-      <p class="metro-guide-label">Station guide</p>
+    <details class="metro-guide">
+      <summary>Station details</summary>
       <dl class="metro-guide-stops" aria-live="polite" aria-atomic="true">
-        <div id="ring-m0"><dt>m0 · 169.254.255.10/32</dt><dd>Port <code>0-1.0</code> connects to m1 port <code>0-1.0</code>. Port <code>1-1.0</code> connects to m2 port <code>1-1.0</code>.</dd></div>
-        <div id="ring-m1"><dt>m1 · 169.254.255.11/32</dt><dd>Port <code>0-1.0</code> connects to m0 port <code>0-1.0</code>. Port <code>1-1.0</code> connects to m2 port <code>0-1.0</code>.</dd></div>
-        <div id="ring-m2"><dt>m2 · 169.254.255.12/32</dt><dd>Port <code>0-1.0</code> connects to m1 port <code>1-1.0</code>. Port <code>1-1.0</code> connects to m0 port <code>1-1.0</code>.</dd></div>
+        <div id="ring-m0"><dt>m0 · 169.254.255.10/32</dt><dd>Port <code>0-1.0</code> connects to m1 port <code>0-1.0</code>, and port <code>1-1.0</code> connects to m2 port <code>1-1.0</code>.</dd></div>
+        <div id="ring-m1"><dt>m1 · 169.254.255.11/32</dt><dd>Port <code>0-1.0</code> connects to m0 port <code>0-1.0</code>, and port <code>1-1.0</code> connects to m2 port <code>0-1.0</code>.</dd></div>
+        <div id="ring-m2"><dt>m2 · 169.254.255.12/32</dt><dd>Port <code>0-1.0</code> connects to m1 port <code>1-1.0</code>, and port <code>1-1.0</code> connects to m0 port <code>1-1.0</code>.</dd></div>
       </dl>
-    </div>
+    </details>
   </div>
 </figure>
