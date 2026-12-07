@@ -33,7 +33,7 @@ def deliveries(payload):
         repair = singleton and bool(queue_alert_app(alert["labels"]))
         route = "arr-queue" if repair else "alertmanager"
         revisions = review_revisions(alert) if repair else ()
-        for revision in ("", *revisions):
+        for revision in revisions or ("",):
             yield route, {
                 "alert_json": json.dumps(alert, sort_keys=True, separators=(",", ":")),
                 "incident": incident_id(alert, revision),
