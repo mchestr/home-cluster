@@ -9,7 +9,7 @@ from types import ModuleType
 from unittest.mock import Mock, call, patch
 
 
-script = Path(__file__).resolve().parents[1] / "app/resources/arr-repair.py"
+script = Path(__file__).resolve().parents[1] / "app/src/arr-repair.py"
 sys.path.insert(0, str(script.parent))
 spec = importlib.util.spec_from_file_location("arr_repair", script)
 repair = importlib.util.module_from_spec(spec)

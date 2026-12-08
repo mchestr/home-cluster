@@ -9,8 +9,8 @@ from time import time
 from unittest.mock import patch
 
 
-RESOURCES = Path(__file__).resolve().parents[1] / "app" / "resources"
-sys.path.insert(0, str(RESOURCES))
+SRC_DIR = Path(__file__).resolve().parents[1] / "app" / "src"
+sys.path.insert(0, str(SRC_DIR))
 import alertmanager_investigation as investigation
 import arr_alert_evidence as evidence
 from alertmanager_evidence import normalize_notifications

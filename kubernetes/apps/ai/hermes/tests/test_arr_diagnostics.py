@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 
-script = Path(__file__).resolve().parents[1] / "app/resources/arr_diagnostics.py"
+script = Path(__file__).resolve().parents[1] / "app/src/arr_diagnostics.py"
 spec = importlib.util.spec_from_file_location("arr_diagnostics", script)
 diagnostics = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(diagnostics)

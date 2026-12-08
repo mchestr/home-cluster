@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-RESOURCES = Path(__file__).resolve().parents[1] / "app" / "resources"
-sys.path.insert(0, str(RESOURCES))
+SRC_DIR = Path(__file__).resolve().parents[1] / "app" / "src"
+sys.path.insert(0, str(SRC_DIR))
 import alert_evidence_mcp as evidence
 
 

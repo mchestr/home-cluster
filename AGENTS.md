@@ -218,7 +218,7 @@ Major bumps and `0.x` minor bumps use the `!` suffix (e.g. `feat(container)!:`).
 11. Check flags, environment variables, file formats, CRD versions, architectures, ports, paths, UIDs and database migrations.
 12. Record the reason each unused feature or inapplicable upgrade step poses no risk to this cluster.
 13. Identify settings stored on a PVC that need a check in the application.
-14. For native tool updates in Codex and Hermes, check the Linux amd64 release asset and archive member used by `resources/install-tools.sh` for the version in `resources/tools.env`.
+14. For native tool updates, check the Linux amd64 release asset and archive member used by `install-tools.sh` for the version in its sibling `tools.env`. These files live in `codex/app/resources/` and `hermes/app/bootstrap/` under `kubernetes/apps/ai/`.
 
 ### Flate evidence
 
