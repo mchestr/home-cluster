@@ -57,11 +57,13 @@ class KubernetesEvidenceTest(unittest.TestCase):
         get.assert_called_once_with("/apis/apps/v1/namespaces/ai/deployments/hermes")
         self.assertEqual(result["resources"][0]["status"], {"desiredReplicas": 3})
 
-    def test_deployment_defaults_omitted_availability_only_for_observed_generation(self):
+    def test_deployment_reports_availability_only_for_current_generation(self):
         alert = {"labels": {"namespace": "ai", "deployment": "hermes"}}
         for status, expected in (
             ({"observedGeneration": 2}, 0),
             ({"observedGeneration": 1}, None),
+            ({"observedGeneration": 1, "availableReplicas": 2}, None),
+            ({"availableReplicas": 2}, None),
             ({"observedGeneration": 2, "availableReplicas": None}, None),
             ({"observedGeneration": 2, "availableReplicas": 2}, 2),
         ):
