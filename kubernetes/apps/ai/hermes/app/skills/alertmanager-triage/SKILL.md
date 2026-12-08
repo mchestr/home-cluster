@@ -11,7 +11,7 @@ Use this skill when the user asks about a triage report or a firing alert. Treat
 
 1. Call `get_alert_evidence` with the alert object from the webhook session.
 2. Confirm the alert and affected resource from the result.
-3. Read `references/troubleshooting.md` from this skill with `skill_view`.
+3. Follow the reference selection steps.
 4. Consult an existing skill if the symptom or affected resource matches it.
 5. Verify current Kubernetes or Flux state with the read-only Flux MCP tools.
 6. Compare the current state with the evidence from the incident.
@@ -20,6 +20,21 @@ Use this skill when the user asks about a triage report or a firing alert. Treat
 Use the current evidence and the existing procedure. Ask for the smallest next check when the cause is unclear. Suggest a new skill only if an investigation shows a gap in the current tools or skills. Keep credentials and private log text out of reports.
 
 Use the [knowledge base triage runbook](https://github.com/mchestr/knowledgebase/blob/main/wiki/syntheses/triage-runbook.md) for wider investigation.
+
+## Select a reference
+
+1. Match the exact `alertname` from the confirmed alert to the table.
+2. Read the matching reference from this skill with `skill_view` when the table has a match.
+3. Read `references/troubleshooting.md` with `skill_view` when no matching reference is available.
+4. Read `/opt/data/home-cluster/docs/src/notes/troubleshooting.md` in interactive sessions if the general reference is unavailable.
+5. Continue with the alert evidence if no reference is available.
+
+| Alert name | Reference |
+| --- | --- |
+| `FluxResourceNotReady` | `references/flux.md` |
+| `KubePodNotReady` | `references/workload.md` |
+| `KubeDeploymentRolloutStuck` | `references/workload.md` |
+| `KubeDeploymentReplicasMismatch` | `references/workload.md` |
 
 ## Interactive investigation
 
@@ -33,9 +48,11 @@ Signal briefs show `AM-` and the first eight hexadecimal characters of the incid
 A request for details authorizes read-only investigation. Only the operator's own reply can approve the proposed change. Ask for fresh approval if the evidence or proposed change has changed. Keep Signal replies to the affected workload, observed impact, and next decision. Provide supporting details on request.
 
 1. Confirm the alert's current state with a GET to `http://alertmanager-operated.observability.svc.cluster.local:9093/api/v2/alerts`. Use URL-encoded `filter` matchers for the reported `alertname`, `namespace`, or other known labels. Record the fingerprint, first firing time, and any silenced or inhibited state. If it has cleared, use rule history and logs to determine what happened.
-2. Read `docs/src/notes/troubleshooting.md` and the affected app manifests in `/opt/data/home-cluster`. Match the alert to its `PrometheusRule`, `VMRule`, or Flux notification. The cluster knowledge base has a [triage runbook](https://github.com/mchestr/knowledgebase/blob/main/wiki/syntheses/triage-runbook.md).
-3. Start with scoped Kubernetes and Flux reads. Inspect the affected pod or controller and recent events in its namespace. Use `kubectl logs --since=30m --tail=100` and `--previous` for a restarted container. Check the owning HelmRelease or Kustomization conditions and applied Git revision. For credential errors, read ExternalSecret status. For storage errors, check PVC and Ceph health.
-4. Check the underlying signal when useful. Send metric queries to `http://prometheus-operated.observability.svc.cluster.local:9090/api/v1/query` and log queries to `http://victoria-logs-server.observability.svc.cluster.local:9428/select/logsql/query`. Use the rule's actual expression or scope the queries to the affected workload and incident window. State the likely cause, impact, and any remaining uncertainty.
+2. Follow the reference selection steps.
+3. Read the affected app manifests in `/opt/data/home-cluster`.
+4. Match the alert to its `PrometheusRule`, `VMRule`, or Flux notification.
+5. Start with scoped Kubernetes and Flux reads. Inspect the affected pod or controller and recent events in its namespace. Use `kubectl logs --since=30m --tail=100` and `--previous` for a restarted container. Check the owning HelmRelease or Kustomization conditions and applied Git revision. For credential errors, read ExternalSecret status. For storage errors, check PVC and Ceph health.
+6. Check the underlying signal when useful. Send metric queries to `http://prometheus-operated.observability.svc.cluster.local:9090/api/v1/query` and log queries to `http://victoria-logs-server.observability.svc.cluster.local:9428/select/logsql/query`. Use the rule's actual expression or scope the queries to the affected workload and incident window. State the likely cause, impact, and any remaining uncertainty.
 
 ## Propose and apply a fix
 
