@@ -9,9 +9,11 @@ configMapGenerator:
       - ./config/SOUL.md
       - ./config/config-managed.yaml
       - ./config/kubeconfig.yaml
-      # Bootstrap reads these keys from /scripts and installs each as SKILL.md.
+      # Bootstrap copies these files from /scripts into the Hermes skills directory.
       - alertmanager-triage.md=./skills/alertmanager-triage/SKILL.md
       - arr-queue-repair.md=./skills/arr-queue-repair/SKILL.md
+      - ./skills/alertmanager-triage/references/flux.md
+      - ./skills/alertmanager-triage/references/workload.md
     name: hermes-scripts
   - files:
       - ./src/alertmanager-receiver.py
