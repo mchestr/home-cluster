@@ -34,7 +34,7 @@ spec:
           app:
             image:
               repository: tomsquest/docker-radicale
-              tag: 3.9.2.0
+              tag: 3.9.3.1
             securityContext:
               allowPrivilegeEscalation: false
               capabilities: { drop: ["ALL"] }
