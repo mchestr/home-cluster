@@ -345,11 +345,14 @@ def _resource_evidence(target, resource=None):
     metadata = _object(resource.get("metadata"))
     status = _object(resource.get("status"))
     result["status"] = _status_summary(status)
-    observed = status.get("observedGeneration")
-    # Kubernetes can omit a zero availability count from Deployment status.
-    if (kind == "Deployment" and "availableReplicas" not in status
-            and type(observed) is int and observed > 0 and observed == metadata.get("generation")):
-        result["status"]["availableReplicas"] = 0
+    if kind == "Deployment":
+        observed = status.get("observedGeneration")
+        current = type(observed) is int and observed > 0 and observed == metadata.get("generation")
+        if not current:
+            result["status"].pop("availableReplicas", None)
+        elif "availableReplicas" not in status:
+            # Kubernetes can omit a zero availability count from Deployment status.
+            result["status"]["availableReplicas"] = 0
     if kind in ("Deployment", "StatefulSet", "ReplicaSet"):
         desired = _object(resource.get("spec")).get("replicas")
         if type(desired) is int and 0 <= desired <= 1000000:
