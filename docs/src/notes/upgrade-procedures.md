@@ -81,7 +81,7 @@ Once Kritika is publishing statuses for this repository, require `Kritika / Revi
 ### Retry a Kritika review
 
 1. Check the `Kritika / Review` commit status and the [Kritika dashboard](https://kritika.chestr.dev) for review failures or exhausted plan usage.
-2. Comment `@bortybot review` to request a fresh review of the current commit.
+2. Comment `@pongobot review` to request a fresh review of the current commit.
 3. Check for the updated `Kritika / Review` status. Rerun CI if `CI Success` itself is stale or failed.
 
 To force a reconcile after merging:

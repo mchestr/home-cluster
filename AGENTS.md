@@ -195,6 +195,18 @@ Major bumps and `0.x` minor bumps use the `!` suffix (e.g. `feat(container)!:`).
 - `.github/workflows/ci.yaml` reports `CI Success`. Flate Test builds Kustomizations and renders HelmReleases, and Flux Diff posts rendered changes on the PR. CI also tests Codex startup when Codex changes.
 - Kritika publishes `Kritika / Review` for GitHub to enforce alongside `CI Success`. Its native confidence gate applies a 4/5 threshold to same-repository Renovate PRs. See [Upgrade procedures](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review) for recovery.
 
+### Routine PR and rollout checks
+
+1. Read PR state and head commit with `gh pr view`.
+2. Watch required checks with one `gh pr checks --required --watch` process.
+3. Read CI logs with `gh run view --log`.
+4. Verify the head commit before a merge.
+5. Check the applied revision with `flux get kustomization <name> -n <namespace>`.
+6. Check updated and ready replicas with `kubectl get deployment <name> -n <namespace>`.
+7. Use the read-only pod, event, and log MCP tools for workload checks.
+
+The general `gh api` command requires approval for each call. Use the PR and CI commands for routine reads.
+
 ## Code Review Rules
 
 ### Pull request scope
