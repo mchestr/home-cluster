@@ -23,8 +23,7 @@ spec:
       rules:
         - alert: *coordinatorAlert
           expr: >-
-            _time:30m "SREQ: AF - dataRequest" AND "0x02: INVALID_PARAM"
-            | filter app := "zigbee2mqtt"
+            _time:30m {app="zigbee2mqtt"} AND "SREQ: AF - dataRequest" AND "0x02: INVALID_PARAM"
             | extract `"dstaddr":<destination>,`
             | filter destination:*
             | stats by (app) count_uniq(destination) devices
