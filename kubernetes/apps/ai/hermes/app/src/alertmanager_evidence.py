@@ -342,12 +342,18 @@ def _resource_evidence(target, resource=None):
         except EvidenceUnavailable as error:
             result["status"] = str(error)
             return result
-    result["status"] = _status_summary(_object(resource.get("status")))
+    metadata = _object(resource.get("metadata"))
+    status = _object(resource.get("status"))
+    result["status"] = _status_summary(status)
+    observed = status.get("observedGeneration")
+    # Kubernetes can omit a zero availability count from Deployment status.
+    if (kind == "Deployment" and "availableReplicas" not in status
+            and type(observed) is int and observed > 0 and observed == metadata.get("generation")):
+        result["status"]["availableReplicas"] = 0
     if kind in ("Deployment", "StatefulSet", "ReplicaSet"):
         desired = _object(resource.get("spec")).get("replicas")
         if type(desired) is int and 0 <= desired <= 1000000:
             result["status"]["desiredReplicas"] = desired
-    metadata = _object(resource.get("metadata"))
     if controller := _controller(metadata):
         result["controller"] = controller
     if _timestamp(metadata.get("creationTimestamp")):

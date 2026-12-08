@@ -55,7 +55,20 @@ class KubernetesEvidenceTest(unittest.TestCase):
             result = evidence.collect_kubernetes({"labels": {"namespace": "ai", "deployment": "hermes"}},
                                                  [{"namespace": "other", "pod": "other-pod"}])
         get.assert_called_once_with("/apis/apps/v1/namespaces/ai/deployments/hermes")
-        self.assertEqual(result["resources"][0]["status"]["desiredReplicas"], 3)
+        self.assertEqual(result["resources"][0]["status"], {"desiredReplicas": 3})
+
+    def test_deployment_defaults_omitted_availability_only_for_observed_generation(self):
+        alert = {"labels": {"namespace": "ai", "deployment": "hermes"}}
+        for status, expected in (
+            ({"observedGeneration": 2}, 0),
+            ({"observedGeneration": 1}, None),
+            ({"observedGeneration": 2, "availableReplicas": None}, None),
+            ({"observedGeneration": 2, "availableReplicas": 2}, 2),
+        ):
+            resource = {"metadata": {"generation": 2}, "spec": {"replicas": 3}, "status": status}
+            with self.subTest(status=status), patch.object(evidence, "_kubernetes_get", return_value=resource):
+                result = evidence.collect_kubernetes(alert, [])
+                self.assertEqual(result["resources"][0]["status"].get("availableReplicas"), expected)
 
     def test_cluster_label_lookup_reports_ambiguous_matches_and_preserves_limit(self):
         def get(path):
