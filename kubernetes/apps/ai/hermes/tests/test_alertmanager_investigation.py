@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "resources"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "src"))
 import alertmanager_investigation as investigation
 
 

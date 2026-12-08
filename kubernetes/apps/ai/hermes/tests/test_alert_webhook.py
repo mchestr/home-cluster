@@ -11,8 +11,8 @@ from types import ModuleType
 from unittest.mock import Mock, patch
 
 
-RESOURCES = Path(__file__).resolve().parents[1] / "app" / "resources"
-sys.path.insert(0, str(RESOURCES))
+SRC_DIR = Path(__file__).resolve().parents[1] / "app" / "src"
+sys.path.insert(0, str(SRC_DIR))
 import alert_webhook as webhook
 
 
@@ -122,7 +122,7 @@ class ArrWebhookTest(unittest.TestCase):
 
     def test_script_prints_json_on_success_and_exits_nonzero_on_failure(self):
         event = notification(repair=False)
-        script = [sys.executable, str(RESOURCES / "alert_webhook.py")]
+        script = [sys.executable, str(SRC_DIR / "alert_webhook.py")]
         success = subprocess.run(script, input=json.dumps(event), capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(success.stdout), event)
         failure = subprocess.run(script, input="{}", capture_output=True, text=True)

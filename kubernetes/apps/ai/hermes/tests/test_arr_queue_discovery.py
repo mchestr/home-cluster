@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import sys
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "resources"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "src"))
 from arr_queue_discovery import MAX_PAGES, PAGE_SIZE, discover_blocked, path_warning
 
 

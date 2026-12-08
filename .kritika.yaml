@@ -3,9 +3,9 @@ rules:
   - id: ai-tool-pins
     paths: ["kubernetes/apps/ai/codex/**", "kubernetes/apps/ai/hermes/**"]
     rule: >-
-      For each changed native tool pin in resources/tools.env, verify that the
-      upstream Linux amd64 release includes the asset and archive member used by
-      resources/install-tools.sh. Trace installer and startup changes through
+      For each changed native tool pin in tools.env, verify that the upstream
+      Linux amd64 release includes the asset and archive member used by
+      the adjacent install-tools.sh. Trace installer and startup changes through
       the init container and the main container.
   - id: dependency-compatibility
     when:
