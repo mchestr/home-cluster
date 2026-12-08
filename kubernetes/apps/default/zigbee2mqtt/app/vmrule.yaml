@@ -17,3 +17,19 @@ spec:
             severity: warning
           annotations:
             description: '{{ $labels.app }} logged {{ $value }} MQTT disconnection messages in five minutes'
+    - name: &coordinatorAlert ZigbeeCoordinatorRejectingCommands
+      type: vlogs
+      interval: 5m
+      rules:
+        - alert: *coordinatorAlert
+          expr: >-
+            _time:30m "SREQ: AF - dataRequest" AND "0x02: INVALID_PARAM"
+            | filter app := "zigbee2mqtt"
+            | extract `"dstaddr":<destination>,`
+            | filter destination:*
+            | stats by (app) count_uniq(destination) devices
+            | filter devices :> 1
+          labels:
+            severity: warning
+          annotations:
+            description: 'The Zigbee coordinator rejected commands to {{ $value }} device addresses in the last 30 minutes.'
