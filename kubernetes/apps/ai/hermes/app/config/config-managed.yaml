@@ -62,7 +62,7 @@ platforms:
   whatsapp:
     enabled: false
 approvals:
-  mode: manual
+  mode: smart
   deny:
     - "git push --force*"
 # Hermes v1 uses exact server/tool keys for MCP grants. Keep write tools out of this list.
