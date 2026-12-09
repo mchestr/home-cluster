@@ -62,7 +62,7 @@ platforms:
   whatsapp:
     enabled: false
 approvals:
-  mode: manual
+  mode: smart
   deny:
     - "git push --force*"
 skills:
