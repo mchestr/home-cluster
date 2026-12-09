@@ -162,7 +162,7 @@ import sys
 from hermes_cli.config import load_env, remove_env_value
 
 for key, value in load_env().items():
-    # The dashboard reads nonempty dotenv overrides before its managed configuration.
+    # Webapp sign-in reads nonempty dashboard dotenv overrides before the managed configuration.
     if key.startswith(("HERMES_DASHBOARD_BASIC_AUTH_", "HERMES_DASHBOARD_OIDC_")) or key in (
         "HERMES_DASHBOARD_OAUTH_CLIENT_ID", "HERMES_DASHBOARD_PUBLIC_URL",
     ):

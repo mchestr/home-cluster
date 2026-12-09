@@ -58,8 +58,6 @@ spec:
             args: ["gateway", "run"]
             env:
               TZ: America/Vancouver
-              HERMES_DASHBOARD: "1"
-              HERMES_DASHBOARD_PORT: &port 9119
               HERMES_MANAGED_DIR: /etc/hermes-signal
               SSL_CERT_FILE: /signal-trust/ca-certificates.pem
               # Where bootstrap.sh puts them; the pod ServiceAccount is the login.
@@ -76,7 +74,7 @@ spec:
                 spec:
                   httpGet:
                     path: /api/health
-                    port: *port
+                    port: &port 9119
                   initialDelaySeconds: 0
                   periodSeconds: 10
                   timeoutSeconds: 1
@@ -183,13 +181,13 @@ spec:
                   k8s:io.kubernetes.pod.namespace: networking
                   k8s:gateway.envoyproxy.io/owning-gateway-name: envoy-internal
             toPorts:
-              - ports: &dashboardPorts
+              - ports: &webappPorts
                   - port: "9119"
                     protocol: TCP
           # The kubelet probes locally. Cross-node Envoy requests can be SNATed to a control-plane node.
           - fromEntities: [host, kube-apiserver]
             toPorts:
-              - ports: *dashboardPorts
+              - ports: *webappPorts
           - fromEndpoints:
               - matchLabels:
                   k8s:io.kubernetes.pod.namespace: observability

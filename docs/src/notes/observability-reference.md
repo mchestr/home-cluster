@@ -18,7 +18,7 @@ Alertmanager normally groups alerts by alert name, cluster and job. The default 
 
 The `hermes-arr` receiver groups Sonarr and Radarr queue alerts by alert name, cluster and app. It sends firing groups to Hermes. Watchdog alerts have separate heartbeat receivers. [Active alerts](https://alertmanager.chestr.dev) · [Alertmanager configuration](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/observability/kube-prometheus-stack/app/alertmanagerconfig.yaml)
 
-Each general warning, error or critical alert opens a webhook session when it first fires. Hermes uses its Alertmanager triage skill and read-only Flux Operator tools. The Signal brief has an incident ID with the prefix `AM-` and eight hexadecimal characters. The same eight characters identify the brief under **Sessions → Automation**. [Hermes sessions](https://hermes.chestr.dev/sessions) · [Signal delivery checks](ai-operations.md#hermes-alert-triage)
+Each general warning, error or critical alert opens a webhook session when it first fires. Hermes uses its Alertmanager triage skill and read-only Flux Operator tools. The Signal brief has an incident ID with the prefix `AM-` and eight hexadecimal characters. Search for those eight characters in **Chats** to find the investigation. [Hermes Webapp](https://hermes.chestr.dev) · [Signal delivery checks](ai-operations.md#hermes-alert-triage)
 
 ## External checks
 
