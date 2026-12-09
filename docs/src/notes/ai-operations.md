@@ -56,6 +56,8 @@ Alertmanager sends firing alerts to the private Hermes receiver. Cilium permits 
 
 Hermes uses the Alertmanager triage skill and read-only tools to check the alert, incident logs, and workload state. The model uses the existing ChatGPT sign-in. The Signal brief names the incident, the affected workload, and the next action. Hermes also saves the brief in the Signal conversation so replies have context. Git-managed fixes require approval and a pull request.
 
+Hermes grants selected MCP reads through Git. Removing a Git grant takes effect at the next startup. Remove any separate operator grant for the same tool from `command_allowlist` in `/opt/data/config.yaml`. Generic Kubernetes resource reads require approval because they can return Secret values.
+
 The incident ID starts with `AM-` and the first eight characters of the webhook delivery ID. In **Chats**, search for those eight characters to find the webhook investigation. Older investigations appear as Cron sessions. **Capabilities → Skills** lists repository skills from a read-only copy of the verified `origin/main` revision. [Hermes Webapp](https://hermes.chestr.dev)
 
 If a brief is missing, check the Alertmanager notification status, the Hermes receiver logs, and the webhook session. If Hermes lost its Signal destination, use `/sethome` in the intended Signal conversation. An accepted alert can still have a Signal delivery error.
