@@ -134,7 +134,9 @@ sed "s/\${KUBERNETES_MCP_SERVER_VERSION}/$KUBERNETES_MCP_SERVER_VERSION/" \
   /scripts/config-managed.yaml > /tmp/config-managed.yaml
 REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval -i '
   load("/tmp/config-managed.yaml") as $managed |
+  ((.command_allowlist // []) + $managed.command_allowlist | unique) as $allowed |
   (. * $managed) |
+  .command_allowlist = $allowed |
   .platforms.webhook.extra.routes.alertmanager = $managed.platforms.webhook.extra.routes.alertmanager |
   .platforms.webhook.extra.routes."arr-queue" = $managed.platforms.webhook.extra.routes."arr-queue" |
   (load_str("/opt/data/alertmanager-webhook/key") | trim) as $key |

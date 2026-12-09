@@ -65,6 +65,55 @@ approvals:
   mode: smart
   deny:
     - "git push --force*"
+# Hermes v1 uses exact server/tool keys for MCP grants. Keep write tools out of this list.
+command_allowlist:
+  - mcp:flux-alerts/get_kubernetes_metrics
+  - mcp:flux-alerts/read_flux_doc
+  - mcp:flux-alerts/search_flux_docs
+  - mcp:flux-alerts/trace_kubernetes_resource
+  - mcp:flux-operator/diff_kubernetes_manifest
+  - mcp:flux-operator/get_flux_instance
+  - mcp:flux-operator/get_kubeconfig_contexts
+  - mcp:flux-operator/get_kubernetes_api_versions
+  - mcp:flux-operator/get_kubernetes_events
+  - mcp:flux-operator/get_kubernetes_logs
+  - mcp:flux-operator/get_kubernetes_metrics
+  - mcp:flux-operator/get_kubernetes_resources
+  - mcp:flux-operator/read_flux_doc
+  - mcp:flux-operator/search_flux_docs
+  - mcp:flux-operator/trace_kubernetes_resource
+  - mcp:kubernetes/api_resources_list
+  - mcp:kubernetes/events_list
+  - mcp:kubernetes/namespaces_list
+  - mcp:kubernetes/nodes_log
+  - mcp:kubernetes/nodes_stats_summary
+  - mcp:kubernetes/nodes_top
+  - mcp:kubernetes/pods_get
+  - mcp:kubernetes/pods_list
+  - mcp:kubernetes/pods_list_in_namespace
+  - mcp:kubernetes/pods_log
+  - mcp:kubernetes/pods_top
+  - mcp:kubernetes/resources_get
+  - mcp:kubernetes/resources_list
+  - mcp:memini/memory_answer
+  - mcp:memini/memory_briefing
+  - mcp:memini/memory_get
+  - mcp:memini/memory_history
+  - mcp:memini/memory_list
+  - mcp:memini/memory_recall
+  - mcp:home-assistant/homeassistant__GetLiveContext
+  - mcp:home-assistant/llm__GetDateTime
+  - mcp:home-assistant/media_player__search_media
+  - mcp:home-assistant/todo__get_items
+  - mcp:plex-manager/get_plex_status
+  - mcp:plex-manager/get_plex_sessions
+  - mcp:plex-manager/get_tautulli_status
+  - mcp:plex-manager/get_sonarr_status
+  - mcp:plex-manager/get_sonarr_queue
+  - mcp:plex-manager/get_sonarr_history
+  - mcp:plex-manager/get_radarr_status
+  - mcp:plex-manager/get_radarr_queue
+  - mcp:plex-manager/get_radarr_history
 skills:
   write_approval: true
 mcp_servers:
