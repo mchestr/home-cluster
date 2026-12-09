@@ -5,6 +5,7 @@ configMapGenerator:
   - files:
       - ./bootstrap/bootstrap.sh
       - ./bootstrap/install-tools.sh
+      - ./bootstrap/merge_approval_grants.py
       - ./bootstrap/tools.env
       - ./config/SOUL.md
       - ./config/config-managed.yaml

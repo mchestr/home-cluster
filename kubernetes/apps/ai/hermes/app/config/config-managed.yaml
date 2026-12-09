@@ -93,8 +93,6 @@ command_allowlist:
   - mcp:kubernetes/pods_list_in_namespace
   - mcp:kubernetes/pods_log
   - mcp:kubernetes/pods_top
-  - mcp:kubernetes/resources_get
-  - mcp:kubernetes/resources_list
   - mcp:memini/memory_answer
   - mcp:memini/memory_briefing
   - mcp:memini/memory_get

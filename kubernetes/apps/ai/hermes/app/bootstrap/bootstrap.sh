@@ -134,9 +134,7 @@ sed "s/\${KUBERNETES_MCP_SERVER_VERSION}/$KUBERNETES_MCP_SERVER_VERSION/" \
   /scripts/config-managed.yaml > /tmp/config-managed.yaml
 REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval -i '
   load("/tmp/config-managed.yaml") as $managed |
-  ((.command_allowlist // []) + $managed.command_allowlist | unique) as $allowed |
-  (. * $managed) |
-  .command_allowlist = $allowed |
+  (. * ($managed | del(.command_allowlist))) |
   .platforms.webhook.extra.routes.alertmanager = $managed.platforms.webhook.extra.routes.alertmanager |
   .platforms.webhook.extra.routes."arr-queue" = $managed.platforms.webhook.extra.routes."arr-queue" |
   (load_str("/opt/data/alertmanager-webhook/key") | trim) as $key |
@@ -157,6 +155,9 @@ REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval 
     ($dirs | map(select(. != $repo_skills))) + [$repo_skills | select(env(REGISTER_REPO_SKILLS))]
   )
 ' "$DATA/config.yaml"
+
+"${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" /scripts/merge_approval_grants.py \
+  "$DATA/config.yaml" /tmp/config-managed.yaml "$DATA/managed-approval-grants.json"
 
 PYTHONPATH=/opt/hermes "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" - <<'PY'
 import sys
