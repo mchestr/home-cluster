@@ -14,7 +14,7 @@ A container restart appears in Prometheus metrics. The container logs in Victori
 
 Pushover tells me when a general alert fires or clears. For each new warning, error or critical alert, a Hermes webhook session checks what happened.
 
-Hermes compares the alert, logs and current workload state. Its Signal brief includes an incident ID. I can reply with that ID to request details or approve a specific change. Git-managed changes go through a pull request. [Hermes sessions](https://hermes.chestr.dev/sessions)
+Hermes compares the alert, logs and current workload state. Its Signal brief includes an incident ID. I can reply with that ID to request details or approve a specific change. Git-managed changes go through a pull request. [Hermes Webapp](https://hermes.chestr.dev)
 
 Sonarr and Radarr queue alerts take a separate route. A Hermes Cron job checks the download and import history and can make approved repairs. [Sonarr and Radarr import triage](ai-operations.md#sonarr-and-radarr-import-triage)
 

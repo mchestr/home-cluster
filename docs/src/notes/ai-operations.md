@@ -48,15 +48,15 @@ The Codex pod holds privileged cluster credentials, so the [runtime setup runboo
 
 ## Hermes alert triage
 
-Sign in to the Hermes dashboard with Authelia. The internal gateway and the `hermes-dashboard` OpenID Connect client both require two-factor authentication for the `admin` group. The dashboard uses the public client with PKCE and returns to `https://hermes.chestr.dev/auth/callback`. [Hermes dashboard](https://hermes.chestr.dev)
+Open the Hermes Webapp and sign in with Authelia. After the switch from the legacy dashboard, reload any open tab and sign in again. The internal gateway and the `hermes-dashboard` OpenID Connect client both require two-factor authentication for the `admin` group. The Webapp uses the public client with PKCE and returns to `https://hermes.chestr.dev/auth/callback`. [Hermes Webapp](https://hermes.chestr.dev)
 
-To restore Basic sign-in, revert the OIDC manifests and confirm `hermes-secret` has both Basic credential keys. While Hermes is stopped, remove the OIDC migration's `dashboard.oauth`, `dashboard.public_url`, and `dashboard.trusted_proxies` settings from `/opt/data/config.yaml` on its PVC. Restart Hermes and verify that the dashboard offers Basic sign-in.
+To restore Basic sign-in for the Webapp, restore the `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` and `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD` mappings in the Hermes ExternalSecret and verify both keys sync to `hermes-secret`. Remove the managed `dashboard.oauth` settings and clear that key from `/opt/data/config.yaml` while Hermes is stopped. Keep `webapp.public_url` and `dashboard.trusted_proxies` for the internal proxy. Restart Hermes and verify that the Webapp offers password sign-in.
 
 Alertmanager sends firing alerts to the private Hermes receiver. Cilium permits only Alertmanager to reach the receiver. The receiver forwards each new warning, error, or critical alert to the Hermes webhook on the same pod. Hermes saves the alert in a chat session before the receiver acknowledges delivery. The alert fingerprint and start time identify repeat notifications. A later firing starts a new session.
 
 Hermes uses the Alertmanager triage skill and read-only tools to check the alert, incident logs, and workload state. The model uses the existing ChatGPT sign-in. The Signal brief names the incident, the affected workload, and the next action. Hermes also saves the brief in the Signal conversation so replies have context. Git-managed fixes require approval and a pull request.
 
-The incident ID starts with `AM-` and the first eight characters of the webhook delivery ID. Search **Sessions → Automation** for the webhook investigation. Older investigations appear as Cron sessions. The Skills page also lists repository skills from a read-only copy of the verified `origin/main` revision. [Hermes Sessions](https://hermes.chestr.dev/sessions) · [Hermes Skills](https://hermes.chestr.dev/skills)
+The incident ID starts with `AM-` and the first eight characters of the webhook delivery ID. In **Chats**, search for those eight characters to find the webhook investigation. Older investigations appear as Cron sessions. **Capabilities → Skills** lists repository skills from a read-only copy of the verified `origin/main` revision. [Hermes Webapp](https://hermes.chestr.dev)
 
 If a brief is missing, check the Alertmanager notification status, the Hermes receiver logs, and the webhook session. If Hermes lost its Signal destination, use `/sethome` in the intended Signal conversation. An accepted alert can still have a Signal delivery error.
 
@@ -138,7 +138,7 @@ fi
 unset signal_number signal_code
 ```
 
-Close the port forward after enrollment. Open **Channels → Signal → Test** in Hermes, then send a message from the allowlisted Signal account. [Hermes dashboard](https://hermes.chestr.dev)
+Close the port forward after enrollment. Check the Signal connection in the agent’s **Messaging** settings, then send a message from the allowlisted Signal account and confirm Hermes replies. [Hermes Webapp](https://hermes.chestr.dev)
 
 Use Signal for text conversations. The daemon skips attachment downloads to protect the account volume. Outbound file replies require access to Hermes-local paths, and the Signal daemon has access only to its own storage.
 
