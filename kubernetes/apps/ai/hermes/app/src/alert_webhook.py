@@ -154,12 +154,29 @@ def prepare(payload, inbox=INBOX):
     return {**payload, "alert_json": json.dumps(alert, sort_keys=True, separators=(",", ":"))}
 
 
+def process(payload, inbox=INBOX):
+    if not isinstance(payload, dict) or "repair_check" not in payload:
+        return prepare(payload, inbox)
+    payload = dict(payload)
+    check = payload.pop("repair_check")
+    if not isinstance(check, str) or not re.fullmatch(r"[0-9a-f]{32}", check) or payload.get("repair") is not True:
+        raise ValueError("Invalid repair check")
+    prepare(payload, inbox)
+    # Hermes returns the same ignored response for a script error. Confirm this
+    # specific successful check before suppressing the duplicate chat turn.
+    directory = inbox.parent / "alertmanager-webhook"
+    with NamedTemporaryFile(mode="w", dir=directory, delete=False) as receipt:
+        receipt.write(check)
+    Path(receipt.name).replace(directory / "repair-check")
+    return {"__hermes_ignore__": True}
+
+
 if __name__ == "__main__":
     try:
         body = sys.stdin.buffer.read(MAX_BATCH_BYTES + 1)
         if len(body) > MAX_BATCH_BYTES:
             raise ValueError("The Arr webhook envelope is too large")
-        prepared = prepare(json.loads(body))
+        prepared = process(json.loads(body))
     except Exception as error:
         # Hermes reports a nonzero exit as ignored. The relay retries this outcome.
         sys.exit(f"Could not prepare the Arr webhook ({type(error).__name__})")

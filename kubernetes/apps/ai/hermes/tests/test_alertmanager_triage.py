@@ -184,7 +184,7 @@ class WebhookReceiverTest(unittest.TestCase):
     def test_completed_alert_under_old_prompt_survives_restart(self):
         exporter = load_script("exporter", "../bootstrap/export_webhook_receipts.py")
         group = {"alerts": [arr_alert()]}
-        with patch.object(receiver, "review_revisions", return_value=()):
+        with patch.object(receiver, "review_revisions", return_value=()) as revisions:
             route, message = next(receiver.deliveries(group))
             incident = message["incident"]
             identity = json.dumps(["default", route, incident], separators=(",", ":")).encode()
@@ -195,21 +195,60 @@ class WebhookReceiverTest(unittest.TestCase):
                 database = Path(directory) / "state.db"
                 connection = sqlite3.connect(database)
                 with connection:
-                    connection.execute("CREATE TABLE session_admissions(seq, request_id, principal_id, payload_json)")
+                    connection.execute("CREATE TABLE session_admissions(seq, request_id, principal_id, payload_json, status, outcome)")
                     old_prompt = "Previous route instructions\n" + message["alert_json"] + "\nPrevious brief"
-                    connection.execute("INSERT INTO session_admissions VALUES (1, ?, ?, ?)",
+                    for status, outcome in (("queued", None), ("unknown", None), ("terminal", "failed")):
+                        connection.execute("INSERT INTO session_admissions VALUES (1, ?, ?, ?, ?, ?)",
+                                           (incident, principal, json.dumps({"text": old_prompt}), status, outcome))
+                    connection.commit()
+                    self.assertEqual(list(exporter.receipts(database)), [])
+                    connection.execute("INSERT INTO session_admissions VALUES (2, ?, ?, ?, 'terminal', 'completed')",
                                        (incident, principal, json.dumps({"text": old_prompt})))
                 connection.close()
                 snapshot = Path(directory) / "receipts.json"
                 snapshot.write_text(json.dumps(list(exporter.receipts(database))))
                 receiver.restore_receipts(snapshot)
-            with patch.object(receiver, "deliver") as deliver:
+            with (patch.object(receiver, "deliver") as deliver,
+                  patch.object(receiver, "WEBHOOK_KEY", **{"read_bytes.return_value": b"key"})):
                 self.assertEqual(self.post(group), 202)
-                deliver.assert_not_called()
-                with patch.object(receiver, "WEBHOOK_KEY", **{"read_bytes.return_value": b"key"}):
-                    group["alerts"][0]["labels"]["job"] = "changed"
-                    self.assertEqual(self.post(group), 202)
-                    deliver.assert_called_once()
+                self.assertRegex(deliver.call_args.kwargs["repair_check"], r"^[a-f0-9]{32}$")
+                revisions.return_value = ("b" * 64,)
+                self.assertEqual(self.post(group), 202)
+                self.assertEqual(deliver.call_args.args[1]["revision"], "b" * 64)
+                self.assertFalse(deliver.call_args.kwargs)
+                revisions.return_value = ()
+                group["alerts"][0]["labels"]["job"] = "changed"
+                self.assertEqual(self.post(group), 202)
+                self.assertFalse(deliver.call_args.kwargs)
+
+    def test_unavailable_snapshot_falls_back_to_native_admission(self):
+        exporter = load_script("exporter", "../bootstrap/export_webhook_receipts.py")
+        with TemporaryDirectory() as directory, self.assertLogs(level="WARNING"):
+            directory = Path(directory)
+            snapshot = directory / "receipts.json"
+            receiver.restore_receipts(snapshot)
+            database = directory / "state.db"
+            database.write_bytes(b"broken database")
+            snapshot.write_text("old snapshot")
+            exporter.export_snapshot(database, directory)
+            self.assertEqual(json.loads(snapshot.read_text()), [])
+            snapshot.write_text(json.dumps([None, ["arr-queue", "a"*32, "b"*64]]))
+            receiver.restore_receipts(snapshot)
+            self.assertFalse(receiver.confirmed_deliveries)
+
+    def test_cached_repair_requires_a_fresh_confirmation(self):
+        message = next(receiver.deliveries({"alerts": [arr_alert()]}))[1]
+        with TemporaryDirectory() as directory, patch.object(receiver.http.client, "HTTPConnection") as connect:
+            key = Path(directory) / "key"
+            response = connect.return_value.getresponse.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'{"status":"ignored","reason":"script","route":"arr-queue"}'
+            with patch.object(receiver, "WEBHOOK_KEY", key):
+                key.with_name("repair-check").write_text("previous")
+                with self.assertRaises(ValueError):
+                    receiver.deliver("arr-queue", message, b"secret", repair_check="current")
+                key.with_name("repair-check").write_text("current")
+                receiver.deliver("arr-queue", message, b"secret", repair_check="current")
 
     def test_verified_native_receipt_required(self):
         message = next(receiver.deliveries({"alerts": [alert()]}))[1]

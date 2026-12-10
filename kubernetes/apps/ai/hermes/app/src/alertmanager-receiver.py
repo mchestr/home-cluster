@@ -5,6 +5,8 @@ import hmac
 import http.client
 import json
 import logging
+import re
+import secrets
 import signal
 from collections import OrderedDict
 from contextlib import closing
@@ -26,8 +28,20 @@ MAX_CONFIRMED_DELIVERIES = 16384
 
 
 def restore_receipts(path):
-    for route, incident, digest in reversed(json.loads(path.read_text())):
-        confirmed_deliveries[(route, incident, digest)] = None
+    try:
+        rows = json.loads(path.read_text())
+        if not isinstance(rows, list) or len(rows) > MAX_CONFIRMED_DELIVERIES:
+            raise ValueError("invalid receipt list")
+        restored = OrderedDict()
+        for route, incident, digest in reversed(rows):
+            if (route not in ("alertmanager", "arr-queue") or not re.fullmatch(r"[0-9a-f]{32}", incident)
+                    or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+                raise ValueError("invalid receipt")
+            restored[(route, incident, digest)] = None
+    except (OSError, TypeError, ValueError) as error:
+        logging.warning("Starting without restored webhook receipts (%s)", type(error).__name__)
+        return
+    confirmed_deliveries.update(restored)
 
 
 def deliveries(payload):
@@ -46,7 +60,9 @@ def deliveries(payload):
             }
 
 
-def deliver(route, delivery, secret):
+def deliver(route, delivery, secret, *, repair_check=None):
+    if repair_check is not None:
+        delivery = {**delivery, "repair_check": repair_check}
     body = json.dumps(delivery, sort_keys=True, separators=(",", ":")).encode()
     timestamp = str(int(time()))
     headers = {
@@ -58,6 +74,14 @@ def deliver(route, delivery, secret):
     with closing(http.client.HTTPConnection("127.0.0.1", 8644, timeout=REQUEST_SECONDS)) as connection:
         connection.request("POST", "/webhooks/" + route, body=body, headers=headers)
         with connection.getresponse() as response:
+            if repair_check is not None and response.status == HTTPStatus.OK:
+                receipt = json.loads(response.read(4096))
+                if (receipt == {"status": "ignored", "reason": "script", "route": route}
+                        and WEBHOOK_KEY.with_name("repair-check").read_text() == repair_check):
+                    return
+                raise ValueError("Hermes did not confirm the repair job check")
+            if repair_check is not None:
+                raise ValueError("Unexpected repair check response")
             expected = {HTTPStatus.ACCEPTED: "accepted", HTTPStatus.OK: "duplicate"}.get(response.status)
             if expected is None:
                 raise ValueError(f"Hermes returned HTTP {response.status}")
@@ -69,15 +93,21 @@ def deliver(route, delivery, secret):
 
 def forward(payload):
     secret = None
+    repair_checked = False  # Only singleton queue alerts use this route, even with multiple revisions.
     for route, delivery in deliveries(payload):
-        # The native receipt also checks the original body. Keep different bodies distinct here.
         key = (route, delivery["incident"], hashlib.sha256(delivery["alert_json"].encode()).hexdigest())
-        if key in confirmed_deliveries:
+        confirmed = key in confirmed_deliveries
+        if confirmed:
             confirmed_deliveries.move_to_end(key)
-            continue
+            if route != "arr-queue" or repair_checked:
+                continue
         if secret is None:
             secret = WEBHOOK_KEY.read_bytes().strip()
-        deliver(route, delivery, secret)
+        if confirmed:
+            deliver(route, delivery, secret, repair_check=secrets.token_hex(16))
+        else:
+            deliver(route, delivery, secret)
+        repair_checked = route == "arr-queue"
         confirmed_deliveries[key] = None
         if len(confirmed_deliveries) > MAX_CONFIRMED_DELIVERIES:
             confirmed_deliveries.popitem(last=False)

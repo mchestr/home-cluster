@@ -105,6 +105,19 @@ class ArrWebhookTest(unittest.TestCase):
             webhook.prepare(event, self.inbox)
         self.assertEqual(len(self.jobs), 1)
 
+    def test_cached_repeat_resumes_owned_job_without_opening_a_chat(self):
+        event = notification()
+        webhook.process(event, self.inbox)
+        job, = self.jobs
+        job.update(state="paused", enabled=False, paused_reason=webhook.ARR_REPAIR_PAUSED_REASON)
+        directory = self.inbox.parent / "alertmanager-webhook"
+        directory.mkdir()
+        check = "f" * 32
+        self.assertEqual(webhook.process({**event, "repair_check": check}, self.inbox), {"__hermes_ignore__": True})
+        self.assertEqual((directory / "repair-check").read_text(), check)
+        self.assertEqual(job["state"], "scheduled")
+        self.assertEqual(len(self.jobs), 1)
+
     def test_invalid_payload_never_starts_repairs_or_writes_evidence(self):
         event = notification()
         alert = json.loads(event["alert_json"])
