@@ -54,7 +54,9 @@ To restore Basic sign-in for the Webapp, restore the `HERMES_DASHBOARD_BASIC_AUT
 
 Alertmanager sends firing alerts to the private Hermes receiver. Cilium permits only Alertmanager to reach the receiver. The receiver forwards each new warning, error, or critical alert to the Hermes webhook on the same pod. Hermes saves the alert in a chat session before the receiver acknowledges delivery. The alert fingerprint and start time identify repeat notifications. A later firing starts a new session.
 
-Hermes uses the Alertmanager triage skill and read-only tools to check the alert, incident logs, and workload state. The model uses the existing ChatGPT sign-in. When the only next step is to wait, Hermes waits up to two minutes and checks the workload again. Hermes records recoveries and alerts that still need time in the webhook session. For problems that need operator attention, Hermes sends a Signal brief with the incident, the affected workload, and the next action. Hermes also saves the brief in the Signal conversation so replies have context. Git-managed fixes require approval and a pull request.
+Hermes uses the Alertmanager triage skill and read-only tools to check the alert, incident logs, and workload state. The model uses the existing ChatGPT sign-in. When the only next step is to wait, Hermes waits up to two minutes and checks the workload again. Hermes records recoveries and alerts that still need time in the webhook session.
+
+Hermes schedules up to three follow-ups at five-minute intervals for unresolved alerts. The schedule expires after 30 minutes. Verified recovery ends the schedule. A problem that needs operator attention can trigger one Signal brief per alert occurrence. The Signal conversation keeps the brief so replies have context. Git-managed fixes require approval and a pull request.
 
 Hermes grants selected MCP reads through Git. Removing a Git grant takes effect at the next startup. Remove any separate operator grant for the same tool from `command_allowlist` in `/opt/data/config.yaml`. Generic Kubernetes resource reads require approval because they can return Secret values.
 

@@ -15,7 +15,10 @@ install -D -m 600 /scripts/kubeconfig.yaml "$DATA/home/.kube/config"
 # Hermes never overwrites SOUL.md, so Git owns it from here.
 install -D -m 644 /scripts/SOUL.md "$DATA/SOUL.md"
 install -D -m 644 /scripts/alertmanager-triage.md "$TRIAGE_SKILL/SKILL.md"
-install -D -m 644 -t "$TRIAGE_SKILL/references" /scripts/flux.md /scripts/troubleshooting.md /scripts/workload.md
+install -D -m 644 -t "$TRIAGE_SKILL/references" /scripts/flux.md /scripts/workload.md
+if [[ ! -s "$TRIAGE_SKILL/references/troubleshooting.md" ]]; then
+  install -D -m 644 /scripts/troubleshooting.md "$TRIAGE_SKILL/references/troubleshooting.md"
+fi
 install -D -m 644 /scripts/arr-queue-repair.md "$DATA/skills/operations/arr-queue-repair/SKILL.md"
 
 # git push through GITHUB_TOKEN. The credential is read at use, not written here.
@@ -124,7 +127,7 @@ if [ ! -s "$DATA/config.yaml" ]; then
   printf '{}\n' > "$DATA/config.yaml"
 fi
 # The two local webhook routes and the receiver share a private key across restarts.
-install -d -m 700 "$DATA/alertmanager-webhook" "$DATA/alertmanager-inbox" "$DATA/arr-repair" "$DATA/scripts"
+install -d -m 700 "$DATA/alertmanager-webhook" "$DATA/alertmanager-inbox" "$DATA/alertmanager-followups" "$DATA/arr-repair" "$DATA/scripts"
 if ! "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" /scripts/export_webhook_receipts.py; then
   echo "hermes: webhook receipt export unavailable, continuing with native admission" >&2
 fi

@@ -37,7 +37,7 @@ class AlertEvidenceToolTest(unittest.TestCase):
             asyncio.run(evidence.get_alert_evidence({"data": "a" * evidence.MAX_BATCH_BYTES}))
 
     def test_recheck_refreshes_workload_evidence_when_occurrence_disappears(self):
-        with (patch.object(evidence, "monotonic", side_effect=[0, 0]),
+        with (patch.object(evidence, "monotonic", side_effect=[0, 0, 15]),
               patch.object(evidence, "sleep") as wait,
               patch.object(evidence, "_alert_state", return_value={"status": "not listed"}),
               patch.object(evidence, "collect_investigation", return_value={"current": True}) as collect):
@@ -45,12 +45,20 @@ class AlertEvidenceToolTest(unittest.TestCase):
         wait.assert_called_once_with(15)
         collect.assert_called_once_with(self.alert)
 
-    def test_recheck_refreshes_after_timeout_and_does_not_treat_recurrence_as_clear(self):
+    def test_recheck_does_not_start_a_read_that_would_exceed_its_budget(self):
         state = {"status": "not listed", "newerOccurrence": {"status": "active"}}
-        with (patch.object(evidence, "monotonic", side_effect=[0, 0, 119, 120]),
+        with (patch.object(evidence, "monotonic", side_effect=[0, 0, 15, 99, 118]),
               patch.object(evidence, "sleep") as wait,
-              patch.object(evidence, "_alert_state", return_value=state),
+              patch.object(evidence, "_alert_state", return_value=state) as read_state,
               patch.object(evidence, "collect_investigation") as collect):
             evidence.recheck(self.alert)
-        self.assertEqual([call.args for call in wait.call_args_list], [(15,), (1,)])
+        self.assertEqual([call.args for call in wait.call_args_list], [(15,), (15,)])
+        read_state.assert_called_once_with(self.alert)
         collect.assert_called_once_with(self.alert)
+
+    def test_recheck_preserves_the_arr_queue_summary_scope(self):
+        self.alert["labels"].update(alertname="SonarrQueueNotEmpty", app="sonarr", namespace="media")
+        with (patch.object(evidence, "monotonic", side_effect=[0, 120]),
+              patch.object(evidence, "collect_investigation") as collect):
+            evidence.recheck(self.alert)
+        collect.assert_called_once_with(self.alert, arr_revisions=())

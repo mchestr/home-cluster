@@ -214,6 +214,8 @@ spec:
               - path: /opt/data/arr-repair
                 subPath: arr-repair
                 readOnly: true
+              - path: /opt/data/alertmanager-followups
+                subPath: alertmanager-followups
       receipt-snapshot:
         type: emptyDir
         advancedMounts:

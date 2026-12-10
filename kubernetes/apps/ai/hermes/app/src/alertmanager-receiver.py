@@ -8,13 +8,16 @@ import logging
 import re
 import secrets
 import signal
+import sqlite3
 from collections import OrderedDict
 from contextlib import closing
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from time import time
+from threading import Thread
+from time import sleep, time
 
+import alertmanager_followups as followups
 from alertmanager_evidence import incident_id, normalize_notifications
 from arr_alert_evidence import queue_alert_app, review_revisions
 
@@ -62,14 +65,15 @@ def deliveries(payload):
             }
 
 
-def deliver(route, delivery, secret, *, repair_check=None):
+def deliver(route, delivery, secret, *, repair_check=None, delivery_id=None):
     if repair_check is not None:
         delivery = {**delivery, "repair_check": repair_check}
     body = json.dumps(delivery, sort_keys=True, separators=(",", ":")).encode()
     timestamp = str(int(time()))
+    delivery_id = delivery_id or delivery["incident"]
     headers = {
         "Content-Type": "application/json",
-        "X-Request-ID": delivery["incident"],
+        "X-Request-ID": delivery_id,
         "X-Webhook-Timestamp": timestamp,
         "X-Webhook-Signature-V2": hmac.new(secret, timestamp.encode() + b"." + body, hashlib.sha256).hexdigest(),
     }
@@ -89,7 +93,7 @@ def deliver(route, delivery, secret, *, repair_check=None):
                 raise ValueError(f"Hermes returned HTTP {response.status}")
             receipt = json.loads(response.read(4096))
     if (not isinstance(receipt, dict) or receipt.get("status") != expected
-            or receipt.get("delivery_id") != delivery["incident"]):
+            or receipt.get("delivery_id") != delivery_id):
         raise ValueError("Hermes did not acknowledge this occurrence")
 
 
@@ -111,6 +115,8 @@ def forward(payload):
         if confirmed:
             deliver(route, delivery, secret, repair_check=secrets.token_hex(16))
         else:
+            if route == "alertmanager":
+                followups.schedule(followups.DATABASE, delivery["incident"], delivery["alert_json"], time())
             deliver(route, delivery, secret)
         repair_checked = route == "arr-queue"
         if not confirmed:
@@ -119,6 +125,34 @@ def forward(payload):
                 partial_deliveries.popitem(last=False)
     for key in group:
         partial_deliveries.pop(key, None)
+
+
+def dispatch_followup():
+    pending = followups.due_followup(followups.DATABASE, time())
+    if pending is None:
+        return
+    incident, alert_json, attempt = pending
+    delivery_id = followups.delivery_id(incident, attempt)
+    receipt = ("alertmanager", delivery_id, hashlib.sha256(alert_json.encode()).hexdigest())
+    if receipt in completed_receipts:
+        followups.advance(followups.DATABASE, incident, attempt, time(), accepted=True)
+        return
+    delivery = {"incident": incident, "alert_json": alert_json, "revision": "", "repair": False}
+    try:
+        deliver("alertmanager", delivery, WEBHOOK_KEY.read_bytes().strip(), delivery_id=delivery_id)
+    except (OSError, ValueError, http.client.HTTPException):
+        followups.advance(followups.DATABASE, incident, attempt, time(), accepted=False)
+        raise
+    followups.advance(followups.DATABASE, incident, attempt, time(), accepted=True)
+
+
+def run_followups():
+    while True:
+        try:
+            dispatch_followup()
+        except (OSError, ValueError, sqlite3.Error, http.client.HTTPException) as error:
+            logging.warning("Hermes follow-up could not be admitted (%s)", type(error).__name__)
+        sleep(5)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -163,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(HTTPStatus.SERVICE_UNAVAILABLE)
         try:
             forward(payload)
-        except (OSError, ValueError, http.client.HTTPException, RecursionError) as error:
+        except (OSError, ValueError, sqlite3.Error, http.client.HTTPException, RecursionError) as error:
             logging.warning("Hermes webhook could not accept an alert (%s)", type(error).__name__)
             return self.respond(HTTPStatus.SERVICE_UNAVAILABLE)
         self.respond(HTTPStatus.ACCEPTED)
@@ -189,5 +223,6 @@ class Receiver(HTTPServer):
 if __name__ == "__main__":
     restore_receipts(Path("/receipt-snapshot/receipts.json"))
     signal.signal(signal.SIGALRM, request_deadline)
+    Thread(target=run_followups, daemon=True).start()
     with Receiver(("0.0.0.0", 9088), Handler) as server:
         server.serve_forever()

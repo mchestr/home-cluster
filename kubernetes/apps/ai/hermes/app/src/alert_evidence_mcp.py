@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 from time import monotonic, sleep
 
-from alertmanager_evidence import MAX_BATCH_BYTES, decode_batch
+import alertmanager_followups as followups
+from alertmanager_evidence import MAX_BATCH_BYTES, TIMEOUT, decode_batch, incident_id
 from alertmanager_investigation import _alert_state, collect_investigation
 from arr_alert_evidence import queue_alert_app
 
@@ -26,12 +27,14 @@ def collect(alert, revision):
 def recheck(alert):
     alert, = decode_batch(json.dumps([alert]))
     deadline = monotonic() + 120
-    while (remaining := deadline - monotonic()) > 0:
-        sleep(min(15, remaining))
+    while monotonic() + 15 + TIMEOUT < deadline:
+        sleep(15)
+        if monotonic() + TIMEOUT >= deadline:
+            break
         state = _alert_state(alert)
         if state["status"] == "not listed" and "newerOccurrence" not in state:
             break
-    return collect_investigation(alert)
+    return collect(alert, "")
 
 
 async def _run_collector(command, args, timeout):
@@ -64,6 +67,16 @@ async def recheck_alert(alert: dict) -> dict:
     return await _run_collector("--recheck", alert, 190)
 
 
+async def finish_alert(alert: dict, outcome: str) -> dict:
+    """Close follow-ups for verified recovery or claim the one Signal brief for an actionable alert."""
+    body = json.dumps([alert])
+    if len(body.encode()) > MAX_BATCH_BYTES:
+        raise ValueError("Alert exceeds the collector size limit")
+    alert, = decode_batch(body)
+    recorded = await asyncio.to_thread(followups.finish, followups.DATABASE, incident_id(alert), outcome)
+    return {"recorded": recorded, "allowSignal": recorded and outcome == "actionable"}
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--collect"]:
         print(json.dumps(collect(*json.load(sys.stdin))))
@@ -76,4 +89,5 @@ if __name__ == "__main__":
         server = MCPServer("Alertmanager evidence")
         server.tool(annotations=ToolAnnotations(readOnlyHint=True))(get_alert_evidence)
         server.tool(annotations=ToolAnnotations(readOnlyHint=True))(recheck_alert)
+        server.tool(annotations=ToolAnnotations(readOnlyHint=False))(finish_alert)
         server.run()
