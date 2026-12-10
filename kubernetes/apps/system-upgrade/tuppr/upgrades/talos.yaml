@@ -49,6 +49,37 @@ spec:
           matchType: "=~"
           value: "^(Frigate|Zigbee|zWave)MQTTUnreachable$"
       maxDuration: 30m
+  hooks:
+    pre:
+      - name: verify-alert-silences
+        image: docker.io/alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
+        serviceAccountName: tuppr-silence-check
+        activeDeadlineSeconds: 120
+        command: ["/bin/sh", "-ec"]
+        args:
+          - |
+            upgrade_path=/apis/tuppr.home-operations.com/v1alpha1/talosupgrades/talos
+            silences_url=http://alertmanager-operated.observability.svc.cluster.local:9093/api/v2/silences
+            for attempt in $(seq 1 18); do
+              if upgrade=$(kubectl --request-timeout=4s get --raw "$upgrade_path") &&
+                ids=$(printf '%s' "$upgrade" | jq -ce '
+                  (.status.alertSilenceIDs // []) as $ids |
+                  select(.status.phase == "PreHook" and (.status.observedGeneration == .metadata.generation)) |
+                  select(($ids | length) > 0 and ($ids | length) == (.spec.silences | length)) |
+                  select(all($ids[]; type == "string" and length > 0)) | $ids
+                ') &&
+                silences=$(curl --fail --silent --show-error --max-time 4 "$silences_url") &&
+                printf '%s' "$silences" | jq -e --argjson ids "$ids" '
+                  . as $silences |
+                  all($ids[]; . as $id | any($silences[]; .id == $id and .status.state == "active"))
+                ' >/dev/null; then
+                echo "All Tuppr Alertmanager silences are active."
+                exit 0
+              fi
+              sleep 4
+            done
+            echo "Tuppr Alertmanager silences did not become active." >&2
+            exit 1
   healthChecks:
     - apiVersion: ceph.rook.io/v1
       kind: CephCluster
