@@ -35,3 +35,22 @@ class AlertEvidenceToolTest(unittest.TestCase):
     def test_rejects_oversized_requests_before_starting_a_process(self):
         with self.assertRaisesRegex(ValueError, "size limit"):
             asyncio.run(evidence.get_alert_evidence({"data": "a" * evidence.MAX_BATCH_BYTES}))
+
+    def test_recheck_refreshes_workload_evidence_when_occurrence_disappears(self):
+        with (patch.object(evidence, "monotonic", side_effect=[0, 0]),
+              patch.object(evidence, "sleep") as wait,
+              patch.object(evidence, "_alert_state", return_value={"status": "not listed"}),
+              patch.object(evidence, "collect_investigation", return_value={"current": True}) as collect):
+            self.assertEqual(evidence.recheck(self.alert), {"current": True})
+        wait.assert_called_once_with(15)
+        collect.assert_called_once_with(self.alert)
+
+    def test_recheck_refreshes_after_timeout_and_does_not_treat_recurrence_as_clear(self):
+        state = {"status": "not listed", "newerOccurrence": {"status": "active"}}
+        with (patch.object(evidence, "monotonic", side_effect=[0, 0, 119, 120]),
+              patch.object(evidence, "sleep") as wait,
+              patch.object(evidence, "_alert_state", return_value=state),
+              patch.object(evidence, "collect_investigation") as collect):
+            evidence.recheck(self.alert)
+        self.assertEqual([call.args for call in wait.call_args_list], [(15,), (1,)])
+        collect.assert_called_once_with(self.alert)
