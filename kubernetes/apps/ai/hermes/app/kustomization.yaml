@@ -15,6 +15,7 @@ configMapGenerator:
       - alertmanager-triage.md=./skills/alertmanager-triage/SKILL.md
       - arr-queue-repair.md=./skills/arr-queue-repair/SKILL.md
       - ./skills/alertmanager-triage/references/flux.md
+      - ./skills/alertmanager-triage/references/troubleshooting.md
       - ./skills/alertmanager-triage/references/workload.md
     name: hermes-scripts
   - files:
@@ -23,6 +24,7 @@ configMapGenerator:
       - ./src/alert_evidence_mcp.py
       - ./src/alertmanager_evidence.py
       - ./src/alertmanager_investigation.py
+      - ./src/alertmanager_ceph.py
       - ./src/alertmanager_logs.py
       - ./src/alertmanager_metrics.py
       - ./src/arr_alert_evidence.py

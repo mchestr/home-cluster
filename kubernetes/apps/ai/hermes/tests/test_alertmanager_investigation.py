@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "src"))
 import alertmanager_investigation as investigation
+import alertmanager_ceph as ceph
 
 
 ALERT = {"labels": {"alertname": "FrigateMQTTUnreachable", "app": "frigate"},
@@ -111,3 +112,28 @@ class InvestigationTest(unittest.TestCase):
             result = investigation.collect_investigation(alert)
         self.assertEqual(result["mqttBroker"]["endpoints"], {"error": "HTTP 403"})
         self.assertIn("pods", result["mqttBroker"])
+
+    def test_cluster_wide_monitor_alert_queries_quorum_and_does_not_guess_a_pod(self):
+        alert = {**ALERT, "labels": {"alertname": "CephMonDown", "cluster": "rook-ceph"}}
+        series = [{"metric": {"ceph_daemon": daemon, "pod": "manager-scrape-target"}, "value": [1, value]}
+                  for daemon, value in (("mon.a", "1"), ("mon.b", "1"), ("mon.c", "0"), ("mon.c", "1"))]
+        response = {"status": "success", "data": {"resultType": "vector", "result": series}}
+        pods = {"items": [{"metadata": {"name": "rook-ceph-mon-c-123", "namespace": "rook-ceph",
+                                        "labels": {"app": "rook-ceph-mon", "ceph_daemon_id": "c"}},
+                           "spec": {"nodeName": "m0"}, "status": {"phase": "Running"}}]}
+        health = ceph.EvidenceUnavailable("HTTP 503")
+        upgrade = {"status": {"phase": "Upgrading", "currentNodes": ["m0"]}}
+        with (patch.object(ceph, "_get_json", return_value=response) as query,
+              patch.object(ceph, "_kubernetes_get", side_effect=[pods, health, upgrade])):
+            result = investigation.collect_investigation(alert)
+        self.logs.assert_not_called()
+        self.kube.assert_not_called()
+        self.assertEqual(result["talosUpgrade"]["currentNodes"], ["m0"])
+        monitors = result["cephMonitors"]
+        self.assertEqual(monitors["cephCluster"], {"error": "HTTP 503"})
+        self.assertEqual(monitors["monitorPods"]["pods"][0]["node"], "m0")
+        self.assertEqual(monitors["quorumAtAlertStart"]["members"],
+                         {"mon.a": "in", "mon.b": "in", "mon.c": "exporters disagree"})
+        self.assertEqual(query.call_count, 2)
+        self.assertEqual(parse_qs(urlsplit(query.call_args_list[0].args[1]).query)["time"], [alert["startsAt"]])
+        self.assertNotIn("manager-scrape-target", json.dumps(result))

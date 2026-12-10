@@ -345,6 +345,8 @@ def _resource_evidence(target, resource=None):
     metadata = _object(resource.get("metadata"))
     status = _object(resource.get("status"))
     result["status"] = _status_summary(status)
+    if kind == "Pod" and _name(node := _object(resource.get("spec")).get("nodeName")):
+        result["node"] = node
     if kind == "Deployment":
         observed = status.get("observedGeneration")
         current = type(observed) is int and observed > 0 and observed == metadata.get("generation")

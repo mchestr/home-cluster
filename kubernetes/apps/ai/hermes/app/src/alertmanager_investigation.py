@@ -4,6 +4,7 @@ import http.client
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+from alertmanager_ceph import MONITOR_ALERTS, collect_ceph_monitors, collect_talos_upgrade
 from alertmanager_evidence import (
     EvidenceUnavailable, FINGERPRINT, IDENTIFIER, TIMEOUT, _get_json, _kubernetes_get, _name, _object, _timestamp,
     _valid, collect_kubernetes,
@@ -157,6 +158,13 @@ def collect_investigation(alert, *, arr_revisions=None):
             "arrReview": collect_arr_review(labels, alert["startsAt"], state, arr_revisions),
         }
 
+    if labels.get("alertname") in MONITOR_ALERTS and labels.get("cluster") in (None, "rook-ceph"):
+        return {
+            "alertmanager": state,
+            "cephMonitors": collect_ceph_monitors(alert),
+            "talosUpgrade": collect_talos_upgrade(),
+        }
+
     logs = collect_logs(alert)
     kube = collect_kubernetes(alert, logs["sources"])
     result = {"alertmanager": state, "logs": logs, "kubernetes": kube}
@@ -167,4 +175,6 @@ def collect_investigation(alert, *, arr_revisions=None):
         result["ruleEvaluation"] = collect_metrics(alert)
     if labels.get("app") and MQTT_CLIENTS.get(labels.get("alertname")) == labels["app"]:
         result["mqttBroker"] = _broker(alert)
+    if labels.get("node") or any(resource.get("node") for resource in kube["resources"]):
+        result["talosUpgrade"] = collect_talos_upgrade()
     return result

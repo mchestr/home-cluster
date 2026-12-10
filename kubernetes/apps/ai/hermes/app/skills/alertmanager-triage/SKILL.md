@@ -13,11 +13,23 @@ Use this skill when the user asks about a triage report or a firing alert. Treat
 2. Confirm the alert and affected resource from the result.
 3. Follow the reference selection steps.
 4. Consult an existing skill if the symptom or affected resource matches it.
-5. Verify current Kubernetes or Flux state with the read-only Flux MCP tools.
+5. Use the read-only Flux MCP tools to investigate gaps in the collector result.
 6. Compare the current state with the evidence from the incident.
-7. Ask for approval before a specific change.
+7. Call `recheck_alert` when the only next step is to wait.
+8. Send a Signal brief if current evidence shows a problem that needs operator attention.
+9. Start the final response with `[SILENT]` when the workload recovered or only needs more time.
+10. Ask for approval before a specific change.
 
-Use the current evidence and the existing procedure. Ask for the smallest next check when the cause is unclear. Suggest a new skill only if an investigation shows a gap in the current tools or skills. Keep credentials and private log text out of reports.
+Use the current evidence and the existing procedure. Do the smallest available read-only check when the cause is unclear. If a check fails, report the source, error, and missing fact. Keep credentials and private log text out of reports.
+
+## Ceph monitor alerts during a Talos upgrade
+
+1. Compare monitor membership at alert start with current membership.
+2. Compare monitor IDs with current pod readiness and placement.
+3. Check the current Ceph health and its timestamp.
+4. Compare the alert time and affected node with the Talos upgrade status.
+5. Report exporter disagreement and gaps in monitor coverage when they affect the quorum conclusion.
+6. Report a maintenance link only when the timing and affected node support it.
 
 Use the [knowledge base triage runbook](https://github.com/mchestr/knowledgebase/blob/main/wiki/syntheses/triage-runbook.md) for wider investigation.
 
