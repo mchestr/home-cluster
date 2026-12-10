@@ -159,20 +159,17 @@ def dispatch_signal():
     if pending is None:
         return
     incident, alert_json, brief, uncertain = pending
-    followups.begin_signal(followups.DATABASE, incident, time())
-    try:
-        collector = Path(__file__).with_name("alert_evidence_mcp.py")
-        state = subprocess.run(
-            [sys.executable, str(collector), "--alert-state"], input=alert_json, text=True, capture_output=True,
-            timeout=7, check=True,
-        )
-        status = json.loads(state.stdout)
-        secret = WEBHOOK_KEY.read_bytes().strip()
-    except (OSError, ValueError, subprocess.SubprocessError):
-        followups.signal_rejected(followups.DATABASE, incident, uncertain)
-        raise
+    collector = Path(__file__).with_name("alert_evidence_mcp.py")
+    state = subprocess.run(
+        [sys.executable, str(collector), "--alert-state"], input=alert_json, text=True, capture_output=True,
+        timeout=7, check=True,
+    )
+    status = json.loads(state.stdout)
     if "newerOccurrence" in status:
         followups.complete_signal(followups.DATABASE, incident, "superseded")
+        return
+    secret = WEBHOOK_KEY.read_bytes().strip()
+    if not followups.begin_signal(followups.DATABASE, incident, time()):
         return
     if uncertain:
         brief += "\nSignal delivery retry. You may have received this brief."
