@@ -125,6 +125,7 @@ if [ ! -s "$DATA/config.yaml" ]; then
 fi
 # The two local webhook routes and the receiver share a private key across restarts.
 install -d -m 700 "$DATA/alertmanager-webhook" "$DATA/alertmanager-inbox" "$DATA/arr-repair" "$DATA/scripts"
+"${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" /scripts/export_webhook_receipts.py
 keyfile=$DATA/alertmanager-webhook/key
 if [[ ! -s $keyfile ]]; then
   (umask 077; "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" -c 'import secrets; print(secrets.token_hex(32))' > "$keyfile.tmp")

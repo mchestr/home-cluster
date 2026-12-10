@@ -20,10 +20,14 @@ from arr_alert_evidence import queue_alert_app, review_revisions
 MAX_BODY_BYTES = 1024 * 1024
 REQUEST_SECONDS = 15
 WEBHOOK_KEY = Path("/run/hermes-webhook/key")
-# Keep confirmed parts of interrupted groups so a retry can advance past a rate limit.
-# Hermes owns the durable receipts. A restart only causes duplicate requests.
-partial_deliveries = OrderedDict()
-MAX_PARTIAL_DELIVERIES = 16384
+# Restore admissions made before this pod started, including under older route prompts.
+confirmed_deliveries = OrderedDict()
+MAX_CONFIRMED_DELIVERIES = 16384
+
+
+def restore_receipts(path):
+    for route, incident, digest in reversed(json.loads(path.read_text())):
+        confirmed_deliveries[(route, incident, digest)] = None
 
 
 def deliveries(payload):
@@ -64,24 +68,19 @@ def deliver(route, delivery, secret):
 
 
 def forward(payload):
-    group = []
     secret = None
     for route, delivery in deliveries(payload):
         # The native receipt also checks the original body. Keep different bodies distinct here.
-        key = (route, delivery["incident"], hashlib.sha256(delivery["alert_json"].encode()).digest())
-        group.append(key)
-        if key in partial_deliveries:
-            partial_deliveries.move_to_end(key)
+        key = (route, delivery["incident"], hashlib.sha256(delivery["alert_json"].encode()).hexdigest())
+        if key in confirmed_deliveries:
+            confirmed_deliveries.move_to_end(key)
             continue
         if secret is None:
             secret = WEBHOOK_KEY.read_bytes().strip()
         deliver(route, delivery, secret)
-        partial_deliveries[key] = None
-        if len(partial_deliveries) > MAX_PARTIAL_DELIVERIES:
-            partial_deliveries.popitem(last=False)
-
-    for key in group:
-        partial_deliveries.pop(key, None)
+        confirmed_deliveries[key] = None
+        if len(confirmed_deliveries) > MAX_CONFIRMED_DELIVERIES:
+            confirmed_deliveries.popitem(last=False)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -150,6 +149,7 @@ class Receiver(HTTPServer):
 
 
 if __name__ == "__main__":
+    restore_receipts(WEBHOOK_KEY.with_name("receipts.json"))
     signal.signal(signal.SIGALRM, request_deadline)
     with Receiver(("0.0.0.0", 9088), Handler) as server:
         server.serve_forever()
