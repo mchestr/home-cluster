@@ -1,14 +1,19 @@
 """Store a bounded series of follow-up investigations per alert occurrence."""
 
 import hashlib
+import json
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
+
+from alertmanager_evidence import _instant
 
 
 DATABASE = Path("/opt/data/alertmanager-followups/followups.db")
 INTERVAL = 300
 MAX_FOLLOWUPS = 3
+# The normal counter advances once after its final follow-up.
+LEGACY_REFRESH = MAX_FOLLOWUPS + 2
 MAX_AGE = 1800
 RETRY_INTERVAL = 15
 SIGNAL_RETRY_INTERVAL = 30
@@ -17,6 +22,7 @@ SIGNAL_RETRY_INTERVAL = 30
 @contextmanager
 def _store(path):
     with closing(sqlite3.connect(path, timeout=1)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS followups (
                 incident TEXT PRIMARY KEY,
@@ -45,13 +51,55 @@ def _store(path):
                 uncertain INTEGER NOT NULL DEFAULT 0
             )
         """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS latest_occurrences (
+                fingerprint TEXT PRIMARY KEY,
+                starts_at TEXT NOT NULL
+            )
+        """)
         yield connection
 
 
-def schedule(path, incident, alert_json, now):
+def _is_superseded(store, alert):
+    latest = store.execute("SELECT starts_at FROM latest_occurrences WHERE fingerprint = ?",
+                           (alert["fingerprint"],)).fetchone()
+    return latest is not None and _instant(alert["startsAt"]) < _instant(latest[0])
+
+
+def schedule(path, incident, alert_json, now, *, track=True):
+    alert = json.loads(alert_json)
+    fingerprint = alert["fingerprint"]
+    started = _instant(alert["startsAt"])
     with _store(path) as store:
-        store.execute("INSERT OR IGNORE INTO followups(incident, alert_json, due, expires) VALUES (?, ?, ?, ?)",
-                      (incident, alert_json, now + INTERVAL, now + MAX_AGE))
+        if _is_superseded(store, alert):
+            return False
+        store.execute("""
+            INSERT INTO latest_occurrences(fingerprint, starts_at) VALUES (?, ?)
+            ON CONFLICT(fingerprint) DO UPDATE SET starts_at = excluded.starts_at
+        """, (fingerprint, alert["startsAt"]))
+        older = store.execute("""
+            SELECT incident, alert_json FROM followups
+            WHERE alert_json IS NOT NULL AND json_extract(alert_json, '$.fingerprint') = ?
+            UNION SELECT incident, alert_json FROM signal_briefs WHERE json_extract(alert_json, '$.fingerprint') = ?
+        """, (fingerprint, fingerprint))
+        retired = [(previous,) for previous, snapshot in older if _instant(json.loads(snapshot)["startsAt"]) < started]
+        store.executemany("UPDATE followups SET outcome = 'superseded', alert_json = NULL WHERE incident = ?", retired)
+        store.executemany("DELETE FROM signal_briefs WHERE incident = ?", retired)
+        if track:
+            store.execute("INSERT OR IGNORE INTO followups(incident, alert_json, due, expires) VALUES (?, ?, ?, ?)",
+                          (incident, alert_json, now + INTERVAL, now + MAX_AGE))
+    return True
+
+
+def refresh_legacy(path, incident, alert_json, now):
+    with _store(path) as store:
+        if _is_superseded(store, json.loads(alert_json)):
+            return False
+        changed = store.execute("""
+            UPDATE followups SET alert_json = ?, due = ?, expires = ?, attempt = ?
+            WHERE incident = ? AND outcome IS NULL AND attempt < ?
+        """, (alert_json, now, now + MAX_AGE, LEGACY_REFRESH, incident, LEGACY_REFRESH)).rowcount
+    return changed == 1
 
 
 def due_followup(path, now):
@@ -98,6 +146,8 @@ def finish(path, incident, outcome):
 
 def queue_signal(path, incident, alert_json, brief, now):
     with _store(path) as store:
+        if _is_superseded(store, json.loads(alert_json)):
+            return False
         changed = store.execute("""
             UPDATE followups SET outcome = 'pending'
             WHERE incident = ? AND outcome IS NULL
@@ -124,9 +174,16 @@ def due_signal(path, now):
 def begin_signal(path, incident, now):
     # Preserve ambiguous attempts across restarts. A retry carries a visible note.
     with _store(path) as store:
-        changed = store.execute("UPDATE signal_briefs SET due = ?, uncertain = 1 WHERE incident = ?",
-                                (now + SIGNAL_RETRY_INTERVAL, incident)).rowcount
+        changed = store.execute("""
+            UPDATE signal_briefs SET due = ?, uncertain = 1 WHERE incident = ? AND expires > ?
+        """, (now + SIGNAL_RETRY_INTERVAL, incident, now)).rowcount
     return changed == 1
+
+
+def defer_signal(path, incident, now):
+    with _store(path) as store:
+        store.execute("UPDATE signal_briefs SET due = ? WHERE incident = ?",
+                      (now + SIGNAL_RETRY_INTERVAL, incident))
 
 
 def signal_rejected(path, incident, uncertain):

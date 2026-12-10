@@ -26,6 +26,7 @@ from arr_alert_evidence import queue_alert_app, review_revisions
 
 MAX_BODY_BYTES = 1024 * 1024
 REQUEST_SECONDS = 15
+SIGNAL_CONFIRMATION_SECONDS = 45
 WEBHOOK_KEY = Path("/run/hermes-webhook/key")
 # Restore admissions made before this pod started, including under older route prompts.
 completed_receipts = set()
@@ -68,7 +69,7 @@ def deliveries(payload):
 
 
 @contextmanager
-def _signed_post(route, delivery, secret, delivery_id):
+def _signed_post(route, delivery, secret, delivery_id, *, timeout=REQUEST_SECONDS):
     body = json.dumps(delivery, sort_keys=True, separators=(",", ":")).encode()
     timestamp = str(int(time()))
     headers = {
@@ -77,7 +78,7 @@ def _signed_post(route, delivery, secret, delivery_id):
         "X-Webhook-Timestamp": timestamp,
         "X-Webhook-Signature-V2": hmac.new(secret, timestamp.encode() + b"." + body, hashlib.sha256).hexdigest(),
     }
-    with closing(http.client.HTTPConnection("127.0.0.1", 8644, timeout=REQUEST_SECONDS)) as connection:
+    with closing(http.client.HTTPConnection("127.0.0.1", 8644, timeout=timeout)) as connection:
         connection.request("POST", "/webhooks/" + route, body=body, headers=headers)
         with connection.getresponse() as response:
             yield response
@@ -116,6 +117,10 @@ def forward(payload):
             partial_deliveries.move_to_end(key)
             continue
         confirmed = key in completed_receipts
+        if route == "alertmanager" and not followups.schedule(
+            followups.DATABASE, delivery["incident"], delivery["alert_json"], time(), track=not confirmed,
+        ):
+            continue
         if confirmed and (route != "arr-queue" or repair_checked):
             continue
         if secret is None:
@@ -123,8 +128,6 @@ def forward(payload):
         if confirmed:
             deliver(route, delivery, secret, repair_check=secrets.token_hex(16))
         else:
-            if route == "alertmanager":
-                followups.schedule(followups.DATABASE, delivery["incident"], delivery["alert_json"], time())
             deliver(route, delivery, secret)
         repair_checked = route == "arr-queue"
         if not confirmed:
@@ -160,13 +163,20 @@ def dispatch_signal():
         return
     incident, alert_json, brief, uncertain = pending
     collector = Path(__file__).with_name("alert_evidence_mcp.py")
-    state = subprocess.run(
-        [sys.executable, str(collector), "--alert-state"], input=alert_json, text=True, capture_output=True,
-        timeout=7, check=True,
-    )
-    status = json.loads(state.stdout)
-    if "newerOccurrence" in status:
+    try:
+        result = subprocess.run(
+            [sys.executable, str(collector), "--alert-state"], input=alert_json, text=True, capture_output=True,
+            timeout=7, check=True,
+        )
+        state = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        followups.defer_signal(followups.DATABASE, incident, time())
+        raise
+    if isinstance(state, dict) and "newerOccurrence" in state:
         followups.complete_signal(followups.DATABASE, incident, "superseded")
+        return
+    if not isinstance(state, dict) or state.get("status") not in ("active", "not listed"):
+        followups.defer_signal(followups.DATABASE, incident, time())
         return
     secret = WEBHOOK_KEY.read_bytes().strip()
     if not followups.begin_signal(followups.DATABASE, incident, time()):
@@ -178,7 +188,7 @@ def dispatch_signal():
     delivery_id = secrets.token_hex(16)
     route = "alertmanager-signal"
     try:
-        with _signed_post(route, {"brief": brief}, secret, delivery_id) as response:
+        with _signed_post(route, {"brief": brief}, secret, delivery_id, timeout=SIGNAL_CONFIRMATION_SECONDS) as response:
             if response.status != HTTPStatus.OK:
                 if response.status in (404, 429, 503):
                     followups.signal_rejected(followups.DATABASE, incident, uncertain)
@@ -192,13 +202,12 @@ def dispatch_signal():
     followups.complete_signal(followups.DATABASE, incident, "delivered")
 
 
-def run_followups():
+def run_dispatch(dispatch):
     while True:
-        for dispatch in (dispatch_followup, dispatch_signal):
-            try:
-                dispatch()
-            except (OSError, ValueError, sqlite3.Error, http.client.HTTPException, subprocess.SubprocessError) as error:
-                logging.warning("Hermes alert dispatch failed (%s)", type(error).__name__)
+        try:
+            dispatch()
+        except (OSError, ValueError, sqlite3.Error, http.client.HTTPException, subprocess.SubprocessError) as error:
+            logging.warning("Hermes alert dispatch failed (%s)", type(error).__name__)
         sleep(5)
 
 
@@ -270,6 +279,7 @@ class Receiver(HTTPServer):
 if __name__ == "__main__":
     restore_receipts(Path("/receipt-snapshot/receipts.json"))
     signal.signal(signal.SIGALRM, request_deadline)
-    Thread(target=run_followups, daemon=True).start()
+    for dispatch in (dispatch_followup, dispatch_signal):
+        Thread(target=run_dispatch, args=(dispatch,), daemon=True).start()
     with Receiver(("0.0.0.0", 9088), Handler) as server:
         server.serve_forever()

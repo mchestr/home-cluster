@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 from alertmanager_ceph import MONITOR_ALERTS, collect_ceph_monitors, collect_talos_upgrade
 from alertmanager_evidence import (
-    EvidenceUnavailable, FINGERPRINT, IDENTIFIER, TIMEOUT, _get_json, _kubernetes_get, _name, _object, _timestamp,
+    EvidenceUnavailable, FINGERPRINT, IDENTIFIER, TIMEOUT, _get_json, _instant, _kubernetes_get, _name, _object,
     _valid, collect_kubernetes,
 )
 from alertmanager_logs import collect_logs
@@ -23,16 +23,6 @@ ENDPOINT_LIMIT = 16
 
 def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def _instant(value):
-    # datetime compares timezone offsets and up to six fractional digits. Preserve
-    # the remaining digits so a new occurrence can never match the previous one.
-    parsed = _timestamp(value)
-    if parsed is None:
-        return None
-    fraction = value[19:].lstrip(".").split("Z")[0].split("+")[0].split("-")[0]
-    return parsed, fraction.ljust(9, "0")[6:]
 
 
 def _reported_state(row):

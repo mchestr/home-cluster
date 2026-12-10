@@ -58,7 +58,7 @@ Hermes uses the Alertmanager triage skill and read-only tools to check the alert
 
 Hermes schedules up to three follow-ups at five-minute intervals for unresolved alerts. The schedule expires after 30 minutes. Verified recovery ends the schedule. A new occurrence replaces older follow-ups for the same alert.
 
-Hermes queues one Signal brief per alert occurrence when the operator needs to act. Hermes retries for up to 30 minutes and stops when Signal confirms delivery. If delivery could have succeeded before a retry, Hermes marks the brief as a possible duplicate. The Signal conversation keeps the brief so replies have context. Git-managed fixes require approval and a pull request.
+Hermes queues one Signal brief per alert occurrence when the operator needs to act. Hermes retries for up to 30 minutes and stops when the Signal adapter reports a successful send. The operator's device can receive the brief later. If a send could have succeeded before a retry, Hermes marks the brief as a possible duplicate. The Signal conversation keeps the brief so replies have context. Git-managed fixes require approval and a pull request.
 
 Hermes grants selected MCP reads through Git. Removing a Git grant takes effect at the next startup. Remove any separate operator grant for the same tool from `command_allowlist` in `/opt/data/config.yaml`. Generic Kubernetes resource reads require approval because they can return Secret values.
 
