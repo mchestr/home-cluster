@@ -10,6 +10,31 @@ spec:
     version: v1.14.7
   policy:
     rebootMode: powercycle
+  silences:
+    - matchers:
+        - name: alertname
+          matchType: "=~"
+          value: "^(CephMonDown|CephOSDDownHigh)$"
+        - name: cluster
+          matchType: "="
+          value: rook-ceph
+      maxDuration: 30m
+    - matchers:
+        - name: alertname
+          matchType: "=~"
+          value: "^CephNodeNetworkPacket(Drops|Errors)$"
+        - name: device
+          matchType: "=~"
+          value: "^enx.*$"
+      maxDuration: 30m
+    - matchers:
+        - name: alertname
+          matchType: "="
+          value: etcdHighNumberOfLeaderChanges
+        - name: namespace
+          matchType: "="
+          value: kube-system
+      maxDuration: 30m
   healthChecks:
     - apiVersion: ceph.rook.io/v1
       kind: CephCluster

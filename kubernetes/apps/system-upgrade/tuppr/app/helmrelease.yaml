@@ -15,3 +15,7 @@ spec:
     monitoring:
       serviceMonitor:
         enabled: true
+    silences:
+      enabled: true
+      alertmanager:
+        address: http://alertmanager-operated.observability.svc.cluster.local:9093
