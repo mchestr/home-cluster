@@ -19,14 +19,6 @@ spec:
           matchType: "="
           value: rook-ceph
       maxDuration: 30m
-    - matchers:
-        - name: alertname
-          matchType: "=~"
-          value: "^CephNodeNetworkPacket(Drops|Errors)$"
-        - name: device
-          matchType: "=~"
-          value: "^enx.*$"
-      maxDuration: 30m
     # TupprTalosUpgradeRecentlyCompleted covers the rest of the etcd lookback.
     - matchers:
         - name: alertname
