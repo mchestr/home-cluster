@@ -23,6 +23,7 @@ configMapGenerator:
       - ./src/alert_webhook.py
       - ./src/alert_evidence_mcp.py
       - ./src/alertmanager_evidence.py
+      - ./src/alertmanager_followups.py
       - ./src/alertmanager_investigation.py
       - ./src/alertmanager_ceph.py
       - ./src/alertmanager_logs.py

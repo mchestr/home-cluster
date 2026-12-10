@@ -1,4 +1,5 @@
 import base64
+import asyncio
 import hashlib
 import hmac
 import importlib.util
@@ -17,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 SRC_DIR = Path(__file__).resolve().parents[1] / "app" / "src"
 sys.path.insert(0, str(SRC_DIR))
 import alertmanager_evidence as evidence
+import alert_evidence_mcp
 
 
 def load_script(name, filename):
@@ -93,6 +95,8 @@ class WebhookReceiverTest(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(receiver.partial_deliveries, clear=True))
         self.enterContext(patch.object(receiver, "completed_receipts", set()))
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(receiver.followups, "DATABASE", Path(directory) / "followups.db"))
 
     def post(self, payload, *, headers=None, path="/alerts", method="POST"):
         raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -181,6 +185,66 @@ class WebhookReceiverTest(unittest.TestCase):
         self.assertEqual(attempts, [attempts[0], attempts[1], attempts[1], attempts[0], attempts[1]])
         self.assertFalse(receiver.partial_deliveries)
         self.assertEqual(len(persisted), 2)
+
+    def test_wait_only_alert_can_escalate_once_after_restart(self):
+        group = {"alerts": [alert()]}
+        _, initial = next(receiver.deliveries(group))
+        normalized = json.loads(initial["alert_json"])
+        clock = Mock(return_value=1000)
+        with (patch.object(receiver, "time", clock), patch.object(receiver, "deliver") as deliver,
+              patch.object(receiver, "WEBHOOK_KEY", **{"read_bytes.return_value": b"key"})):
+            self.assertEqual(self.post(group), 202)
+            deliver.assert_called_once_with("alertmanager", initial, b"key")
+            # The first session stays silent. A fresh receiver claims the later check from disk.
+            restarted = load_script("restarted_receiver", "alertmanager-receiver.py")
+            clock.return_value += receiver.followups.INTERVAL
+            with (patch.object(restarted, "time", clock), patch.object(restarted, "deliver", deliver),
+                  patch.object(restarted, "WEBHOOK_KEY", receiver.WEBHOOK_KEY)):
+                restarted.dispatch_followup()
+            followup = deliver.call_args
+            self.assertEqual(followup.args, ("alertmanager", initial, b"key"))
+            self.assertNotEqual(followup.kwargs["delivery_id"], initial["incident"])
+
+            result = asyncio.run(alert_evidence_mcp.finish_alert(normalized, "actionable"))
+            self.assertTrue(result["allowSignal"])
+            self.assertFalse(asyncio.run(alert_evidence_mcp.finish_alert(normalized, "actionable"))["allowSignal"])
+            clock.return_value += receiver.followups.INTERVAL
+            receiver.dispatch_followup()
+            self.assertEqual(deliver.call_count, 2)
+
+    def test_verified_recovery_cancels_followups_for_the_same_occurrence(self):
+        group = {"alerts": [alert()]}
+        _, initial = next(receiver.deliveries(group))
+        normalized = json.loads(initial["alert_json"])
+        with (patch.object(receiver, "time", return_value=1000), patch.object(receiver, "deliver") as deliver,
+              patch.object(receiver, "WEBHOOK_KEY", **{"read_bytes.return_value": b"key"})):
+            self.assertEqual(self.post(group), 202)
+            self.assertEqual(asyncio.run(alert_evidence_mcp.finish_alert(normalized, "recovered")),
+                             {"recorded": True, "allowSignal": False})
+            self.assertEqual(self.post(group), 202)
+            receiver.time.return_value += receiver.followups.INTERVAL
+            receiver.dispatch_followup()
+            self.assertEqual(deliver.call_count, 2)
+
+    def test_followup_retries_keep_the_same_id_and_stop_after_the_attempt_limit(self):
+        group = {"alerts": [alert()]}
+        clock = Mock(return_value=1000)
+        with (patch.object(receiver, "time", clock), patch.object(receiver, "deliver") as deliver,
+              patch.object(receiver, "WEBHOOK_KEY", **{"read_bytes.return_value": b"key"})):
+            self.assertEqual(self.post(group), 202)
+            clock.return_value += receiver.followups.INTERVAL
+            deliver.side_effect = ConnectionError
+            with self.assertRaises(ConnectionError):
+                receiver.dispatch_followup()
+            failed_id = deliver.call_args.kwargs["delivery_id"]
+            deliver.side_effect = None
+            clock.return_value += receiver.followups.RETRY_INTERVAL
+            receiver.dispatch_followup()
+            self.assertEqual(deliver.call_args.kwargs["delivery_id"], failed_id)
+            for _ in range(receiver.followups.MAX_FOLLOWUPS):
+                clock.return_value += receiver.followups.INTERVAL
+                receiver.dispatch_followup()
+            self.assertEqual(deliver.call_count, receiver.followups.MAX_FOLLOWUPS + 2)
 
     def test_completed_alert_under_old_prompt_survives_restart(self):
         exporter = load_script("exporter", "../bootstrap/export_webhook_receipts.py")

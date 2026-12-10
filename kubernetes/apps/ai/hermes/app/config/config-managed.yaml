@@ -45,9 +45,11 @@ platforms:
             Use targeted read-only checks before reporting a missing workload or asking the operator to check it.
             If the only next step is to wait, call recheck_alert with the same alert object. It waits up to two minutes.
             Use the fresh result to decide if the operator needs to act. Require current health evidence for that decision.
-            Start the final response with [SILENT] for recovery, wait-only cases, or an unconfirmed problem.
-            After [SILENT], record the evidence and follow-up result for the session. Hermes suppresses Signal delivery.
-            Send Signal when current evidence confirms a problem that needs operator attention.
+            When the workload recovered and Alertmanager confirms this occurrence cleared, call finish_alert with outcome "recovered".
+            When current evidence confirms a problem that needs operator attention, call finish_alert with outcome "actionable".
+            Pass the original alert object to finish_alert. Send a Signal brief only when it returns allowSignal true.
+            For every other result, start the final response with [SILENT] and record the evidence in the session.
+            Leave firing or unreadable occurrences open for scheduled follow-ups when the operator has no action to take.
             For Signal, start with AM- and the first eight characters of {incident}. Use at most 70 words.
             Lead with the affected workload, current impact, and action needed.
             For Ceph, use monitor IDs, quorum samples, pod readiness, and cluster health. Report missing or conflicting samples.
@@ -124,13 +126,13 @@ skills:
   write_approval: true
 mcp_servers:
   alert-evidence:
-    # This local server exposes only the read-only evidence collector. Webhooks cannot answer approval prompts.
+    # The local server reads cluster evidence and records the decision for an existing alert.
     trust: full
     command: /opt/hermes/.venv/bin/python
     args: [/opt/data/scripts/alertmanager/alert_evidence_mcp.py]
     timeout: 200
     tools:
-      include: [get_alert_evidence, recheck_alert]
+      include: [get_alert_evidence, recheck_alert, finish_alert]
       resources: false
       prompts: false
   flux-alerts:

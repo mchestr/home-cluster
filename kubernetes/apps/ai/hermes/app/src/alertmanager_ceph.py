@@ -105,7 +105,10 @@ def _talos_upgrade():
         result["phase"] = status["phase"]
     for key in ("currentNodes", "rebootingNodes", "completedNodes", "failedNodes"):
         if isinstance(status.get(key), list):
-            result[key] = [name for name in status[key][:POD_LIMIT] if _name(name)]
+            names = status[key][:POD_LIMIT]
+            if key in ("rebootingNodes", "failedNodes"):
+                names = [_object(entry).get("nodeName") for entry in names]
+            result[key] = [name for name in names if _name(name)]
     if "currentNodes" not in result and _name(status.get("currentNode")):
         result["currentNodes"] = [status["currentNode"]]
     return result

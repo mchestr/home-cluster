@@ -122,13 +122,16 @@ class InvestigationTest(unittest.TestCase):
                                         "labels": {"app": "rook-ceph-mon", "ceph_daemon_id": "c"}},
                            "spec": {"nodeName": "m0"}, "status": {"phase": "Running"}}]}
         health = ceph.EvidenceUnavailable("HTTP 503")
-        upgrade = {"status": {"phase": "Upgrading", "currentNodes": ["m0"]}}
+        upgrade = {"status": {"phase": "Upgrading", "currentNodes": ["m0"],
+                              "rebootingNodes": [{"nodeName": "m0"}], "failedNodes": [{"nodeName": "m1"}]}}
         with (patch.object(ceph, "_get_json", return_value=response) as query,
               patch.object(ceph, "_kubernetes_get", side_effect=[pods, health, upgrade])):
             result = investigation.collect_investigation(alert)
         self.logs.assert_not_called()
         self.kube.assert_not_called()
         self.assertEqual(result["talosUpgrade"]["currentNodes"], ["m0"])
+        self.assertEqual(result["talosUpgrade"]["rebootingNodes"], ["m0"])
+        self.assertEqual(result["talosUpgrade"]["failedNodes"], ["m1"])
         monitors = result["cephMonitors"]
         self.assertEqual(monitors["cephCluster"], {"error": "HTTP 503"})
         self.assertEqual(monitors["monitorPods"]["pods"][0]["node"], "m0")
