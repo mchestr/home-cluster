@@ -1,0 +1,29 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tuppr-silence-check
+  namespace: system-upgrade
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tuppr-silence-check
+rules:
+  - apiGroups: [tuppr.home-operations.com]
+    resources: [talosupgrades]
+    resourceNames: [talos]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tuppr-silence-check
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tuppr-silence-check
+subjects:
+  - kind: ServiceAccount
+    name: tuppr-silence-check
+    namespace: system-upgrade
