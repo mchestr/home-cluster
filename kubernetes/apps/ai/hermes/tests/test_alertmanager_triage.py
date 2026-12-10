@@ -91,7 +91,8 @@ class AlertEvidenceTest(unittest.TestCase):
 
 class WebhookReceiverTest(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(receiver.confirmed_deliveries, clear=True))
+        self.enterContext(patch.dict(receiver.partial_deliveries, clear=True))
+        self.enterContext(patch.object(receiver, "completed_receipts", set()))
 
     def post(self, payload, *, headers=None, path="/alerts", method="POST"):
         raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -177,8 +178,8 @@ class WebhookReceiverTest(unittest.TestCase):
                 self.assertEqual(self.post(group), 503)
             self.assertEqual(self.post(group), 202)
             self.assertEqual(self.post(group), 202)
-        self.assertEqual(attempts[1:], [attempts[1]] * 2)
-        self.assertEqual(len(attempts), 3)
+        self.assertEqual(attempts, [attempts[0], attempts[1], attempts[1], attempts[0], attempts[1]])
+        self.assertFalse(receiver.partial_deliveries)
         self.assertEqual(len(persisted), 2)
 
     def test_completed_alert_under_old_prompt_survives_restart(self):
@@ -221,6 +222,20 @@ class WebhookReceiverTest(unittest.TestCase):
                 self.assertEqual(self.post(group), 202)
                 self.assertFalse(deliver.call_args.kwargs)
 
+    def test_partial_group_eviction_preserves_restored_receipt(self):
+        completed = {"alerts": [alert()]}
+        route, message = next(receiver.deliveries(completed))
+        digest = hashlib.sha256(message["alert_json"].encode()).hexdigest()
+        receiver.completed_receipts.add((route, message["incident"], digest))
+        with (patch.object(receiver, "MAX_CONFIRMED_DELIVERIES", 1),
+              patch.object(receiver, "WEBHOOK_KEY", **{"read_bytes.return_value": b"key"}),
+              patch.object(receiver, "deliver", side_effect=[None, None, ConnectionError]) as deliver):
+            with self.assertLogs(level="WARNING"):
+                self.assertEqual(self.post({"alerts": [alert(2), alert(3), alert(4)]}), 503)
+            self.assertEqual(len(receiver.partial_deliveries), 1)
+            self.assertEqual(self.post(completed), 202)
+            self.assertEqual(deliver.call_count, 3)
+
     def test_unavailable_snapshot_falls_back_to_native_admission(self):
         exporter = load_script("exporter", "../bootstrap/export_webhook_receipts.py")
         with TemporaryDirectory() as directory, self.assertLogs(level="WARNING"):
@@ -234,7 +249,7 @@ class WebhookReceiverTest(unittest.TestCase):
             self.assertEqual(json.loads(snapshot.read_text()), [])
             snapshot.write_text(json.dumps([None, ["arr-queue", "a"*32, "b"*64]]))
             receiver.restore_receipts(snapshot)
-            self.assertFalse(receiver.confirmed_deliveries)
+            self.assertFalse(receiver.completed_receipts)
 
     def test_cached_repair_requires_a_fresh_confirmation(self):
         message = next(receiver.deliveries({"alerts": [arr_alert()]}))[1]
@@ -272,7 +287,6 @@ class WebhookReceiverTest(unittest.TestCase):
                 response.__exit__ = Mock(return_value=False)
                 response.read.return_value = json.dumps(receipt).encode()
                 connect.return_value.getresponse.return_value = response
-                receiver.confirmed_deliveries.clear()
                 self.assertEqual(self.post({"alerts": [alert()]}), expected)
                 connect.assert_called_once_with("127.0.0.1", 8644, timeout=receiver.REQUEST_SECONDS)
                 request = connect.return_value.request.call_args
