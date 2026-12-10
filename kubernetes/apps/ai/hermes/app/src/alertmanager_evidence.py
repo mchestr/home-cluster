@@ -140,6 +140,15 @@ def _timestamp(value):
     return None
 
 
+def _instant(value):
+    # Keep nanosecond precision when comparing occurrences with different UTC offsets.
+    parsed = _timestamp(value)
+    if parsed is None:
+        return None
+    fraction = value[19:].lstrip(".").split("Z")[0].split("+")[0].split("-")[0]
+    return parsed, fraction.ljust(9, "0")[6:]
+
+
 BATCH_ID = re.compile(r"[a-f0-9]{32}")
 BATCH_SIZE = 6
 MAX_BATCH_BYTES = 64 * 1024

@@ -67,7 +67,7 @@ async def recheck_alert(alert: dict) -> dict:
     return await _run_collector("--recheck", alert, 190)
 
 
-async def finish_alert(alert: dict, outcome: str, brief: str = "") -> dict:
+async def finish_alert(alert: dict, outcome: str, brief: str | None = None) -> dict:
     """Close a recovered alert or queue one Signal brief for a confirmed actionable alert."""
     body = json.dumps([alert])
     if len(body.encode()) > MAX_BATCH_BYTES:
@@ -77,15 +77,21 @@ async def finish_alert(alert: dict, outcome: str, brief: str = "") -> dict:
     if outcome == "recovered":
         recorded = await asyncio.to_thread(followups.finish, followups.DATABASE, incident, "recovered")
         return {"recorded": recorded, "queued": False}
-    if outcome != "actionable" or not brief.strip() or len(brief) > 1000 or len(brief.split()) > 69:
+    if outcome != "actionable":
+        raise ValueError("Unknown alert outcome")
+    alert_json = json.dumps(alert, sort_keys=True, separators=(",", ":"))
+    if brief is None:
+        # Already admitted turns can still carry the prompt from before Signal queueing.
+        recorded = await asyncio.to_thread(followups.refresh_legacy, followups.DATABASE, incident, alert_json, time())
+        return {"recorded": recorded, "queued": False, "allowSignal": False}
+    if not brief.strip() or len(brief) > 1000 or len(brief.split()) > 69:
         raise ValueError("An actionable alert requires a brief of up to 69 words")
     state = await _run_collector("--alert-state", alert, TIMEOUT + 3)
     if "newerOccurrence" in state:
         await asyncio.to_thread(followups.finish, followups.DATABASE, incident, "superseded")
         return {"recorded": False, "queued": False, "reason": "newer alert occurrence"}
     queued = await asyncio.to_thread(
-        followups.queue_signal, followups.DATABASE, incident, json.dumps(alert, sort_keys=True, separators=(",", ":")),
-        f"AM-{incident[:8]} {' '.join(brief.split())}", time(),
+        followups.queue_signal, followups.DATABASE, incident, alert_json, f"AM-{incident[:8]} {' '.join(brief.split())}", time(),
     )
     return {"recorded": queued, "queued": queued}
 
