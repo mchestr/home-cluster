@@ -5,7 +5,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic, sleep, time
 
 import alertmanager_followups as followups
 from alertmanager_evidence import MAX_BATCH_BYTES, TIMEOUT, decode_batch, incident_id
@@ -67,14 +67,27 @@ async def recheck_alert(alert: dict) -> dict:
     return await _run_collector("--recheck", alert, 190)
 
 
-async def finish_alert(alert: dict, outcome: str) -> dict:
-    """Close follow-ups for verified recovery or claim the one Signal brief for an actionable alert."""
+async def finish_alert(alert: dict, outcome: str, brief: str = "") -> dict:
+    """Close a recovered alert or queue one Signal brief for a confirmed actionable alert."""
     body = json.dumps([alert])
     if len(body.encode()) > MAX_BATCH_BYTES:
         raise ValueError("Alert exceeds the collector size limit")
     alert, = decode_batch(body)
-    recorded = await asyncio.to_thread(followups.finish, followups.DATABASE, incident_id(alert), outcome)
-    return {"recorded": recorded, "allowSignal": recorded and outcome == "actionable"}
+    incident = incident_id(alert)
+    if outcome == "recovered":
+        recorded = await asyncio.to_thread(followups.finish, followups.DATABASE, incident, "recovered")
+        return {"recorded": recorded, "queued": False}
+    if outcome != "actionable" or not brief.strip() or len(brief) > 1000 or len(brief.split()) > 69:
+        raise ValueError("An actionable alert requires a brief of up to 69 words")
+    state = await _run_collector("--alert-state", alert, TIMEOUT + 3)
+    if "newerOccurrence" in state:
+        await asyncio.to_thread(followups.finish, followups.DATABASE, incident, "superseded")
+        return {"recorded": False, "queued": False, "reason": "newer alert occurrence"}
+    queued = await asyncio.to_thread(
+        followups.queue_signal, followups.DATABASE, incident, json.dumps(alert, sort_keys=True, separators=(",", ":")),
+        f"AM-{incident[:8]} {' '.join(brief.split())}", time(),
+    )
+    return {"recorded": queued, "queued": queued}
 
 
 if __name__ == "__main__":
@@ -82,6 +95,9 @@ if __name__ == "__main__":
         print(json.dumps(collect(*json.load(sys.stdin))))
     elif sys.argv[1:] == ["--recheck"]:
         print(json.dumps(recheck(json.load(sys.stdin))))
+    elif sys.argv[1:] == ["--alert-state"]:
+        alert, = decode_batch(json.dumps([json.load(sys.stdin)]))
+        print(json.dumps(_alert_state(alert)))
     else:
         from mcp.server.mcpserver import MCPServer
         from mcp.types import ToolAnnotations

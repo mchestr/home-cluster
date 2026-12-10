@@ -17,10 +17,9 @@ Use this skill when the user asks about a triage report or a firing alert. Treat
 6. Compare the current state with the evidence from the incident.
 7. Call `recheck_alert` when the only next step is to wait.
 8. Call `finish_alert` with outcome `recovered` when the workload recovers and the alert clears.
-9. Call `finish_alert` with outcome `actionable` when current evidence shows a problem that needs operator attention.
-10. Send a Signal brief only when `finish_alert` returns `allowSignal: true`.
-11. Start the final response with `[SILENT]` in all other cases.
-12. Ask for approval before a specific change.
+9. Call `finish_alert` with outcome `actionable` and a brief when current evidence shows a problem that needs operator attention.
+10. Record the outcome in the session report.
+11. Ask for approval before a specific change.
 
 Use the current evidence and the existing procedure. Do the smallest available read-only check when the cause is unclear. If a check fails, report the source, error, and missing fact. Keep credentials and private log text out of reports.
 

@@ -11,6 +11,7 @@ INTERVAL = 300
 MAX_FOLLOWUPS = 3
 MAX_AGE = 1800
 RETRY_INTERVAL = 15
+SIGNAL_RETRY_INTERVAL = 30
 
 
 @contextmanager
@@ -24,6 +25,24 @@ def _store(path):
                 expires REAL NOT NULL,
                 attempt INTEGER NOT NULL DEFAULT 1,
                 outcome TEXT
+            )
+        """)
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS followups_due
+            ON followups(due) WHERE alert_json IS NOT NULL
+        """)
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS followups_expires
+            ON followups(expires) WHERE alert_json IS NOT NULL
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS signal_briefs (
+                incident TEXT PRIMARY KEY,
+                alert_json TEXT NOT NULL,
+                brief TEXT NOT NULL,
+                due REAL NOT NULL,
+                expires REAL NOT NULL,
+                uncertain INTEGER NOT NULL DEFAULT 0
             )
         """)
         yield connection
@@ -63,7 +82,7 @@ def advance(path, incident, attempt, now, *, accepted):
 
 
 def finish(path, incident, outcome):
-    if outcome not in ("recovered", "actionable"):
+    if outcome not in ("recovered", "superseded"):
         raise ValueError("Unknown alert outcome")
     with _store(path) as store:
         changed = store.execute("""
@@ -71,3 +90,47 @@ def finish(path, incident, outcome):
             WHERE incident = ? AND outcome IS NULL
         """, (outcome, incident)).rowcount
     return changed == 1
+
+
+def queue_signal(path, incident, alert_json, brief, now):
+    with _store(path) as store:
+        changed = store.execute("""
+            UPDATE followups SET outcome = 'pending', alert_json = NULL
+            WHERE incident = ? AND outcome IS NULL
+        """, (incident,)).rowcount
+        if changed:
+            store.execute("INSERT INTO signal_briefs(incident, alert_json, brief, due, expires) VALUES (?, ?, ?, ?, ?)",
+                          (incident, alert_json, brief, now, now + MAX_AGE))
+    return changed == 1
+
+
+def due_signal(path, now):
+    with _store(path) as store:
+        store.execute("""
+            UPDATE followups SET outcome = 'expired'
+            WHERE incident IN (SELECT incident FROM signal_briefs WHERE expires <= ?)
+        """, (now,))
+        store.execute("DELETE FROM signal_briefs WHERE expires <= ?", (now,))
+        return store.execute("""
+            SELECT incident, alert_json, brief, uncertain FROM signal_briefs
+            WHERE due <= ? ORDER BY due, incident LIMIT 1
+        """, (now,)).fetchone()
+
+
+def begin_signal(path, incident, now):
+    # Preserve ambiguous attempts across restarts. A retry carries a visible note.
+    with _store(path) as store:
+        store.execute("UPDATE signal_briefs SET due = ?, uncertain = 1 WHERE incident = ?",
+                      (now + SIGNAL_RETRY_INTERVAL, incident))
+
+
+def signal_rejected(path, incident, uncertain):
+    with _store(path) as store:
+        store.execute("UPDATE signal_briefs SET uncertain = ? WHERE incident = ?", (uncertain, incident))
+
+
+def complete_signal(path, incident, outcome):
+    with _store(path) as store:
+        store.execute("UPDATE followups SET outcome = ? WHERE incident = ? AND outcome = 'pending'",
+                      (outcome, incident))
+        store.execute("DELETE FROM signal_briefs WHERE incident = ?", (incident,))
