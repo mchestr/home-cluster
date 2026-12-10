@@ -60,6 +60,26 @@ spec:
             - name: alertname
               value: CephNodeInconsistentMTU
               isRegex: false
+      - apiVersion: monitoring.giantswarm.io/v1alpha1
+        kind: Silence
+        metadata:
+          name: ceph-node-packet-drop
+          namespace: observability
+        spec:
+          matchers:
+            - name: alertname
+              value: CephNodeNetworkPacketDrops
+              isRegex: false
+      - apiVersion: monitoring.giantswarm.io/v1alpha1
+        kind: Silence
+        metadata:
+          name: ceph-node-packet-error
+          namespace: observability
+        spec:
+          matchers:
+            - name: alertname
+              value: CephNodeNetworkPacketErrors
+              isRegex: false
       # Waitlist's browser pods come and go by design: waitlist-control starts, reaps and replaces them, and a
       # full quota just means the fleet is at its limit. Waitlist's admin page shows what needs attention.
       - apiVersion: monitoring.giantswarm.io/v1alpha1
