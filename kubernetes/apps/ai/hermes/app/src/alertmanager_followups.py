@@ -74,11 +74,13 @@ def advance(path, incident, attempt, now, *, accepted):
             store.execute("""
                 UPDATE followups SET attempt = attempt + 1, due = ?,
                     alert_json = CASE WHEN attempt >= ? THEN NULL ELSE alert_json END
-                WHERE incident = ? AND attempt = ? AND outcome IS NULL
+                WHERE incident = ? AND attempt = ? AND (outcome IS NULL OR outcome = 'pending')
             """, (now + INTERVAL, MAX_FOLLOWUPS, incident, attempt))
         else:
-            store.execute("UPDATE followups SET due = ? WHERE incident = ? AND attempt = ? AND outcome IS NULL",
-                          (now + RETRY_INTERVAL, incident, attempt))
+            store.execute("""
+                UPDATE followups SET due = ?
+                WHERE incident = ? AND attempt = ? AND (outcome IS NULL OR outcome = 'pending')
+            """, (now + RETRY_INTERVAL, incident, attempt))
 
 
 def finish(path, incident, outcome):
@@ -87,15 +89,17 @@ def finish(path, incident, outcome):
     with _store(path) as store:
         changed = store.execute("""
             UPDATE followups SET outcome = ?, alert_json = NULL
-            WHERE incident = ? AND outcome IS NULL
+            WHERE incident = ? AND (outcome IS NULL OR outcome = 'pending')
         """, (outcome, incident)).rowcount
+        if changed:
+            store.execute("DELETE FROM signal_briefs WHERE incident = ?", (incident,))
     return changed == 1
 
 
 def queue_signal(path, incident, alert_json, brief, now):
     with _store(path) as store:
         changed = store.execute("""
-            UPDATE followups SET outcome = 'pending', alert_json = NULL
+            UPDATE followups SET outcome = 'pending'
             WHERE incident = ? AND outcome IS NULL
         """, (incident,)).rowcount
         if changed:
@@ -107,7 +111,7 @@ def queue_signal(path, incident, alert_json, brief, now):
 def due_signal(path, now):
     with _store(path) as store:
         store.execute("""
-            UPDATE followups SET outcome = 'expired'
+            UPDATE followups SET outcome = 'expired', alert_json = NULL
             WHERE incident IN (SELECT incident FROM signal_briefs WHERE expires <= ?)
         """, (now,))
         store.execute("DELETE FROM signal_briefs WHERE expires <= ?", (now,))
@@ -120,8 +124,9 @@ def due_signal(path, now):
 def begin_signal(path, incident, now):
     # Preserve ambiguous attempts across restarts. A retry carries a visible note.
     with _store(path) as store:
-        store.execute("UPDATE signal_briefs SET due = ?, uncertain = 1 WHERE incident = ?",
-                      (now + SIGNAL_RETRY_INTERVAL, incident))
+        changed = store.execute("UPDATE signal_briefs SET due = ?, uncertain = 1 WHERE incident = ?",
+                                (now + SIGNAL_RETRY_INTERVAL, incident)).rowcount
+    return changed == 1
 
 
 def signal_rejected(path, incident, uncertain):
@@ -131,6 +136,6 @@ def signal_rejected(path, incident, uncertain):
 
 def complete_signal(path, incident, outcome):
     with _store(path) as store:
-        store.execute("UPDATE followups SET outcome = ? WHERE incident = ? AND outcome = 'pending'",
+        store.execute("UPDATE followups SET outcome = ?, alert_json = NULL WHERE incident = ? AND outcome = 'pending'",
                       (outcome, incident))
         store.execute("DELETE FROM signal_briefs WHERE incident = ?", (incident,))

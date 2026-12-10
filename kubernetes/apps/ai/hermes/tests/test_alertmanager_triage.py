@@ -212,7 +212,7 @@ class WebhookReceiverTest(unittest.TestCase):
                 self.assertFalse(result["queued"])
             clock.return_value += receiver.followups.INTERVAL
             receiver.dispatch_followup()
-            self.assertEqual(deliver.call_count, 2)
+            self.assertEqual(deliver.call_count, 3)
 
     def test_verified_recovery_cancels_followups_for_the_same_occurrence(self):
         group = {"alerts": [alert()]}
@@ -308,6 +308,19 @@ class WebhookReceiverTest(unittest.TestCase):
             self.assertNotEqual(attempts[0][1], attempts[1][1])
             self.assertIn("Signal delivery retry", attempts[1][0])
             self.assertIsNone(receiver.followups.due_signal(receiver.followups.DATABASE, clock()))
+
+    def test_verified_recovery_cancels_an_unsent_brief(self):
+        group = {"alerts": [alert()]}
+        _, initial = next(receiver.deliveries(group))
+        normalized = json.loads(initial["alert_json"])
+        with (patch.object(receiver, "deliver"), patch.object(receiver, "_signed_post") as post_signal,
+              patch.object(receiver, "WEBHOOK_KEY", **{"read_bytes.return_value": b"key"}),
+              patch.object(alert_evidence_mcp, "_run_collector", return_value={"status": "active"})):
+            self.assertEqual(self.post(group), 202)
+            self.assertTrue(asyncio.run(alert_evidence_mcp.finish_alert(normalized, "actionable", "Workload unavailable."))["queued"])
+            self.assertTrue(asyncio.run(alert_evidence_mcp.finish_alert(normalized, "recovered"))["recorded"])
+            receiver.dispatch_signal()
+        post_signal.assert_not_called()
 
     def test_completed_alert_under_old_prompt_survives_restart(self):
         exporter = load_script("exporter", "../bootstrap/export_webhook_receipts.py")
