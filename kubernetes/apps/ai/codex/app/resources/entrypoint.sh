@@ -86,5 +86,12 @@ fi
 
 cd "$REPO"
 
-# A command that matches a prompt rule in .codex/rules waits for approval in the ChatGPT app.
-exec codex remote-control --no-daemon
+# Older foreground servers used a private socket. Drop only a dangling alias
+# from that workaround. Codex handles stale links from its own listener.
+socket="$HOME/.codex/app-server-control/app-server-control.sock"
+if [[ -L $socket && ! -e $socket && $(readlink "$socket") == /tmp/codex-rc-*/rc.sock ]]; then
+  unlink "$socket"
+fi
+
+# Use the same local endpoint as "codex remote-control pair".
+exec codex app-server --listen unix:// --remote-control

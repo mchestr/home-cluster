@@ -88,12 +88,16 @@ spec:
                   secretKeyRef:
                     name: memini-secret
                     key: MEMINI_API_KEY
-            # Nothing to probe; codex remote-control has no health endpoint.
             probes:
               liveness:
                 enabled: false
               readiness:
-                enabled: false
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    # Allow first-time device login while the entrypoint waits.
+                    command: ["sh", "-c", 'test ! -f "$HOME/.codex/auth.json" || test -S "$HOME/.codex/app-server-control/app-server-control.sock"']
               startup:
                 enabled: false
             securityContext: *securityContext

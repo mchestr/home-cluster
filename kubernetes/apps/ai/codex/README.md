@@ -26,7 +26,12 @@ Codex skips approval for the listed pod, node, event, log, metrics, API discover
 Each listed tool must also report that it is read-only.
 Other MCP tools still ask for approval, including generic resource reads, host logs, and kubeconfig access.
 
-`codex remote-control` is an experimental command.
+The pod runs `codex app-server --listen unix:// --remote-control` in the foreground.
+The pairing CLI reads the standard socket at `~/.codex/app-server-control/app-server-control.sock`.
+On Linux, Codex publishes that path as a symlink to a private Unix socket in `/tmp` and refreshes it at startup.
+The home PVC preserves the login and pairings across pod replacements. Kubernetes gives each pod a fresh `/tmp`.
+
+Codex Remote Control is experimental.
 OpenAI documents phone control only for a Mac or Windows host, so a new Codex version can break this app.
 
 ## Prerequisites

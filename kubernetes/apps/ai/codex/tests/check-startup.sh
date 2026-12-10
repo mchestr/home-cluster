@@ -32,7 +32,29 @@ for token in '' test-token; do
 done
 
 [[ $(codex --version) == "codex-cli $CODEX_VERSION" ]]
-codex remote-control --help > "$HOME/remote-help"
-grep -Fq -- '--no-daemon' "$HOME/remote-help"
 codex execpolicy check --rules /rules/default.rules -- terraform apply > "$HOME/rule-result"
 grep -Fq '"decision":"prompt"' "$HOME/rule-result"
+
+# Exercise the real signed-in entrypoint branch without a ChatGPT credential.
+echo '{}' > "$HOME/.codex/auth.json"
+socket="$HOME/.codex/app-server-control/app-server-control.sock"
+for scenario in clean legacy-link replaced-pod; do
+  case $scenario in
+    legacy-link) ln -sfn /tmp/codex-rc-missing/rc.sock "$socket" ;;
+    replaced-pod) unlink "$(readlink "$socket")" ;;
+  esac
+  bash /scripts/entrypoint.sh > "$HOME/server.log" 2>&1 &
+  server=$!
+  trap 'kill "$server" 2>/dev/null || true' EXIT
+  for ((i = 0; i < 60; i++)); do
+    [[ -S $socket ]] && break
+    kill -0 "$server" || { cat "$HOME/server.log" >&2; exit 1; }
+    /bin/sleep 0.5
+  done
+  codex app-server daemon version | jq -e --arg version "$CODEX_VERSION" \
+    '.status == "running" and .appServerVersion == $version' > /dev/null
+  # Simulate a pod disappearing before Codex can clean up the socket.
+  kill -KILL "$server"
+  wait "$server" || [[ $? == 137 ]]
+  trap - EXIT
+done
