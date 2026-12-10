@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tuppr-alert-inhibition
+spec:
+  groups:
+    - name: tuppr-alert-inhibition
+      rules:
+        # The etcd warning counts leader changes over the previous 15 minutes.
+        - alert: TupprTalosUpgradeRecentlyCompleted
+          expr: |
+            time() - max(max_over_time(tuppr_upgrade_last_completion_timestamp_seconds{
+              job="tuppr-metrics-service", namespace="system-upgrade",
+              upgrade_type="talos", name="talos", result="success"
+            }[15m])) < 900
+          labels:
+            severity: none

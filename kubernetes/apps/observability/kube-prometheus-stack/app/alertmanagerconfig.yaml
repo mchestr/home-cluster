@@ -14,6 +14,11 @@ spec:
           - name: alertname
             value: InfoInhibitor
             matchType: =
+      - receiver: blackhole
+        matchers:
+          - name: alertname
+            value: TupprTalosUpgradeRecentlyCompleted
+            matchType: =
       - receiver: heartbeat
         groupWait: 0s
         repeatInterval: 2m30s
@@ -45,6 +50,17 @@ spec:
     groupWait: 1m
 
   inhibitRules:
+    - sourceMatch:
+        - name: alertname
+          value: TupprTalosUpgradeRecentlyCompleted
+          matchType: =
+      targetMatch:
+        - name: alertname
+          value: etcdHighNumberOfLeaderChanges
+          matchType: =
+        - name: namespace
+          value: kube-system
+          matchType: =
     - equal:
         - alertname
         - namespace
