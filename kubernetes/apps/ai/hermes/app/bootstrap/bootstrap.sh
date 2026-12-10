@@ -126,7 +126,7 @@ fi
 if [ ! -s "$DATA/config.yaml" ]; then
   printf '{}\n' > "$DATA/config.yaml"
 fi
-# The two local webhook routes and the receiver share a private key across restarts.
+# The local webhook routes and the receiver share a private key across restarts.
 install -d -m 700 "$DATA/alertmanager-webhook" "$DATA/alertmanager-inbox" "$DATA/alertmanager-followups" "$DATA/arr-repair" "$DATA/scripts"
 if ! "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" /scripts/export_webhook_receipts.py; then
   echo "hermes: webhook receipt export unavailable, continuing with native admission" >&2
@@ -142,9 +142,11 @@ REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval 
   load("/tmp/config-managed.yaml") as $managed |
   (. * ($managed | del(.command_allowlist))) |
   .platforms.webhook.extra.routes.alertmanager = $managed.platforms.webhook.extra.routes.alertmanager |
+  .platforms.webhook.extra.routes."alertmanager-signal" = $managed.platforms.webhook.extra.routes."alertmanager-signal" |
   .platforms.webhook.extra.routes."arr-queue" = $managed.platforms.webhook.extra.routes."arr-queue" |
   (load_str("/opt/data/alertmanager-webhook/key") | trim) as $key |
   .platforms.webhook.extra.routes.alertmanager.secret = $key |
+  .platforms.webhook.extra.routes."alertmanager-signal".secret = $key |
   .platforms.webhook.extra.routes."arr-queue".secret = $key |
   .mcp_servers."alert-evidence" = $managed.mcp_servers."alert-evidence" |
   .mcp_servers."flux-alerts" = $managed.mcp_servers."flux-alerts" |

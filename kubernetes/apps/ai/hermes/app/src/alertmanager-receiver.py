@@ -9,8 +9,10 @@ import re
 import secrets
 import signal
 import sqlite3
+import subprocess
+import sys
 from collections import OrderedDict
-from contextlib import closing
+from contextlib import closing, contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -65,12 +67,10 @@ def deliveries(payload):
             }
 
 
-def deliver(route, delivery, secret, *, repair_check=None, delivery_id=None):
-    if repair_check is not None:
-        delivery = {**delivery, "repair_check": repair_check}
+@contextmanager
+def _signed_post(route, delivery, secret, delivery_id):
     body = json.dumps(delivery, sort_keys=True, separators=(",", ":")).encode()
     timestamp = str(int(time()))
-    delivery_id = delivery_id or delivery["incident"]
     headers = {
         "Content-Type": "application/json",
         "X-Request-ID": delivery_id,
@@ -80,18 +80,26 @@ def deliver(route, delivery, secret, *, repair_check=None, delivery_id=None):
     with closing(http.client.HTTPConnection("127.0.0.1", 8644, timeout=REQUEST_SECONDS)) as connection:
         connection.request("POST", "/webhooks/" + route, body=body, headers=headers)
         with connection.getresponse() as response:
-            if repair_check is not None and response.status == HTTPStatus.OK:
-                receipt = json.loads(response.read(4096))
-                if (receipt == {"status": "ignored", "reason": "script", "route": route}
-                        and WEBHOOK_KEY.with_name("repair-check").read_text() == repair_check):
-                    return
-                raise ValueError("Hermes did not confirm the repair job check")
-            if repair_check is not None:
-                raise ValueError("Unexpected repair check response")
-            expected = {HTTPStatus.ACCEPTED: "accepted", HTTPStatus.OK: "duplicate"}.get(response.status)
-            if expected is None:
-                raise ValueError(f"Hermes returned HTTP {response.status}")
+            yield response
+
+
+def deliver(route, delivery, secret, *, repair_check=None, delivery_id=None):
+    if repair_check is not None:
+        delivery = {**delivery, "repair_check": repair_check}
+    delivery_id = delivery_id or delivery["incident"]
+    with _signed_post(route, delivery, secret, delivery_id) as response:
+        if repair_check is not None and response.status == HTTPStatus.OK:
             receipt = json.loads(response.read(4096))
+            if (receipt == {"status": "ignored", "reason": "script", "route": route}
+                    and WEBHOOK_KEY.with_name("repair-check").read_text() == repair_check):
+                return
+            raise ValueError("Hermes did not confirm the repair job check")
+        if repair_check is not None:
+            raise ValueError("Unexpected repair check response")
+        expected = {HTTPStatus.ACCEPTED: "accepted", HTTPStatus.OK: "duplicate"}.get(response.status)
+        if expected is None:
+            raise ValueError(f"Hermes returned HTTP {response.status}")
+        receipt = json.loads(response.read(4096))
     if (not isinstance(receipt, dict) or receipt.get("status") != expected
             or receipt.get("delivery_id") != delivery_id):
         raise ValueError("Hermes did not acknowledge this occurrence")
@@ -146,12 +154,54 @@ def dispatch_followup():
     followups.advance(followups.DATABASE, incident, attempt, time(), accepted=True)
 
 
+def dispatch_signal():
+    pending = followups.due_signal(followups.DATABASE, time())
+    if pending is None:
+        return
+    incident, alert_json, brief, uncertain = pending
+    followups.begin_signal(followups.DATABASE, incident, time())
+    try:
+        collector = Path(__file__).with_name("alert_evidence_mcp.py")
+        state = subprocess.run(
+            [sys.executable, str(collector), "--alert-state"], input=alert_json, text=True, capture_output=True,
+            timeout=7, check=True,
+        )
+        status = json.loads(state.stdout)
+        secret = WEBHOOK_KEY.read_bytes().strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        followups.signal_rejected(followups.DATABASE, incident, uncertain)
+        raise
+    if "newerOccurrence" in status:
+        followups.complete_signal(followups.DATABASE, incident, "superseded")
+        return
+    if uncertain:
+        brief += "\nSignal delivery retry. You may have received this brief."
+    # The native direct route consumes each request ID before it attempts delivery.
+    # Use a fresh one on retry and wait for an explicit Signal delivery receipt.
+    delivery_id = secrets.token_hex(16)
+    route = "alertmanager-signal"
+    try:
+        with _signed_post(route, {"brief": brief}, secret, delivery_id) as response:
+            if response.status != HTTPStatus.OK:
+                if response.status in (404, 429, 503):
+                    followups.signal_rejected(followups.DATABASE, incident, uncertain)
+                raise ValueError(f"Hermes Signal route returned HTTP {response.status}")
+            receipt = json.loads(response.read(4096))
+    except ConnectionRefusedError:
+        followups.signal_rejected(followups.DATABASE, incident, uncertain)
+        raise
+    if receipt != {"status": "delivered", "route": route, "target": "signal", "delivery_id": delivery_id}:
+        raise ValueError("Hermes did not confirm Signal delivery")
+    followups.complete_signal(followups.DATABASE, incident, "delivered")
+
+
 def run_followups():
     while True:
-        try:
-            dispatch_followup()
-        except (OSError, ValueError, sqlite3.Error, http.client.HTTPException) as error:
-            logging.warning("Hermes follow-up could not be admitted (%s)", type(error).__name__)
+        for dispatch in (dispatch_followup, dispatch_signal):
+            try:
+                dispatch()
+            except (OSError, ValueError, sqlite3.Error, http.client.HTTPException, subprocess.SubprocessError) as error:
+                logging.warning("Hermes alert dispatch failed (%s)", type(error).__name__)
         sleep(5)
 
 

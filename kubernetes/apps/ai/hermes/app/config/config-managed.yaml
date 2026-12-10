@@ -36,8 +36,7 @@ platforms:
           signature: generic
           skills: [alertmanager-triage]
           toolsets: [mcp-alert-evidence, mcp-flux-alerts, skills]
-          deliver: signal
-          mirror_to_session: true
+          deliver: log
           prompt: |-
             Investigate this Alertmanager alert with get_alert_evidence. Pass the following alert object.
             {alert_json}
@@ -47,14 +46,20 @@ platforms:
             Use the fresh result to decide if the operator needs to act. Require current health evidence for that decision.
             When the workload recovered and Alertmanager confirms this occurrence cleared, call finish_alert with outcome "recovered".
             When current evidence confirms a problem that needs operator attention, call finish_alert with outcome "actionable".
-            Pass the original alert object to finish_alert. Send a Signal brief only when it returns allowSignal true.
-            For every other result, start the final response with [SILENT] and record the evidence in the session.
+            Pass the original alert object and a Signal brief of up to 69 words. Hermes adds the incident ID and sends it.
+            Record the evidence and finish_alert result in the final response for the session.
             Leave firing or unreadable occurrences open for scheduled follow-ups when the operator has no action to take.
-            For Signal, start with AM- and the first eight characters of {incident}. Use at most 70 words.
-            Lead with the affected workload, current impact, and action needed.
+            Identify the session report with AM- and the first eight characters of {incident}.
+            Lead the Signal brief with the affected workload, current impact, and action needed.
             For Ceph, use monitor IDs, quorum samples, pod readiness, and cluster health. Report missing or conflicting samples.
             Connect a Talos upgrade to the alert only when the node and timing support it.
             Name a failed check and its error when it blocks a conclusion. Ask for approval only for a specific proposed change.
+        alertmanager-signal:
+          signature: generic
+          deliver: signal
+          deliver_only: true
+          mirror_to_session: true
+          prompt: "{brief}"
         arr-queue:
           signature: generic
           deliver: signal

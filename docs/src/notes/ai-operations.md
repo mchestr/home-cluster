@@ -56,7 +56,9 @@ Alertmanager sends firing alerts to the private Hermes receiver. Cilium permits 
 
 Hermes uses the Alertmanager triage skill and read-only tools to check the alert, incident logs, and workload state. The model uses the existing ChatGPT sign-in. When the only next step is to wait, Hermes waits up to two minutes and checks the workload again. Hermes records recoveries and alerts that still need time in the webhook session.
 
-Hermes schedules up to three follow-ups at five-minute intervals for unresolved alerts. The schedule expires after 30 minutes. Verified recovery ends the schedule. A problem that needs operator attention can trigger one Signal brief per alert occurrence. The Signal conversation keeps the brief so replies have context. Git-managed fixes require approval and a pull request.
+Hermes schedules up to three follow-ups at five-minute intervals for unresolved alerts. The schedule expires after 30 minutes. Verified recovery ends the schedule. A new occurrence replaces older follow-ups for the same alert.
+
+Hermes queues one Signal brief per alert occurrence when the operator needs to act. Hermes retries for up to 30 minutes and stops when Signal confirms delivery. If delivery could have succeeded before a retry, Hermes marks the brief as a possible duplicate. The Signal conversation keeps the brief so replies have context. Git-managed fixes require approval and a pull request.
 
 Hermes grants selected MCP reads through Git. Removing a Git grant takes effect at the next startup. Remove any separate operator grant for the same tool from `command_allowlist` in `/opt/data/config.yaml`. Generic Kubernetes resource reads require approval because they can return Secret values.
 
