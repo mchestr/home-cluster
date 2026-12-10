@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import logging
 import re
 import sqlite3
 from contextlib import closing
@@ -18,8 +19,9 @@ def receipts(database):
         rows = connection.execute("""
             SELECT request_id, principal_id, json_extract(payload_json, '$.text')
             FROM session_admissions
-            WHERE principal_id LIKE 'messaging:%"webhook:arr-queue"]'
-               OR principal_id LIKE 'messaging:%"webhook:alertmanager"]'
+            WHERE status = 'terminal' AND outcome = 'completed'
+              AND (principal_id LIKE 'messaging:%"webhook:arr-queue"]'
+               OR principal_id LIKE 'messaging:%"webhook:alertmanager"]')
             ORDER BY seq DESC LIMIT 16384
         """)
         for incident, principal, prompt in rows:
@@ -37,8 +39,16 @@ def receipts(database):
                     yield [route, incident, hashlib.sha256(alert_lines[0].encode()).hexdigest()]
 
 
-if __name__ == "__main__":
-    directory = Path("/opt/data/alertmanager-webhook")
+def export_snapshot(database, directory):
+    try:
+        snapshot = list(receipts(database))
+    except sqlite3.Error as error:
+        logging.warning("Webhook receipts unavailable (%s)", type(error).__name__)
+        snapshot = []
     temporary = directory / "receipts.tmp"
-    temporary.write_text(json.dumps(list(receipts(Path("/opt/data/state.db")))))
+    temporary.write_text(json.dumps(snapshot))
     temporary.replace(directory / "receipts.json")
+
+
+if __name__ == "__main__":
+    export_snapshot(Path("/opt/data/state.db"), Path("/opt/data/alertmanager-webhook"))
