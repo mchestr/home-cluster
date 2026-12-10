@@ -51,4 +51,4 @@ def export_snapshot(database, directory):
 
 
 if __name__ == "__main__":
-    export_snapshot(Path("/opt/data/state.db"), Path("/opt/data/alertmanager-webhook"))
+    export_snapshot(Path("/opt/data/state.db"), Path("/receipt-snapshot"))

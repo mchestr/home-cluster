@@ -214,6 +214,15 @@ spec:
               - path: /opt/data/arr-repair
                 subPath: arr-repair
                 readOnly: true
+      receipt-snapshot:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            setup:
+              - path: /receipt-snapshot
+            receiver:
+              - path: /receipt-snapshot
+                readOnly: true
       repo-skills:
         type: emptyDir
         advancedMounts:

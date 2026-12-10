@@ -23,7 +23,9 @@ MAX_BODY_BYTES = 1024 * 1024
 REQUEST_SECONDS = 15
 WEBHOOK_KEY = Path("/run/hermes-webhook/key")
 # Restore admissions made before this pod started, including under older route prompts.
-confirmed_deliveries = OrderedDict()
+completed_receipts = set()
+# Native admission can precede completion. Keep these only while retrying an interrupted group.
+partial_deliveries = OrderedDict()
 MAX_CONFIRMED_DELIVERIES = 16384
 
 
@@ -32,16 +34,16 @@ def restore_receipts(path):
         rows = json.loads(path.read_text())
         if not isinstance(rows, list) or len(rows) > MAX_CONFIRMED_DELIVERIES:
             raise ValueError("invalid receipt list")
-        restored = OrderedDict()
-        for route, incident, digest in reversed(rows):
+        restored = set()
+        for route, incident, digest in rows:
             if (route not in ("alertmanager", "arr-queue") or not re.fullmatch(r"[0-9a-f]{32}", incident)
                     or not re.fullmatch(r"[0-9a-f]{64}", digest)):
                 raise ValueError("invalid receipt")
-            restored[(route, incident, digest)] = None
+            restored.add((route, incident, digest))
     except (OSError, TypeError, ValueError) as error:
         logging.warning("Starting without restored webhook receipts (%s)", type(error).__name__)
         return
-    confirmed_deliveries.update(restored)
+    completed_receipts.update(restored)
 
 
 def deliveries(payload):
@@ -93,14 +95,17 @@ def deliver(route, delivery, secret, *, repair_check=None):
 
 def forward(payload):
     secret = None
+    group = []
     repair_checked = False  # Only singleton queue alerts use this route, even with multiple revisions.
     for route, delivery in deliveries(payload):
         key = (route, delivery["incident"], hashlib.sha256(delivery["alert_json"].encode()).hexdigest())
-        confirmed = key in confirmed_deliveries
-        if confirmed:
-            confirmed_deliveries.move_to_end(key)
-            if route != "arr-queue" or repair_checked:
-                continue
+        group.append(key)
+        if key in partial_deliveries:
+            partial_deliveries.move_to_end(key)
+            continue
+        confirmed = key in completed_receipts
+        if confirmed and (route != "arr-queue" or repair_checked):
+            continue
         if secret is None:
             secret = WEBHOOK_KEY.read_bytes().strip()
         if confirmed:
@@ -108,9 +113,12 @@ def forward(payload):
         else:
             deliver(route, delivery, secret)
         repair_checked = route == "arr-queue"
-        confirmed_deliveries[key] = None
-        if len(confirmed_deliveries) > MAX_CONFIRMED_DELIVERIES:
-            confirmed_deliveries.popitem(last=False)
+        if not confirmed:
+            partial_deliveries[key] = None
+            if len(partial_deliveries) > MAX_CONFIRMED_DELIVERIES:
+                partial_deliveries.popitem(last=False)
+    for key in group:
+        partial_deliveries.pop(key, None)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -179,7 +187,7 @@ class Receiver(HTTPServer):
 
 
 if __name__ == "__main__":
-    restore_receipts(WEBHOOK_KEY.with_name("receipts.json"))
+    restore_receipts(Path("/receipt-snapshot/receipts.json"))
     signal.signal(signal.SIGALRM, request_deadline)
     with Receiver(("0.0.0.0", 9088), Handler) as server:
         server.serve_forever()
