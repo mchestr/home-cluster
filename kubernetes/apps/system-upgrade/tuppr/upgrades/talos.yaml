@@ -14,7 +14,7 @@ spec:
     - matchers:
         - name: alertname
           matchType: "=~"
-          value: "^(CephMonDown|CephOSDDownHigh)$"
+          value: "^(CephMonDown(QuorumAtRisk)?|CephOSDDownHigh)$"
         - name: cluster
           matchType: "="
           value: rook-ceph
@@ -34,6 +34,19 @@ spec:
         - name: namespace
           matchType: "="
           value: kube-system
+      maxDuration: 30m
+    - matchers:
+        - name: alertname
+          matchType: "=~"
+          value: "^FluxKustomization(Artifact|Build|Reconciliation)failed$"
+        - name: kind
+          matchType: "="
+          value: Kustomization
+      maxDuration: 30m
+    - matchers:
+        - name: alertname
+          matchType: "=~"
+          value: "^(Frigate|Zigbee|zWave)MQTTUnreachable$"
       maxDuration: 30m
   healthChecks:
     - apiVersion: ceph.rook.io/v1
