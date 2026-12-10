@@ -82,12 +82,14 @@ async def finish_alert(alert: dict, outcome: str, brief: str | None = None) -> d
     alert_json = json.dumps(alert, sort_keys=True, separators=(",", ":"))
     if brief is None:
         # Already admitted turns can still carry the prompt from before Signal queueing.
-        recorded = await asyncio.to_thread(followups.refresh_legacy, followups.DATABASE, incident, alert_json, time())
+        recorded = await asyncio.to_thread(followups.refresh_legacy, followups.DATABASE, incident, alert_json)
         return {"recorded": recorded, "queued": False, "allowSignal": False}
     if not brief.strip() or len(brief) > 1000 or len(brief.split()) > 69:
         raise ValueError("An actionable alert requires a brief of up to 69 words")
     state = await _run_collector("--alert-state", alert, TIMEOUT + 3)
     if "newerOccurrence" in state:
+        await asyncio.to_thread(followups.observe_newer, followups.DATABASE, alert,
+                                state["newerOccurrence"].get("startsAt"))
         await asyncio.to_thread(followups.finish, followups.DATABASE, incident, "superseded")
         return {"recorded": False, "queued": False, "reason": "newer alert occurrence"}
     queued = await asyncio.to_thread(
@@ -103,7 +105,7 @@ if __name__ == "__main__":
         print(json.dumps(recheck(json.load(sys.stdin))))
     elif sys.argv[1:] == ["--alert-state"]:
         alert, = decode_batch(json.dumps([json.load(sys.stdin)]))
-        print(json.dumps(_alert_state(alert)))
+        print(json.dumps(_alert_state(alert, allow_truncated_start=True)))
     else:
         from mcp.server.mcpserver import MCPServer
         from mcp.types import ToolAnnotations

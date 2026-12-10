@@ -33,7 +33,7 @@ def _reported_state(row):
     return {"status": "unknown", "error": "missing occurrence state"}
 
 
-def _alert_state(alert):
+def _alert_state(alert, *, allow_truncated_start=False):
     result = {"observedAt": _now(), "status": "unknown"}
     labels = _object(alert.get("labels"))
     alertname = labels.get("alertname")
@@ -50,8 +50,7 @@ def _alert_state(alert):
         return {**result, "error": str(error)}
     if not isinstance(rows, list) or len(rows) > MAX_ALERTS:
         return {**result, "error": "invalid or oversized Alertmanager result"}
-    precision_mismatch = False
-    arr_matches = []
+    same_millisecond = []
     newest = None
     newer_row = None
     for row in rows:
@@ -71,22 +70,18 @@ def _alert_state(alert):
         # the original webhook supplies nanoseconds. Avoid claiming it cleared.
         if (actual_start[0].replace(microsecond=actual_start[0].microsecond // 1000 * 1000)
                 == started[0].replace(microsecond=started[0].microsecond // 1000 * 1000)):
-            precision_mismatch = True
-            if arr_app and row["startsAt"][19:].startswith("."):
-                fractional_part = row["startsAt"][20:].split("Z")[0].split("+")[0].split("-")[0]
-                if len(fractional_part) <= 3:
-                    arr_matches.append(row)
+            same_millisecond.append(row)
         elif actual_start > started and (newest is None or actual_start > newest):
             newest = actual_start
             newer_row = row
     if newer_row is not None:
         result["newerOccurrence"] = {"startsAt": newer_row["startsAt"], **_reported_state(newer_row)}
-    if precision_mismatch:
-        # Arr only needs the current state of this exact alert in addition to a
-        # fresh receipt. A unique millisecond representation can supply that
-        # state without claiming a previous occurrence recovered.
-        if len(arr_matches) == 1 and newer_row is None:
-            return {**result, **_reported_state(arr_matches[0]), "startPrecision": "milliseconds"}
+    if same_millisecond:
+        if (arr_app or allow_truncated_start) and len(same_millisecond) == 1 and newer_row is None:
+            row = same_millisecond[0]
+            fraction = row["startsAt"][19:].lstrip(".").split("Z")[0].split("+")[0].split("-")[0]
+            if len(fraction) <= 3:
+                return {**result, **_reported_state(row), "startPrecision": "milliseconds"}
         return {**result, "error": "fingerprint matched but occurrence start precision differs"}
     return {**result, "status": "not listed", "interpretation": "Absence does not establish workload recovery."}
 

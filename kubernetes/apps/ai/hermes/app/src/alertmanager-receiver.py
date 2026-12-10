@@ -117,9 +117,11 @@ def forward(payload):
             partial_deliveries.move_to_end(key)
             continue
         confirmed = key in completed_receipts
-        if route == "alertmanager" and not followups.schedule(
-            followups.DATABASE, delivery["incident"], delivery["alert_json"], time(), track=not confirmed,
-        ):
+        current = followups.schedule(
+            followups.DATABASE, delivery["incident"], delivery["alert_json"], time(),
+            track=route == "alertmanager" and not confirmed,
+        )
+        if route == "alertmanager" and not current:
             continue
         if confirmed and (route != "arr-queue" or repair_checked):
             continue
@@ -173,13 +175,14 @@ def dispatch_signal():
         followups.defer_signal(followups.DATABASE, incident, time())
         raise
     if isinstance(state, dict) and "newerOccurrence" in state:
+        followups.observe_newer(followups.DATABASE, json.loads(alert_json), state["newerOccurrence"].get("startsAt"))
         followups.complete_signal(followups.DATABASE, incident, "superseded")
         return
     if not isinstance(state, dict) or state.get("status") not in ("active", "not listed"):
         followups.defer_signal(followups.DATABASE, incident, time())
         return
     secret = WEBHOOK_KEY.read_bytes().strip()
-    if not followups.begin_signal(followups.DATABASE, incident, time()):
+    if not followups.begin_signal(followups.DATABASE, incident, time):
         return
     if uncertain:
         brief += "\nSignal delivery retry. You may have received this brief."
