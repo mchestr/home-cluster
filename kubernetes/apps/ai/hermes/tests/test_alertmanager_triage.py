@@ -1,12 +1,15 @@
+import base64
 import hashlib
 import hmac
 import importlib.util
 import io
 import json
+import sqlite3
 import sys
 import time
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -88,7 +91,7 @@ class AlertEvidenceTest(unittest.TestCase):
 
 class WebhookReceiverTest(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(receiver.partial_deliveries, clear=True))
+        self.enterContext(patch.dict(receiver.confirmed_deliveries, clear=True))
 
     def post(self, payload, *, headers=None, path="/alerts", method="POST"):
         raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -173,9 +176,40 @@ class WebhookReceiverTest(unittest.TestCase):
             with self.assertLogs(level="WARNING"):
                 self.assertEqual(self.post(group), 503)
             self.assertEqual(self.post(group), 202)
+            self.assertEqual(self.post(group), 202)
         self.assertEqual(attempts[1:], [attempts[1]] * 2)
-        self.assertEqual(receiver.partial_deliveries, {})
+        self.assertEqual(len(attempts), 3)
         self.assertEqual(len(persisted), 2)
+
+    def test_completed_alert_under_old_prompt_survives_restart(self):
+        exporter = load_script("exporter", "../bootstrap/export_webhook_receipts.py")
+        group = {"alerts": [arr_alert()]}
+        with patch.object(receiver, "review_revisions", return_value=()):
+            route, message = next(receiver.deliveries(group))
+            incident = message["incident"]
+            identity = json.dumps(["default", route, incident], separators=(",", ":")).encode()
+            chat = "webhook:v2:" + base64.urlsafe_b64encode(identity).decode().rstrip("=")
+            principal = "messaging:" + json.dumps([None, "webhook", chat, None, "webhook:" + route],
+                                                   separators=(",", ":"))
+            with TemporaryDirectory() as directory:
+                database = Path(directory) / "state.db"
+                connection = sqlite3.connect(database)
+                with connection:
+                    connection.execute("CREATE TABLE session_admissions(seq, request_id, principal_id, payload_json)")
+                    old_prompt = "Previous route instructions\n" + message["alert_json"] + "\nPrevious brief"
+                    connection.execute("INSERT INTO session_admissions VALUES (1, ?, ?, ?)",
+                                       (incident, principal, json.dumps({"text": old_prompt})))
+                connection.close()
+                snapshot = Path(directory) / "receipts.json"
+                snapshot.write_text(json.dumps(list(exporter.receipts(database))))
+                receiver.restore_receipts(snapshot)
+            with patch.object(receiver, "deliver") as deliver:
+                self.assertEqual(self.post(group), 202)
+                deliver.assert_not_called()
+                with patch.object(receiver, "WEBHOOK_KEY", **{"read_bytes.return_value": b"key"}):
+                    group["alerts"][0]["labels"]["job"] = "changed"
+                    self.assertEqual(self.post(group), 202)
+                    deliver.assert_called_once()
 
     def test_verified_native_receipt_required(self):
         message = next(receiver.deliveries({"alerts": [alert()]}))[1]
@@ -199,6 +233,7 @@ class WebhookReceiverTest(unittest.TestCase):
                 response.__exit__ = Mock(return_value=False)
                 response.read.return_value = json.dumps(receipt).encode()
                 connect.return_value.getresponse.return_value = response
+                receiver.confirmed_deliveries.clear()
                 self.assertEqual(self.post({"alerts": [alert()]}), expected)
                 connect.assert_called_once_with("127.0.0.1", 8644, timeout=receiver.REQUEST_SECONDS)
                 request = connect.return_value.request.call_args
