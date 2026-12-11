@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jellyseerr-rules
+spec:
+  groups:
+    - name: jellyseerr.rules
+      rules:
+        - alert: JellyseerrRequestsPendingApproval
+          expr: sum(jellyseerr_requests_count{request_status="Pending"}) > 0
+          for: 15m
+          annotations:
+            summary: Seerr has {{ $value }} request(s) pending approval
+            description: Review pending requests at https://requests.chestr.dev/requests?filter=pending
+          labels:
+            app: jellyseerr
+            namespace: media
+            severity: warning

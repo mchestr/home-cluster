@@ -1,0 +1,21 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app jellyseerr-exporter
+  namespace: &namespace media
+spec:
+  dependsOn:
+    - name: jellyseerr
+  interval: 30m
+  path: ./kubernetes/apps/media/jellyseerr-exporter/app
+  postBuild:
+    substitute:
+      APP: *app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: *namespace
+  wait: false

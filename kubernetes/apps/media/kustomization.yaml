@@ -10,6 +10,7 @@ resources:
   - ./bazarr/ks.yaml
   - ./cross-seed/ks.yaml
   - ./jellyseerr/ks.yaml
+  - ./jellyseerr-exporter/ks.yaml
   - ./kometa/ks.yaml
   - ./plex/ks.yaml
   - ./prowlarr/ks.yaml
