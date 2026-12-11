@@ -152,6 +152,9 @@ spec:
                 - podSelector:
                     matchLabels:
                       app.kubernetes.io/name: subs
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: jellyseerr-exporter
               ports:
                 - protocol: TCP
                   port: *port
