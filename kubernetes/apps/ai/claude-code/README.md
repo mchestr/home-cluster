@@ -19,16 +19,21 @@ repository skills through `.claude/skills`, a link to `.agents/skills`.
 
 ## Guards
 
-- Read-only `kubectl` commands (`get`, `describe`, `logs`, `top`, `events`,
-  `rollout status`, `auth can-i` and similar) run without approval. Any
-  `kubectl` command that mentions secrets, `config view` or `--raw` still asks,
-  and so does `get` or `describe` with `-f`/`--filename` or `-k`/`--kustomize`,
-  because those can select a Secret indirectly. All of these can print Secret
-  values or credentials. The match is on text, so a flag like `--field-selector`
-  also asks.
-- The kubernetes and flux-operator MCP servers start read-only. The kubernetes
-  server can't read Secrets at all, so its resource reads need no approval. The
-  flux-operator resource read still asks.
+- In auto mode, the classifier approves ordinary read-only `kubectl` and
+  `flux` commands without a prompt. They aren't on the allowlist, because an
+  allow rule skips the classifier and a wildcard can't stop a flag like
+  `--server`, which would send the pod's cluster-admin token to another host.
+  Only argument-free reads such as `kubectl cluster-info` are allowlisted.
+- These always ask, even in auto mode: any `kubectl` command that mentions
+  secrets, `config view`, `--raw`, `--server` or `-s`; `get` or `describe` with
+  `-f`/`--filename` or `-k`/`--kustomize`, which can select a Secret
+  indirectly; output templates read from a file (`go-template-file`,
+  `jsonpath-file`, `templatefile`); and `flux` with `--server`. The match is on
+  text, so a harmless flag like `--field-selector` also asks.
+- The kubernetes and flux-operator MCP servers start read-only, so they always
+  use the pod's own cluster. The kubernetes server can't read Secrets at all.
+  Its pod, event and log tools are allowlisted, and the classifier decides on
+  its generic resource reads. The flux-operator resource read still asks.
 - The entrypoint starts Remote Control only after a fresh fetch of
   `origin/main`, and only when `.claude/settings.json` in the main checkout
   matches it. Otherwise it logs why and sleeps. A GitHub outage keeps Remote
