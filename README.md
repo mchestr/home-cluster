@@ -88,7 +88,7 @@ I use AI for most day-to-day work on this cluster, including troubleshooting, de
 ### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.gif" alt="🤖" width="16" height="16"> Automation
 
 - GitHub Actions runs Flate on cluster changes and Renovate pull requests. CI posts rendered Kubernetes changes and pre-pulls new images. [CI workflow](.github/workflows/ci.yaml)
-- Codex reviews pull requests using the cluster rules in [AGENTS.md](AGENTS.md#code-review-rules).
+- Hosted Codex review checks pull requests using the cluster rules in [AGENTS.md](AGENTS.md#code-review-rules).
 - [Renovate](https://github.com/renovatebot/renovate) keeps the application charts and container images up-to-date
 
 ### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f32a_fe0f/512.gif" alt="🌪" width="16" height="16"> Cloud Dependencies

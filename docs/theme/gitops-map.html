@@ -70,7 +70,7 @@
         <div id="gitops-app-pr"><dt>App pull request</dt><dd>An app pull request changes the manifests under <code>kubernetes/apps/</code>.</dd></div>
         <div id="gitops-checks"><dt>Manifest checks</dt><dd>Flate renders the manifests, and Flux Diff shows the proposed cluster changes.</dd></div>
         <div id="gitops-renovate"><dt>Renovate update</dt><dd>Renovate opens a pull request to update a chart or container image.</dd></div>
-        <div id="gitops-review"><dt>Review and CI</dt><dd>Codex reviews the change. Kritika and CI check whether the Renovate pull request can merge.</dd></div>
+        <div id="gitops-review"><dt>Review and CI</dt><dd>Hosted Codex reviews the change. Kritika and CI check whether the Renovate pull request can merge.</dd></div>
         <div id="gitops-main"><dt>Merge to main</dt><dd>A merge updates the desired state that Flux reads from <code>main</code>.</dd></div>
         <div id="gitops-source"><dt>Git source</dt><dd>The source controller fetches <code>main</code> and publishes its revision for Flux.</dd></div>
         <div id="gitops-kustomization"><dt>App Kustomization</dt><dd>Flux applies the app’s resources after its dependencies become ready.</dd></div>
