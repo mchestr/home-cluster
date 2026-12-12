@@ -17,14 +17,17 @@ install -D -m 600 /scripts/kubeconfig.yaml "$HOME/.kube/config"
 install -D -m 644 /scripts/CLAUDE.md "$HOME/.claude/CLAUDE.md"
 # Attribution off and the knowledge base readable from every session. Approvals come only
 # from the repository's .claude/settings.json, so drop any user-level permission rules,
-# permission mode and hooks that sessions saved on the PVC.
+# permission mode, hooks and plugins that sessions saved on the PVC. Plugin hooks run
+# without an approval prompt, so every installed plugin and marketplace is deleted.
 node -e '
   const fs = require("fs"), home = process.env.HOME, p = home + "/.claude/settings.json";
+  if (!home || home === "/") throw new Error("HOME is not set");
   let s = {}; try { s = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
   s.attribution = { commit: "", pr: "" };
   s.permissions = { additionalDirectories: [home + "/knowledgebase"] };
-  delete s.hooks;
+  for (const key of ["hooks", "enabledPlugins", "extraKnownMarketplaces"]) delete s[key];
   fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
+  fs.rmSync(home + "/.claude/plugins", { recursive: true, force: true });
 '
 
 git config --global user.name "Mike Chester"
@@ -124,13 +127,7 @@ elif claude mcp get home-assistant >/dev/null 2>&1; then
     || echo "WARN: could not remove the home-assistant MCP server without HASS_TOKEN" >&2
 fi
 
-# No marketplace plugins: their hooks run outside the approval prompts. Remove the
-# copies that earlier versions of this script installed, and the token memini stored.
-for plugin in memini@memini commit-commands@claude-code-plugins home-assistant-skills@home-assistant-skills impeccable@impeccable; do
-  if claude plugin list 2>/dev/null | grep -qF "$plugin"; then
-    claude plugin uninstall "$plugin" >/dev/null 2>&1 || echo "WARN: plugin $plugin removal failed" >&2
-  fi
-done
+# The token that the memini plugin of earlier versions stored.
 rm -f -- "$HOME/.config/memini/credentials"
 
 # Idle until the interactive bootstrap in README.md is done.
