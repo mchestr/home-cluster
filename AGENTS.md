@@ -9,7 +9,7 @@ Home Kubernetes cluster running on 3x MS-01 (i9-13900H, 96GB RAM) nodes (`m0`, `
 ## Common Commands
 
 All operations use [go-task](https://taskfile.dev). Run `task` to list all available tasks.
-The in-cluster Codex container does not install Task. There, use direct commands from its README and repository skills.
+The in-cluster Codex container does not install Task. The in-cluster Claude Code container does. There, use direct commands from its README and repository skills.
 
 **Flux / Kubernetes:**
 ```sh
@@ -149,6 +149,7 @@ Talos and Kubernetes upgrades are driven by [tuppr](https://github.com/home-oper
 ### AI Stack (`ai` namespace)
 
 - `codex`: in-cluster Remote Control server using the owner's ChatGPT sign-in. See [AI Operations](docs/src/notes/ai-operations.md) and the [Codex setup](kubernetes/apps/ai/codex/README.md) for repository skills, tool approvals, and the review workflow.
+- `claude-code`: in-cluster Claude Code Remote Control server using the owner's claude.ai sign-in. It runs next to `codex` with its own login, PVC and 1Password item. See the [Claude Code setup](kubernetes/apps/ai/claude-code/README.md). Its permission allowlist is `.claude/settings.json`, and `.claude/skills` links to `.agents/skills`.
 - `memini`: persistent agent memory at `memini.chestr.dev`. It uses the OpenAI API for embeddings and chat. Its `/v1` and `/mcp` paths bypass Authelia because they are protected by memini's own API key.
 
 ### Observability
@@ -230,7 +231,7 @@ The general `gh api` command requires approval for each call. Use the PR and CI 
 11. Check flags, environment variables, file formats, CRD versions, architectures, ports, paths, UIDs and database migrations.
 12. Record the reason each unused feature or inapplicable upgrade step poses no risk to this cluster.
 13. Identify settings stored on a PVC that need a check in the application.
-14. For native tool updates, check the Linux amd64 release asset and archive member used by `install-tools.sh` for the version in its sibling `tools.env`. These files live in `codex/app/resources/` and `hermes/app/bootstrap/` under `kubernetes/apps/ai/`.
+14. For native tool updates, check the Linux amd64 release asset and archive member used by `install-tools.sh` for the version in its sibling `tools.env`. These files live in `claude-code/app/resources/`, `codex/app/resources/` and `hermes/app/bootstrap/` under `kubernetes/apps/ai/`.
 
 ### Flate evidence
 
