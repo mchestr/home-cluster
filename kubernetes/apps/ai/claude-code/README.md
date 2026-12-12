@@ -4,8 +4,12 @@ Claude Code running in the cluster as a [Remote Control](https://code.claude.com
 server, so cluster issues can be fixed from claude.ai/code or the Claude app
 without the Mac. It has the same reach as a local session: `cluster-admin`,
 talosctl, gh with push access, and the kubernetes, flux-operator, memini and
-Home Assistant MCP servers. The guard is the permission mode: anything outside
-the repo's `.claude/settings.json` allowlist waits for approval in the app.
+Home Assistant MCP servers. The guard is the permission mode: sessions start in
+auto mode, so the repo's `.claude/settings.json` allowlist runs straight away,
+its `ask` rules still prompt in the app, and the auto-mode classifier approves
+or blocks everything else. If auto mode isn't available to a session, Claude
+Code starts it in manual mode, where anything outside the allowlist waits for
+approval.
 
 It runs next to [codex](../codex/README.md) with its own login, PVC, app Secret,
 and app-specific 1Password item. Both apps use `memini-secret` and the same

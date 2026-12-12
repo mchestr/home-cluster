@@ -139,8 +139,9 @@ fi
 cd "$REPO"
 
 exec > >(perl /scripts/log-filter.pl) 2>&1
-# Non-allowlisted tool calls wait for approval in the app.
+# Auto mode: allowlisted calls run, ask rules still prompt in the app, and the
+# auto-mode classifier approves or blocks everything else.
 exec claude remote-control \
   --name home-cluster \
   --spawn worktree \
-  --permission-mode default
+  --permission-mode auto
