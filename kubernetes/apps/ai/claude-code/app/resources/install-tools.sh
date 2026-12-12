@@ -18,14 +18,25 @@ trap 'exit 1' HUP INT TERM
 release=$(mktemp -- "${TMPDIR:-/tmp}/claude-release.XXXXXXXX")
 trap 'rm -f -- "$release"; rm -rf -- "$stage"' EXIT
 
+# One record per tool: "<version> <sha256 of the installed binary>", written by this installer only.
+records=$bin/.installed
+mkdir -p -- "$records"
+
 install() {
   name=$1
   version=$2
   url=$3
   member=${4:-}
   target=$bin/$name
+  record=$records/$name
   # Older installers trust this stamp. Remove it so a rollback checks the version again.
   rm -f -- "$bin/.${name}ver"
+  # Reuse the binary when this installer put this version there and it is unchanged.
+  if [ -x "$target" ] && [ -f "$record" ] &&
+    [ "$(cat -- "$record")" = "$version $(sha256sum -- "$target" | cut -d' ' -f1)" ]; then
+    echo "$name $version already installed"
+    return 0
+  fi
   echo "installing $name $version"
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
     --retry 3 --connect-timeout 15 --max-time 300 --output "$release" "$url"
@@ -39,7 +50,10 @@ install() {
     exit 1
   fi
   chmod 0755 "$stage/binary"
+  sum=$(sha256sum -- "$stage/binary" | cut -d' ' -f1)
   mv -T -- "$stage/binary" "$target"
+  printf '%s %s\n' "$version" "$sum" > "$stage/record"
+  mv -T -- "$stage/record" "$record"
 }
 
 install kubectl "$KUBECTL_VERSION" \

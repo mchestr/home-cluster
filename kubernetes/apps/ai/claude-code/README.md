@@ -19,8 +19,13 @@ repository skills through `.claude/skills`, a link to `.agents/skills`.
   print Secret values. Routine reads without a prompt go through the allowlisted
   pod, event, log, metrics and Flux status tools.
 - The kubernetes and flux-operator MCP servers start read-only.
-- The entrypoint starts Remote Control only when `.claude/settings.json` in the
-  main checkout matches `origin/main`. Otherwise it logs why and sleeps.
+- The entrypoint starts Remote Control only after a fresh fetch of
+  `origin/main`, and only when `.claude/settings.json` in the main checkout
+  matches it. Otherwise it logs why and sleeps. A GitHub outage keeps Remote
+  Control stopped until a restart can fetch.
+- Approvals come only from that file. On each start the entrypoint deletes the
+  repository's `.claude/settings.local.json`, where "always allow" answers are
+  saved, and drops permission rules and hooks from `~/.claude/settings.json`.
 - No marketplace plugins are installed. Plugin hooks run code without an
   approval prompt, with the pod's cluster-admin access. The entrypoint removes
   the plugins that earlier versions installed and the memini token file that the
@@ -29,6 +34,8 @@ repository skills through `.claude/skills`, a link to `.agents/skills`.
 - Only the app container gets the Kubernetes API token. The `install-tools`
   init container mounts only `~/.local/bin`, and downloads the pinned releases
   with `curl` over verified HTTPS into a staging file before it replaces a tool.
+  A restart reuses a tool when its record in `~/.local/bin/.installed` matches
+  the pinned version and the binary's SHA-256, so it needs no download.
 
 ## Prerequisites
 
