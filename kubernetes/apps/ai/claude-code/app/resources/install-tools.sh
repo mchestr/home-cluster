@@ -1,32 +1,45 @@
 #!/bin/sh
-# Installs CLIs to ~/.local/bin when their tools.env version changes.
+# Install the pinned Linux amd64 tools at pod startup.
 set -eu
 
-. /scripts/tools.env
+scripts=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$scripts/tools.env"
 
-BIN=/home/claude/.local/bin
+bin=${CLAUDE_TOOLS_BIN_DIR:-/home/claude/.local/bin}
 GH=https://github.com
-mkdir -p "$BIN"
 
-# install <name> <version> <url> [binary path in archive]
+mkdir -p -- "$bin"
+# The final rename must stay on the same filesystem as the executable.
+stage=$(mktemp -d -- "$bin/.install-tools.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+# Archives can be large. Keep them off the home PVC.
+release=$(mktemp -- "${TMPDIR:-/tmp}/claude-release.XXXXXXXX")
+trap 'rm -f -- "$release"; rm -rf -- "$stage"' EXIT
+
 install() {
-  [ "$(cat "$BIN/.$1ver" 2>/dev/null)" = "$2" ] && return 0
-  echo "installing $1 $2"
-  if [ -z "${4:-}" ]; then
-    wget -qO "$BIN/$1" "$3"
-  else
-    rm -rf /tmp/x && mkdir -p /tmp/x
-    wget -qO /tmp/x/a.tar "$3"
-    case "$3" in
-      *.zip) unzip -q /tmp/x/a.tar -d /tmp/x ;;
-      *.tar.xz) tar -xJf /tmp/x/a.tar -C /tmp/x ;;
-      *) tar -xzf /tmp/x/a.tar -C /tmp/x ;;
-    esac
-    cp "/tmp/x/$4" "$BIN/$1"
-    rm -rf /tmp/x
+  name=$1
+  version=$2
+  url=$3
+  member=${4:-}
+  target=$bin/$name
+  # Older installers trust this stamp. Remove it so a rollback checks the version again.
+  rm -f -- "$bin/.${name}ver"
+  echo "installing $name $version"
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --retry 3 --connect-timeout 15 --max-time 300 --output "$release" "$url"
+  case "$url" in
+    *.zip) unzip -p "$release" "$member" > "$stage/binary" ;;
+    *.tar.gz|*.tar.xz) tar -xOf "$release" -- "$member" > "$stage/binary" ;;
+    *) cp -- "$release" "$stage/binary" ;;
+  esac
+  if [ ! -s "$stage/binary" ]; then
+    echo "Empty executable for $name $version" >&2
+    exit 1
   fi
-  chmod +x "$BIN/$1"
-  printf '%s' "$2" > "$BIN/.$1ver"
+  chmod 0755 "$stage/binary"
+  mv -T -- "$stage/binary" "$target"
 }
 
 install kubectl "$KUBECTL_VERSION" \
@@ -54,6 +67,5 @@ install flate "$FLATE_VERSION" \
 install minijinja-cli "$MINIJINJA_VERSION" \
   "$GH/mitsuhiko/minijinja/releases/download/$MINIJINJA_VERSION/minijinja-cli-x86_64-unknown-linux-musl.tar.xz" \
   minijinja-cli-x86_64-unknown-linux-musl/minijinja-cli
-# For task terraform:*.
 install terraform "$TERRAFORM_VERSION" \
   "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION#v}/terraform_${TERRAFORM_VERSION#v}_linux_amd64.zip" terraform

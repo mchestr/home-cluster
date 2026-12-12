@@ -3,14 +3,32 @@
 Claude Code running in the cluster as a [Remote Control](https://code.claude.com/docs/en/remote-control.md)
 server, so cluster issues can be fixed from claude.ai/code or the Claude app
 without the Mac. It has the same reach as a local session: `cluster-admin`,
-talosctl, gh with push access, and the kubernetes and flux-operator MCP servers.
-The guard is the permission mode: anything outside the repo's
-`.claude/settings.json` allowlist waits for approval in the app.
+talosctl, gh with push access, and the kubernetes, flux-operator, memini and
+Home Assistant MCP servers. The guard is the permission mode: anything outside
+the repo's `.claude/settings.json` allowlist waits for approval in the app.
 
-It runs next to [codex](../codex/README.md). The two apps share no login, PVC,
-Secret or 1Password item, so either one can be removed without touching the
-other. Claude reads the repository skills through `.claude/skills`, a link to
-`.agents/skills`.
+It runs next to [codex](../codex/README.md) with its own login, PVC, app Secret,
+and app-specific 1Password item. Both apps use `memini-secret` and the same
+1Password items for the Cloudflare, 1Password Connect and Terraform Cloud
+tokens, so rotating those credentials affects both apps. Claude reads the
+repository skills through `.claude/skills`, a link to `.agents/skills`.
+
+## Guards
+
+- `kubectl get` and `kubectl describe` always ask for approval, because they can
+  print Secret values. Routine reads without a prompt go through the allowlisted
+  pod, event, log, metrics and Flux status tools.
+- The kubernetes and flux-operator MCP servers start read-only.
+- The entrypoint starts Remote Control only when `.claude/settings.json` in the
+  main checkout matches `origin/main`. Otherwise it logs why and sleeps.
+- No marketplace plugins are installed. Plugin hooks run code without an
+  approval prompt, with the pod's cluster-admin access. The entrypoint removes
+  the plugins that earlier versions installed and the memini token file that the
+  memini plugin wrote. memini is a plain HTTP MCP server that reads
+  `MEMINI_API_KEY` from the environment.
+- Only the app container gets the Kubernetes API token. The `install-tools`
+  init container mounts only `~/.local/bin`, and downloads the pinned releases
+  with `curl` over verified HTTPS into a staging file before it replaces a tool.
 
 ## Prerequisites
 
