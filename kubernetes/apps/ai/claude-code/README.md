@@ -90,8 +90,13 @@ sessions started from there each get their own git worktree.
   VolSync uses Restic to encrypt the whole PVC backup in Cloudflare R2. The
   backup includes the claude.ai login.
 - If only the PVC is lost, its replacement uses the existing bootstrap
-  snapshot, not the newest R2 backup. Once the new claim is bound, restore the
-  newest backup with `task volsync:restore APP=claude-code NS=ai PREVIOUS=0`.
+  snapshot, not the newest R2 backup. Once the new claim is bound, run
+  `task volsync:list APP=claude-code NS=ai` and pick the newest backup from
+  before the loss, since a scheduled backup may already hold the replacement's
+  data. Restore it with `task volsync:restore APP=claude-code NS=ai PREVIOUS=<n>`,
+  where `0` is the newest snapshot and `1` the one before it. Run the restore
+  from a workstation, not the `claude-code` pod, because the task scales that
+  deployment to zero.
 - If the login expires, sessions stop making progress: exec in and run
   `claude auth login` again.
 - Remote Control refuses to start if `ANTHROPIC_API_KEY`,
