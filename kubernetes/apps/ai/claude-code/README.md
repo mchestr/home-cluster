@@ -27,9 +27,10 @@ repository skills through `.claude/skills`, a link to `.agents/skills`.
   repository's `.claude/settings.local.json`, where "always allow" answers are
   saved, and drops permission rules and hooks from `~/.claude/settings.json`.
 - No marketplace plugins are installed. Plugin hooks run code without an
-  approval prompt, with the pod's cluster-admin access. The entrypoint removes
-  the plugins that earlier versions installed and the memini token file that the
-  memini plugin wrote. memini is a plain HTTP MCP server that reads
+  approval prompt, with the pod's cluster-admin access. On each start the
+  entrypoint deletes `~/.claude/plugins`, the plugin and marketplace entries in
+  `~/.claude/settings.json`, and the memini token file that the memini plugin
+  of earlier versions wrote. memini is a plain HTTP MCP server that reads
   `MEMINI_API_KEY` from the environment.
 - Only the app container gets the Kubernetes API token. The `install-tools`
   init container mounts only `~/.local/bin`, and downloads the pinned releases
