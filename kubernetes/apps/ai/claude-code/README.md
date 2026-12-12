@@ -15,10 +15,13 @@ repository skills through `.claude/skills`, a link to `.agents/skills`.
 
 ## Guards
 
-- `kubectl get` and `kubectl describe` always ask for approval, because they can
-  print Secret values. Routine reads without a prompt go through the allowlisted
-  pod, event, log, metrics and Flux status tools.
-- The kubernetes and flux-operator MCP servers start read-only.
+- Read-only `kubectl` commands (`get`, `describe`, `logs`, `top`, `events`,
+  `rollout status`, `auth can-i` and similar) run without approval. Any
+  `kubectl` command that mentions secrets, `config view` or `--raw` still asks,
+  because those can print Secret values or credentials.
+- The kubernetes and flux-operator MCP servers start read-only. The kubernetes
+  server can't read Secrets at all, so its resource reads need no approval. The
+  flux-operator resource read still asks.
 - The entrypoint starts Remote Control only after a fresh fetch of
   `origin/main`, and only when `.claude/settings.json` in the main checkout
   matches it. Otherwise it logs why and sleeps. A GitHub outage keeps Remote
