@@ -7,6 +7,7 @@ configMapGenerator:
       - ./resources/entrypoint.sh
       - ./resources/install-tools.sh
       - ./resources/kubeconfig.yaml
+      - ./resources/kubernetes-mcp-server.toml
       - ./resources/log-filter.pl
       - ./resources/tools.env
     name: claude-code-scripts
