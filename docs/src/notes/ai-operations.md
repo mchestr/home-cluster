@@ -11,7 +11,7 @@ The pod can inspect Kubernetes and Flux directly. Claude can look at events, log
 ## Claude Code and my claude.ai account
 
 1. Run `claude auth login` in the Claude Code pod.
-2. Run `claude remote-control` once in the repository checkout and accept its prompts.
+2. Run `claude remote-control` once in the repository checkout, accept its prompts, then press Ctrl+C.
 3. Create `~/.remote-control-ready` and restart the Claude Code deployment.
 4. Open the `home-cluster` session from claude.ai/code or the Claude app.
 
@@ -42,7 +42,7 @@ Claude starts an investigation at the [knowledge base index](https://github.com/
 | Hosted Codex review | Codex reviews PRs against the repo's [Code Review Rules](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md#code-review-rules). The rules ask for cluster-specific findings supported by upstream notes, config, or CI evidence. |
 | Renovate review confidence | Kritika publishes `Kritika / Review` on the current commit. Its native confidence gate applies a 4/5 threshold to in-repo Renovate PRs. GitHub enforces the status alongside `CI Success`. |
 | Render and merge checks | Flate renders the manifests and Helm releases. Flux Diff shows what would change in the cluster. [Renovate's package rules](https://github.com/mchestr/home-cluster/blob/main/.renovaterc.json5) decide which updates can automerge after CI and which need a manual merge. |
-| Live cluster approvals | Sessions run in auto mode. Allowlisted read-only commands and MCP tools run without approval, Secret and kubeconfig reads still ask, and the auto-mode classifier approves or blocks everything else. [Project permission rules](https://github.com/mchestr/home-cluster/blob/main/.claude/settings.json) |
+| Live cluster approvals | Sessions run in auto mode. Argument-free reads and the listed MCP tools run without approval, Secret, kubeconfig and endpoint-override commands still ask, and the auto-mode classifier approves or blocks everything else. [Project permission rules](https://github.com/mchestr/home-cluster/blob/main/.claude/settings.json) |
 
 The Claude Code pod holds privileged cluster credentials, so the [runtime setup runbook](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/claude-code#readme) explains where permission rules apply and how I check them. For review timeouts, see [retrying a Kritika review](upgrade-procedures.md#retry-a-kritika-review).
 
