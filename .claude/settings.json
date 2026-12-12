@@ -53,6 +53,11 @@
     "ask": [
       "Bash(kubectl *secret*)",
       "Bash(kubectl *Secret*)",
+      "Bash(kubectl *SECRET*)",
+      "Bash(kubectl get *-f*)",
+      "Bash(kubectl describe *-f*)",
+      "Bash(kubectl get *-k*)",
+      "Bash(kubectl describe *-k*)",
       "Bash(kubectl config view*)",
       "Bash(kubectl *--raw*)",
       "mcp__kubernetes__configuration_view",

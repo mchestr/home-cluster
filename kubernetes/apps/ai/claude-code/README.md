@@ -22,7 +22,10 @@ repository skills through `.claude/skills`, a link to `.agents/skills`.
 - Read-only `kubectl` commands (`get`, `describe`, `logs`, `top`, `events`,
   `rollout status`, `auth can-i` and similar) run without approval. Any
   `kubectl` command that mentions secrets, `config view` or `--raw` still asks,
-  because those can print Secret values or credentials.
+  and so does `get` or `describe` with `-f`/`--filename` or `-k`/`--kustomize`,
+  because those can select a Secret indirectly. All of these can print Secret
+  values or credentials. The match is on text, so a flag like `--field-selector`
+  also asks.
 - The kubernetes and flux-operator MCP servers start read-only. The kubernetes
   server can't read Secrets at all, so its resource reads need no approval. The
   flux-operator resource read still asks.
