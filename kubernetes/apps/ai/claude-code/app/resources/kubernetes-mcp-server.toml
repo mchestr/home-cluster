@@ -1,2 +1,6 @@
 # Read by kubernetes-mcp-server through --config-dir. It removes the write and delete tools.
 read_only = true
+# Secrets stay out of the MCP tools, so their resource reads can run without approval.
+denied_resources = [
+  { group = "", version = "v1", kind = "Secret" },
+]
