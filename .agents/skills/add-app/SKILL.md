@@ -55,4 +55,4 @@ description: Add a new app to the cluster. Create its Flux Kustomization and Hel
 21. Open the pull request: `gh pr create --base main --title "feat(<app>): add <app>" --body-file <file>`.
 22. Run `gh pr checks <number>`. Fix each failed check, then push again.
 
-CI runs Flate Test and Flux Diff on the pull request. Codex uses the Code Review Rules in the root `AGENTS.md`.
+CI runs Flate Test and Flux Diff on the pull request. Hosted Codex review uses the Code Review Rules in the root `AGENTS.md`.

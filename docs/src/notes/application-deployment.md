@@ -217,7 +217,7 @@ git push
 ```
 
 1. Open a pull request.
-2. Check the Flate Test result, the rendered Helm diff and any Codex findings.
+2. Check the Flate Test result, the rendered Helm diff and any hosted Codex or Kritika findings.
 
 Flux applies the change after merge. The `task kubernetes:reconcile` command starts reconciliation immediately.
 
