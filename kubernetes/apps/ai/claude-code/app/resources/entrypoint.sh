@@ -15,15 +15,15 @@ fi
 
 install -D -m 600 /scripts/kubeconfig.yaml "$HOME/.kube/config"
 install -D -m 644 /scripts/CLAUDE.md "$HOME/.claude/CLAUDE.md"
-# Attribution off and the knowledge base readable from every session, keeping the rest of settings.json.
+# Attribution off and the knowledge base readable from every session. Approvals come only
+# from the repository's .claude/settings.json, so drop any user-level permission rules,
+# permission mode and hooks that sessions saved on the PVC.
 node -e '
   const fs = require("fs"), home = process.env.HOME, p = home + "/.claude/settings.json";
   let s = {}; try { s = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
   s.attribution = { commit: "", pr: "" };
-  s.permissions = s.permissions || {};
-  const dirs = new Set(s.permissions.additionalDirectories || []);
-  dirs.add(home + "/knowledgebase");
-  s.permissions.additionalDirectories = [...dirs];
+  s.permissions = { additionalDirectories: [home + "/knowledgebase"] };
+  delete s.hooks;
   fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
 '
 
@@ -33,6 +33,7 @@ git config --global user.email "mike@chester.io"
 gh auth setup-git --hostname github.com >/dev/null || echo "claude-code: GitHub credential setup failed" >&2
 
 # Refresh origin/main on each start. Only a clean main checkout can advance.
+# Returns 1 when origin/main could not be refreshed from the configured repository.
 sync_repo() {
   local directory=$1 url=$2 name=${1##*/} changes
   local -x GIT_TERMINAL_PROMPT=0
@@ -44,11 +45,11 @@ sync_repo() {
   fi
   if [[ $("${repo_git[@]}" remote get-url origin) != "$url" ]]; then
     echo "claude-code: skipping $name sync because origin differs from the configured repository" >&2
-    return 0
+    return 1
   fi
   if ! "${repo_git[@]}" fetch --quiet --no-tags --no-recurse-submodules origin '+refs/heads/main:refs/remotes/origin/main'; then
-    echo "claude-code: $name fetch failed, using the existing checkout" >&2
-    return 0
+    echo "claude-code: $name fetch failed" >&2
+    return 1
   fi
   if [[ $("${repo_git[@]}" symbolic-ref --quiet HEAD) != refs/heads/main ]]; then
     echo "claude-code: preserving the $name checkout outside main"
@@ -71,11 +72,20 @@ sync_repo() {
   fi
 }
 
-sync_repo "$REPO" https://github.com/mchestr/home-cluster.git
-sync_repo "$KB" https://github.com/mchestr/knowledgebase.git || echo "claude-code: the knowledge base is unavailable" >&2
+sync_repo "$KB" https://github.com/mchestr/knowledgebase.git || echo "claude-code: using the existing knowledge base checkout" >&2
 
-# The approval allowlist is the repository's .claude/settings.json. Do not start
-# Remote Control on a checkout whose allowlist differs from origin/main.
+# The approval allowlist is the repository's .claude/settings.json. Start Remote Control
+# only after a fresh fetch, and only on a checkout whose allowlist matches origin/main.
+if ! sync_repo "$REPO" https://github.com/mchestr/home-cluster.git; then
+  echo "claude-code: could not refresh home-cluster from GitHub; restart once it is reachable" >&2
+  exec sleep infinity
+fi
+if ! git -C "$REPO" cat-file -e refs/remotes/origin/main:.claude/settings.json 2>/dev/null; then
+  echo "claude-code: origin/main has no .claude/settings.json; not starting" >&2
+  exec sleep infinity
+fi
+# "Always allow" answers land in the untracked settings.local.json. Start from none.
+rm -f -- "$REPO/.claude/settings.local.json"
 if ! git -C "$REPO" diff --quiet refs/remotes/origin/main -- .claude/settings.json; then
   echo "claude-code: .claude/settings.json in $REPO differs from origin/main; fix the checkout and restart" >&2
   exec sleep infinity
