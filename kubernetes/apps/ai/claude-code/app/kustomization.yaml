@@ -18,7 +18,6 @@ generatorOptions:
   disableNameSuffixHash: true
 resources:
   - ./externalsecret.yaml
-  - ./pvc.yaml
   - ./rbac.yaml
   - ./networkpolicy.yaml
   - ./helmrelease.yaml

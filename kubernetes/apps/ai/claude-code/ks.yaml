@@ -9,16 +9,21 @@ spec:
   commonMetadata:
     labels:
       app.kubernetes.io/name: *app
+  components:
+    - ../../../../components/volsync
   dependsOn:
     - name: onepassword-store
       namespace: external-secrets
     - name: rook-ceph-cluster
       namespace: rook-ceph
+    - name: volsync
+      namespace: volsync-system
   interval: 30m
   path: ./kubernetes/apps/ai/claude-code/app
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_CAPACITY: 20Gi
   prune: true
   retryInterval: 1m
   sourceRef:
