@@ -11,11 +11,11 @@ or blocks everything else. If auto mode isn't available to a session, Claude
 Code starts it in manual mode, where anything outside the allowlist waits for
 approval.
 
-It runs next to [codex](../codex/README.md) with its own login, PVC, app Secret,
-and app-specific 1Password item. Both apps use `memini-secret` and the same
-1Password items for the Cloudflare, 1Password Connect and Terraform Cloud
-tokens, so rotating those credentials affects both apps. Claude reads the
-repository skills through `.claude/skills`, a link to `.agents/skills`.
+It has its own login, PVC, app Secret and 1Password item. It shares
+`memini-secret` and the 1Password items for the Cloudflare, 1Password Connect
+and Terraform Cloud tokens with other apps, so rotating those credentials
+affects them too. Claude reads the repository skills through `.claude/skills`,
+a link to `.agents/skills`.
 
 ## Guards
 

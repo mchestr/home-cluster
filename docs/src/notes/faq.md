@@ -41,11 +41,10 @@ Apps that migrate data use `RetryOnFailure` so Flux can retry the upgrade. [Helm
 
 ## Which AI services use my ChatGPT sign-in?
 
-I moved repository work from Claude Code to Codex so I could use my existing ChatGPT subscription with more of my open-source tools.
-That subscription covers my in-cluster Codex sessions. [Original design decision](https://github.com/mchestr/home-cluster/blob/main/docs/superpowers/specs/2026-12-02-codex-remote-design.md)
+In-cluster repository work runs on Claude Code with my claude.ai account, not ChatGPT. I tried Codex for a while and moved back to Claude Code. [Earlier Codex design](https://github.com/mchestr/home-cluster/blob/main/docs/superpowers/specs/2026-12-02-codex-remote-design.md)
 
 Hermes uses a ChatGPT sign-in for alert triage. Kritika uses a ChatGPT provider for pull request reviews.
-Memini calls the OpenAI API with a separate key from External Secrets. [Codex setup](ai-operations.md#codex-and-my-chatgpt-subscription) · [Hermes triage](ai-operations.md#hermes-alert-triage) · [Kritika setup](ai-operations.md#kritika) · [ChatGPT plan details](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan)
+Memini calls the OpenAI API with a separate key from External Secrets. [Claude Code setup](ai-operations.md#claude-code-and-my-claudeai-account) · [Hermes triage](ai-operations.md#hermes-alert-triage) · [Kritika setup](ai-operations.md#kritika)
 
 ## What belongs in a repository skill or in the knowledge base?
 

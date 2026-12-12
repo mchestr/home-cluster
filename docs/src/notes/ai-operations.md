@@ -1,21 +1,21 @@
 # AI Operations
 
-I use Codex from my phone to investigate alerts, propose fixes, and verify recovery. Hermes sends incident briefs to Signal when alerts fire. [Alert route map](observability.md#obs-map-caption)
+I use Claude Code from my phone to investigate alerts, propose fixes, and verify recovery. Hermes sends incident briefs to Signal when alerts fire. [Alert route map](observability.md#obs-map-caption)
 
 {{#include ../../theme/ai-map.html}}
 
 ## Run the cluster from my phone
 
-The pod can inspect Kubernetes and Flux directly. Codex can look at events, logs, and reconciliation status, then compare what it finds with the manifests and past incidents. For a Git-managed fix it can prepare a pull request. For a live fix it follows the project's [approval rules](#review-and-approval-gates), and I can respond to approval prompts in the app. The [`ops` agent](https://github.com/mchestr/home-cluster/blob/main/.codex/agents/ops.toml) is configured for Kubernetes and Flux diagnosis.
+The pod can inspect Kubernetes and Flux directly. Claude can look at events, logs, and reconciliation status, then compare what it finds with the manifests and past incidents. For a Git-managed fix it can prepare a pull request. For a live fix it follows the project's [approval rules](#review-and-approval-gates), and I can respond to approval prompts in the app. The [`ops` agent](https://github.com/mchestr/home-cluster/blob/main/.claude/agents/ops.md) is configured for Kubernetes and Flux diagnosis.
 
-## Codex and my ChatGPT subscription
+## Claude Code and my claude.ai account
 
-1. Run `codex login --device-auth` in the Codex pod.
-2. Complete sign-in in a browser with the account that holds your ChatGPT subscription.
-3. Restart the Codex deployment.
-4. Pair the pod with the ChatGPT app.
+1. Run `claude auth login` in the Claude Code pod.
+2. Run `claude remote-control` once in the repository checkout and accept its prompts.
+3. Create `~/.remote-control-ready` and restart the Claude Code deployment.
+4. Open the `home-cluster` session from claude.ai/code or the Claude app.
 
-The Codex setup runbook covers prerequisites, pairing commands and verification. [Codex setup](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/codex#one-time-bootstrap) · [Which AI services use my ChatGPT sign-in?](faq.md#which-ai-services-use-my-chatgpt-sign-in)
+The Claude Code setup runbook covers prerequisites, the bootstrap commands and verification. [Claude Code setup](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/claude-code#one-time-bootstrap) · [Which AI services use my ChatGPT sign-in?](faq.md#which-ai-services-use-my-chatgpt-sign-in)
 
 ## Repository skills
 
@@ -31,7 +31,7 @@ Skills live in [`.agents/skills/`](https://github.com/mchestr/home-cluster/tree/
 
 ## How we document fixes
 
-Codex starts an investigation at the [knowledge base index](https://github.com/mchestr/knowledgebase/blob/main/wiki/index.md), then reads the matching incident notes and procedures. If we solve a new problem, Codex offers to record the symptoms, cause, fix, and evidence of recovery. The knowledge base's `kb-ingest` skill turns that record into an issue or a reusable procedure for the next incident.
+Claude starts an investigation at the [knowledge base index](https://github.com/mchestr/knowledgebase/blob/main/wiki/index.md), then reads the matching incident notes and procedures. If we solve a new problem, Claude offers to record the symptoms, cause, fix, and evidence of recovery. The knowledge base's `kb-ingest` skill turns that record into an issue or a reusable procedure for the next incident.
 
 [When to use a repository skill or the knowledge base](faq.md#what-belongs-in-a-repository-skill-or-in-the-knowledge-base)
 
@@ -42,9 +42,9 @@ Codex starts an investigation at the [knowledge base index](https://github.com/m
 | Hosted Codex review | Codex reviews PRs against the repo's [Code Review Rules](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md#code-review-rules). The rules ask for cluster-specific findings supported by upstream notes, config, or CI evidence. |
 | Renovate review confidence | Kritika publishes `Kritika / Review` on the current commit. Its native confidence gate applies a 4/5 threshold to in-repo Renovate PRs. GitHub enforces the status alongside `CI Success`. |
 | Render and merge checks | Flate renders the manifests and Helm releases. Flux Diff shows what would change in the cluster. [Renovate's package rules](https://github.com/mchestr/home-cluster/blob/main/.renovaterc.json5) decide which updates can automerge after CI and which need a manual merge. |
-| Live cluster approvals | Routine shell reads and listed read-only MCP tools for pods, events, logs, metrics, and Flux status run without approval. Generic MCP resource reads, common cluster writes, and Git pushes require approval. [Project approval rules](https://github.com/mchestr/home-cluster/blob/main/.codex/rules/default.rules) |
+| Live cluster approvals | Sessions run in auto mode. Allowlisted read-only commands and MCP tools run without approval, Secret and kubeconfig reads still ask, and the auto-mode classifier approves or blocks everything else. [Project permission rules](https://github.com/mchestr/home-cluster/blob/main/.claude/settings.json) |
 
-The Codex pod holds privileged cluster credentials, so the [runtime setup runbook](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/codex#readme) explains where command rules apply and how I check them. For review timeouts, see [retrying a Kritika review](upgrade-procedures.md#retry-a-kritika-review).
+The Claude Code pod holds privileged cluster credentials, so the [runtime setup runbook](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/claude-code#readme) explains where permission rules apply and how I check them. For review timeouts, see [retrying a Kritika review](upgrade-procedures.md#retry-a-kritika-review).
 
 ## Hermes alert triage
 
@@ -152,7 +152,7 @@ Use Signal for text conversations. The daemon skips attachment downloads to prot
 
 | Service | Role |
 | --- | --- |
-| [Codex Remote Control](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/codex) | Runs the operational agent in the `ai` namespace. It can connect to Kubernetes, Flux Operator, memini, and Home Assistant over MCP. |
+| [Claude Code Remote Control](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/claude-code) | Runs the operational agent in the `ai` namespace. It can connect to Kubernetes, Flux Operator, memini, and Home Assistant over MCP. |
 | [Hermes](#hermes-alert-triage) | Investigates firing alerts and import failures, then sends incident briefs to Signal. |
 | [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) | Reviews GitHub pull requests and posts findings for the changed code. |
 | [memini](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/memini) | Stores persistent agent memory in the cluster. It calls the OpenAI API for embeddings and language-model processing. |

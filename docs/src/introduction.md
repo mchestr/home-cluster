@@ -55,7 +55,7 @@
     </div>
     <div>
       <dt><a href="notes/ai-operations.html">Work with AI <span aria-hidden="true">→</span></a></dt>
-      <dd>Run the cluster from my phone with Codex, repository skills, and the knowledge base.</dd>
+      <dd>Run the cluster from my phone with Claude Code, repository skills, and the knowledge base.</dd>
     </div>
   </dl>
 </section>

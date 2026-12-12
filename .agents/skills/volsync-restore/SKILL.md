@@ -10,7 +10,7 @@ The `volsync` component backs up the PVC of an app to Cloudflare R2 with Restic 
 1. Run `command -v task` before you contact the cluster.
 2. If Task is missing, stop and hand off the restore to the owner's Task-enabled workstation.
 3. Tell the owner to open this repository on that workstation and continue this skill there.
-4. Do not replace the Task workflow with direct cluster commands from the Codex pod.
+4. Do not replace the Task workflow with direct cluster commands from an in-cluster agent pod.
 
 ## Check before you start
 
