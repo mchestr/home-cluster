@@ -70,8 +70,10 @@ sessions started from there each get their own git worktree.
 
 ## Notes
 
-- `~/.claude` (including the login) lives on the `claude-code` PVC, which is
-  intentionally not backed up by VolSync. If it is lost, repeat the bootstrap.
+- `~/.claude` lives on the `claude-code` PVC, which the VolSync component
+  creates (20Gi). VolSync uses Restic to encrypt the backup in Cloudflare R2.
+  The backup includes the claude.ai login. If the PVC is lost, VolSync restores
+  it from the latest backup.
 - If the login expires, sessions stop making progress: exec in and run
   `claude auth login` again.
 - Remote Control refuses to start if `ANTHROPIC_API_KEY`,
