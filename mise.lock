@@ -49,27 +49,27 @@ url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/rele
 provenance = "github-attestations"
 
 [[tools.flux2]]
-version = "2.10.1"
+version = "2.10.2"
 backend = "aqua:fluxcd/flux2"
-specifiers = ["2.10.1"]
+specifiers = ["2.10.2"]
 
 [tools.flux2."platforms.linux-x64"]
-checksum = "sha256:967365ff84aabc97871827ff33713ef0c09f62dd83c18759e3a5e39adcea9285"
-checksum_source = "mise-versions"
-url = "https://github.com/fluxcd/flux2/releases/download/v2.10.1/flux_2.10.1_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/fluxcd/flux2/releases/assets/771871002"
+checksum = "sha256:bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544"
+url = "https://github.com/fluxcd/flux2/releases/download/v2.10.2/flux_2.10.2_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/fluxcd/flux2/releases/assets/860545804"
+provenance = "cosign"
 
 [tools.flux2."platforms.macos-arm64"]
-checksum = "sha256:c0a8dc285c568905ae38e25074985f3181c82a3c8d66316959561f27a626909d"
-checksum_source = "mise-versions"
-url = "https://github.com/fluxcd/flux2/releases/download/v2.10.1/flux_2.10.1_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/fluxcd/flux2/releases/assets/771871028"
+checksum = "sha256:2528aa7412f54b4db95526ced887439d4900487b65ffecd772d08d6cf9016ca1"
+url = "https://github.com/fluxcd/flux2/releases/download/v2.10.2/flux_2.10.2_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/fluxcd/flux2/releases/assets/860545793"
+provenance = "cosign"
 
 [tools.flux2."platforms.macos-x64"]
-checksum = "sha256:0e083b1a53887ffee1624c67de74eea3ed9d7fd0215efb4b4090c8cc97abb824"
-checksum_source = "mise-versions"
-url = "https://github.com/fluxcd/flux2/releases/download/v2.10.1/flux_2.10.1_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/fluxcd/flux2/releases/assets/771871014"
+checksum = "sha256:f3b20a5e38f493e392ecf470614ec14a5b75612e00eaafe5cadf6fe8310e8926"
+url = "https://github.com/fluxcd/flux2/releases/download/v2.10.2/flux_2.10.2_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/fluxcd/flux2/releases/assets/860545789"
+provenance = "cosign"
 
 [[tools.gh]]
 version = "2.106.1"
