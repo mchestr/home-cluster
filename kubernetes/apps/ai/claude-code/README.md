@@ -93,8 +93,8 @@ sessions started from there each get their own git worktree.
   snapshot, not the newest R2 backup. Once the new claim is bound, pause
   backups with
   `kubectl -n ai patch replicationsource claude-code --type merge -p '{"spec":{"paused":true}}'`
-  and wait for any running backup Job to finish, so the snapshot numbers can't
-  shift. Then run `task volsync:list APP=claude-code NS=ai` and pick the newest
+  and wait until no `volsync-src-claude-code` pod is running (a paused Job
+  stops its pods but never completes), so the snapshot numbers can't shift. Then run `task volsync:list APP=claude-code NS=ai` and pick the newest
   backup from before the loss, since a scheduled backup may already hold the
   replacement's data. Restore it with
   `task volsync:restore APP=claude-code NS=ai PREVIOUS=<n>`, where `0` is the
