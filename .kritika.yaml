@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://kritika.home-operations.com/kritika.schema.json
 rules:
   - id: ai-tool-pins
-    paths: ["kubernetes/apps/ai/codex/**", "kubernetes/apps/ai/hermes/**"]
+    paths: ["kubernetes/apps/ai/claude-code/**", "kubernetes/apps/ai/hermes/**"]
     rule: >-
       For each changed native tool pin in tools.env, verify that the upstream
       Linux amd64 release includes the asset and archive member used by

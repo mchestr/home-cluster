@@ -78,11 +78,10 @@ For observability and monitoring of the cluster the following software is used:
 
 I use AI for most day-to-day work on this cluster, including troubleshooting, deployments, dependency reviews, and documentation. [AI Operations](docs/src/notes/ai-operations.md) covers the setup and how changes are reviewed.
 
-- [Codex Remote Control](kubernetes/apps/ai/codex/README.md) runs in a pod inside the cluster. I sign in with my ChatGPT subscription and pair it with my phone so I can ask Codex to investigate alerts, prepare fixes, and verify recovery from the ChatGPT app.
-- [Claude Code Remote Control](kubernetes/apps/ai/claude-code/README.md) runs in its own pod next to Codex. I sign in with my claude.ai account and drive it from claude.ai/code or the Claude app.
-- [Repository skills](.agents/skills/) give Codex repeatable procedures for deployment, Renovate review, Home Assistant, Ceph recovery, and VolSync restores.
-- The [knowledge base](https://github.com/mchestr/knowledgebase) gives Codex past incidents and procedures to consult. We use its `kb-ingest` skill to record new fixes and what confirmed recovery.
-- [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) reports advisory findings on pull requests, and live operations have [separate approval rules](.codex/rules/default.rules).
+- [Claude Code Remote Control](kubernetes/apps/ai/claude-code/README.md) runs in a pod inside the cluster. I sign in with my claude.ai account and drive it from claude.ai/code or the Claude app to investigate alerts, prepare fixes, and verify recovery.
+- [Repository skills](.agents/skills/) give Claude repeatable procedures for deployment, Renovate review, Home Assistant, Ceph recovery, and VolSync restores.
+- The [knowledge base](https://github.com/mchestr/knowledgebase) gives Claude past incidents and procedures to consult. We use its `kb-ingest` skill to record new fixes and what confirmed recovery.
+- [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) reports advisory findings on pull requests, and live operations have [separate approval rules](.claude/settings.json).
 - [memini](kubernetes/apps/ai/memini/) stores persistent agent memory and calls the OpenAI API for embeddings and language-model processing.
 - Kritika publishes the `Kritika / Review` merge check and applies a confidence threshold to Renovate pull requests. [Retry a Kritika review](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review)
 

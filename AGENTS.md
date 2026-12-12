@@ -9,7 +9,7 @@ Home Kubernetes cluster running on 3x MS-01 (i9-13900H, 96GB RAM) nodes (`m0`, `
 ## Common Commands
 
 All operations use [go-task](https://taskfile.dev). Run `task` to list all available tasks.
-The in-cluster Codex container does not install Task; use direct commands from its README and repository skills. The in-cluster Claude Code container installs Task.
+The in-cluster Claude Code container installs Task.
 
 **Flux / Kubernetes:**
 ```sh
@@ -148,8 +148,7 @@ Talos and Kubernetes upgrades are driven by [tuppr](https://github.com/home-oper
 
 ### AI Stack (`ai` namespace)
 
-- `codex`: in-cluster Remote Control server using the owner's ChatGPT sign-in. See [AI Operations](docs/src/notes/ai-operations.md) and the [Codex setup](kubernetes/apps/ai/codex/README.md) for repository skills, tool approvals, and the review workflow.
-- `claude-code`: in-cluster Claude Code Remote Control server using the owner's claude.ai sign-in. It runs next to `codex` with its own login, PVC and 1Password item. See the [Claude Code setup](kubernetes/apps/ai/claude-code/README.md). Its permission allowlist is `.claude/settings.json`, and `.claude/skills` links to `.agents/skills`.
+- `claude-code`: in-cluster Claude Code Remote Control server using the owner's claude.ai sign-in. It has its own login, PVC and 1Password item. See [AI Operations](docs/src/notes/ai-operations.md) and the [Claude Code setup](kubernetes/apps/ai/claude-code/README.md). Its permission allowlist is `.claude/settings.json`, and `.claude/skills` links to `.agents/skills`.
 - `memini`: persistent agent memory at `memini.chestr.dev`. It uses the OpenAI API for embeddings and chat. Its `/v1` and `/mcp` paths bypass Authelia because they are protected by memini's own API key.
 
 ### Observability
@@ -167,7 +166,7 @@ A `# yaml-language-server: $schema=` header is optional: it only helps editors, 
 
 ## Knowledge Base
 
-Common issues, SOPs and incident history live in [mchestr/knowledgebase](https://github.com/mchestr/knowledgebase), an LLM-maintained wiki. The in-cluster Codex server has a clone at `~/knowledgebase`. Elsewhere, clone it or read it on GitHub.
+Common issues, SOPs and incident history live in [mchestr/knowledgebase](https://github.com/mchestr/knowledgebase), an LLM-maintained wiki. The in-cluster Claude Code server has a clone at `~/knowledgebase`. Elsewhere, clone it or read it on GitHub.
 
 1. Before you troubleshoot, read `wiki/index.md`. Then read the matching pages in `wiki/issues/` and `wiki/sops/`.
 2. Follow an SOP when one exists for the task.
@@ -193,7 +192,7 @@ Major bumps and `0.x` minor bumps use the `!` suffix (e.g. `feat(container)!:`).
 
 - Renovate opens pull requests for updates. It automerges eligible minor, patch and digest updates after two days, or three days for GitHub Actions. Images and OCI charts outside Docker Hub have no minimum age. Major updates, `0.x` minor updates, core infrastructure and apps with risky database migrations need a manual merge. Renovate major updates can automerge. The package rules in `.renovaterc.json5` define the exceptions.
 - Renovate runs in the cluster: `renovate-operator` (`renovate` namespace) starts a Renovate Job every hour for each repo listed in `discoveryFilters` of `renovatejob.yaml`, authenticated as the `bortybot` GitHub App. Its UI at `renovate.chestr.dev` shows runs and logs and can start a run now.
-- `.github/workflows/ci.yaml` reports `CI Success`. Flate Test builds Kustomizations and renders HelmReleases, and Flux Diff posts rendered changes on the PR. CI also tests Codex startup when Codex changes.
+- `.github/workflows/ci.yaml` reports `CI Success`. Flate Test builds Kustomizations and renders HelmReleases, and Flux Diff posts rendered changes on the PR.
 - Kritika publishes `Kritika / Review` for GitHub to enforce alongside `CI Success`. Its native confidence gate applies a 4/5 threshold to same-repository Renovate PRs. See [Upgrade procedures](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review) for recovery.
 
 ### Routine PR and rollout checks
@@ -231,7 +230,7 @@ The general `gh api` command requires approval for each call. Use the PR and CI 
 11. Check flags, environment variables, file formats, CRD versions, architectures, ports, paths, UIDs and database migrations.
 12. Record the reason each unused feature or inapplicable upgrade step poses no risk to this cluster.
 13. Identify settings stored on a PVC that need a check in the application.
-14. For native tool updates, check the Linux amd64 release asset and archive member used by `install-tools.sh` for the version in its sibling `tools.env`. These files live in `claude-code/app/resources/`, `codex/app/resources/` and `hermes/app/bootstrap/` under `kubernetes/apps/ai/`.
+14. For native tool updates, check the Linux amd64 release asset and archive member used by `install-tools.sh` for the version in its sibling `tools.env`. These files live in `claude-code/app/resources/` and `hermes/app/bootstrap/` under `kubernetes/apps/ai/`.
 
 ### Flate evidence
 

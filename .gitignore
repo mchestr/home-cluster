@@ -7,10 +7,6 @@ talosconfig
 talos/clusterconfig/
 # task
 .task/
-# codex
-.codex/*
-!.codex/agents/
-!.codex/rules/
 .config.env
 *.pub
 *.key

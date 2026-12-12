@@ -20,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       kubernetes: ${{ steps.changed-files.outputs.kubernetes_any_changed }}
-      codex: ${{ steps.changed-files.outputs.codex_any_changed }}
       hermes: ${{ steps.changed-files.outputs.hermes_any_changed }}
       cluster: ${{ steps.changed-files.outputs.cluster_any_changed }}
       workflows: ${{ steps.changed-files.outputs.workflows_any_changed }}
@@ -37,14 +36,9 @@ jobs:
           files_yaml: |
             kubernetes:
               - kubernetes/**
-            codex:
-              - .codex/rules/**
-              - .github/workflows/ci.yaml
-              - kubernetes/apps/ai/codex/**
             hermes:
               - kubernetes/apps/ai/hermes/**
             cluster:
-              - .codex/rules/**
               - .github/workflows/ci.yaml
               - bootstrap/**
               - kubernetes/**
@@ -123,18 +117,6 @@ jobs:
         with:
           name: flate
           path: flate-out/
-
-      - name: Check Codex startup
-        if: ${{ needs.changes.outputs.codex == 'true' }}
-        working-directory: pull
-        run: |
-          app=kubernetes/apps/ai/codex
-          resources="$PWD/$app/app/resources"
-          image=$(yq -r 'explode(.) | .spec.values.controllers.codex.containers.app.image | .repository + ":" + .tag' "$app/app/helmrelease.yaml")
-          docker run --rm --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:exec \
-            -v "$resources:/scripts:ro" -v "$resources/requirements.toml:/etc/codex/requirements.toml:ro" \
-            -v "$PWD/.codex/rules:/rules:ro" -v "$PWD/$app/tests:/tests:ro" \
-            "$image" bash /tests/check-startup.sh
 
       - name: Check Hermes startup and alert triage
         if: ${{ needs.changes.outputs.hermes == 'true' }}

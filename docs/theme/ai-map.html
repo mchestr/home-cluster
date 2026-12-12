@@ -1,6 +1,6 @@
 <figure class="schematic transit-map" aria-labelledby="remote-diagram">
   <figcaption class="schematic-caption">
-    <strong id="remote-diagram">Codex operations and pull request reviews</strong>
+    <strong id="remote-diagram">Claude operations and pull request reviews</strong>
     <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a request</button>
   </figcaption>
   <fieldset class="metro-routes" hidden>
@@ -13,7 +13,7 @@
   <div class="metro-layout">
     <svg class="metro-map" viewBox="0 0 360 298" role="group" aria-labelledby="ai-map-title" aria-describedby="ai-map-desc">
       <title id="ai-map-title">AI operations and pull request reviews</title>
-      <desc id="ai-map-desc">Phone sessions reach the Codex pod. One branch investigates the cluster and records a fix. Another uses memini for agent memory. GitHub pull requests have separate branches for hosted Codex and Kritika. Select a station for details.</desc>
+      <desc id="ai-map-desc">Phone sessions reach the Claude pod. One branch investigates the cluster and records a fix. Another uses memini for agent memory. GitHub pull requests have separate branches for hosted Codex and Kritika. Select a station for details.</desc>
       <text class="metro-area" x="10" y="15" aria-hidden="true">Remote operations</text>
       <text class="metro-area" x="10" y="176" aria-hidden="true">Pull request review</text>
       <defs>
@@ -37,7 +37,7 @@
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-8" width="10" height="16" rx="2"/><path class="metro-rack" d="M-1 5 h2"/><text x="-10" y="-15" text-anchor="start">Phone</text>
       </a>
       <a href="#ai-pod" class="metro-station metro-teal" data-routes="ops memory" transform="translate(110 54)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-15">Codex pod</text>
+        <circle class="metro-target" r="18"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-15">Claude pod</text>
       </a>
       <a href="#ai-skills" class="metro-station metro-teal" data-routes="ops" transform="translate(213 54)">
         <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-15">Skills + wiki</text>
@@ -76,11 +76,11 @@
     <div class="metro-guide">
       <button type="button" class="metro-guide-toggle" aria-controls="remote-diagram-notes" aria-expanded="false" hidden>Station details</button>
       <dl id="remote-diagram-notes" class="metro-guide-stops">
-        <div id="ai-phone"><dt>ChatGPT on my phone</dt><dd>I send alerts to the paired Codex session and answer approval requests on my phone.</dd></div>
-        <div id="ai-pod"><dt>Remote Codex pod</dt><dd>Codex uses my ChatGPT sign-in to work in a cluster checkout of this repository.</dd></div>
-        <div id="ai-skills"><dt>Skills and incident history</dt><dd>Codex checks wiki incident records and follows repository skills for repeatable tasks.</dd></div>
-        <div id="ai-tools"><dt>Inspect the cluster</dt><dd>Codex reads Kubernetes events and Flux conditions to compare the cluster with Git.</dd></div>
-        <div id="ai-verify"><dt>Fix and verify</dt><dd>After a fix, Codex checks the affected workload and the original alert.</dd></div>
+        <div id="ai-phone"><dt>Claude on my phone</dt><dd>I send alerts to the home-cluster Remote Control session and answer approval requests on my phone.</dd></div>
+        <div id="ai-pod"><dt>Remote Claude pod</dt><dd>Claude Code uses my claude.ai sign-in to work in a cluster checkout of this repository.</dd></div>
+        <div id="ai-skills"><dt>Skills and incident history</dt><dd>Claude checks wiki incident records and follows repository skills for repeatable tasks.</dd></div>
+        <div id="ai-tools"><dt>Inspect the cluster</dt><dd>Claude reads Kubernetes events and Flux conditions to compare the cluster with Git.</dd></div>
+        <div id="ai-verify"><dt>Fix and verify</dt><dd>After a fix, Claude checks the affected workload and the original alert.</dd></div>
         <div id="ai-record"><dt>Record what worked</dt><dd>The wiki records the symptoms, fix, and recovery evidence for the next incident.</dd></div>
         <div id="ai-memini"><dt>Persistent agent memory</dt><dd>Memini stores agent memory across sessions in SQLite on a persistent volume.</dd></div>
         <div id="ai-api"><dt>OpenAI API</dt><dd>Memini uses its own OpenAI API key for embeddings and language model requests.</dd></div>
@@ -92,5 +92,5 @@
       </dl>
     </div>
   </div>
-  <p class="schematic-note"><a href="#codex-and-my-chatgpt-subscription">Pair the Codex pod</a> · <a href="#repository-skills">Browse the skills</a> · <a href="#review-and-approval-gates">Read the review and approval gates</a></p>
+  <p class="schematic-note"><a href="#claude-code-and-my-claudeai-account">Set up the Claude pod</a> · <a href="#repository-skills">Browse the skills</a> · <a href="#review-and-approval-gates">Read the review and approval gates</a></p>
 </figure>
