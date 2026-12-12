@@ -26,7 +26,7 @@ repository skills through `.claude/skills`, a link to `.agents/skills`.
   Only argument-free reads such as `kubectl cluster-info` are allowlisted.
 - These always ask, even in auto mode: any `kubectl` command that mentions
   secrets, `config view`, `--raw`, `--server` or `-s`; `get` or `describe` with
-  `-f`/`--filename` or `-k`/`--kustomize`, which can select a Secret
+  `-f`/`--filename` or `-k`/`--kustomize` (wherever the verb sits), which can select a Secret
   indirectly; output templates read from a file (`go-template-file`,
   `jsonpath-file`, `templatefile`); and `flux` with `--server`. The match is on
   text, so a harmless flag like `--field-selector` also asks.
