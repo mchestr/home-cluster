@@ -101,39 +101,6 @@ spec:
                 cpu: 100m
               limits:
                 memory: 4Gi
-          receiver:
-            image: *hermesImage
-            command: ["/opt/hermes/.venv/bin/python", "/alert-triage/alertmanager-receiver.py"]
-            env:
-              PYTHONDONTWRITEBYTECODE: "1"
-            securityContext: *initSecurityContext
-            probes:
-              readiness:
-                enabled: true
-                custom: true
-                spec:
-                  exec:
-                    command:
-                      - /opt/hermes/.venv/bin/python
-                      - -c
-                      - |-
-                        from pathlib import Path
-                        from urllib.request import urlopen
-
-                        # The receiver can be busy forwarding a group while its listener is healthy.
-                        rows = (line.split() for line in Path("/proc/net/tcp").read_text().splitlines()[1:])
-                        if not any(row[1] == f"00000000:{9088:04X}" and row[3] == "0A" for row in rows):
-                            raise SystemExit(1)
-                        with urlopen("http://127.0.0.1:8644/health", timeout=1) as response:
-                            raise SystemExit(response.status != 200)
-                  periodSeconds: 10
-                  timeoutSeconds: 2
-            resources:
-              requests:
-                cpu: 25m
-                memory: 64Mi
-              limits:
-                memory: 256Mi
 
     defaultPodOptions:
       automountServiceAccountToken: false
@@ -150,12 +117,6 @@ spec:
         ports:
           http:
             port: *port
-      alerts:
-        controller: *app
-        forceRename: hermes-alerts
-        ports:
-          http:
-            port: 9088
 
     route:
       app:
@@ -172,7 +133,7 @@ spec:
                 port: *port
 
     networkpolicies:
-      alerts:
+      webapp:
         type: cilium
         controller: *app
         ingress:
@@ -188,16 +149,6 @@ spec:
           - fromEntities: [host, kube-apiserver]
             toPorts:
               - ports: *webappPorts
-          - fromEndpoints:
-              - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: observability
-                  k8s:app.kubernetes.io/name: alertmanager
-                  k8s:alertmanager: kube-prometheus-stack
-                  k8s:io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-alertmanager
-            toPorts:
-              - ports:
-                  - port: "9088"
-                    protocol: TCP
 
     persistence:
       data:
@@ -207,24 +158,6 @@ spec:
             setup: &dataMount
               - path: /opt/data
             app: *dataMount
-            receiver:
-              - path: /run/hermes-webhook
-                subPath: alertmanager-webhook
-                readOnly: true
-              - path: /opt/data/arr-repair
-                subPath: arr-repair
-                readOnly: true
-              - path: /opt/data/alertmanager-followups
-                subPath: alertmanager-followups
-      receipt-snapshot:
-        type: emptyDir
-        advancedMounts:
-          hermes:
-            setup:
-              - path: /receipt-snapshot
-            receiver:
-              - path: /receipt-snapshot
-                readOnly: true
       repo-skills:
         type: emptyDir
         advancedMounts:
@@ -290,23 +223,6 @@ spec:
                 readOnly: true
             setup: *scriptsMount
             app: *scriptsMount
-      alert-triage-scripts:
-        type: custom
-        volumeSpec:
-          configMap:
-            name: hermes-alert-triage
-        advancedMounts:
-          hermes:
-            receiver:
-              - path: /alert-triage
-                readOnly: true
-            app:
-              - path: /opt/data/scripts/alertmanager
-                readOnly: true
-              # Only this Pod template can run the native Arr repair job.
-              - path: /opt/data/scripts/arr-repair.py
-                subPath: arr-repair.py
-                readOnly: true
       talosconfig:
         type: secret
         name: hermes-secret

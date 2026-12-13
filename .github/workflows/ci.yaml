@@ -118,7 +118,7 @@ jobs:
           name: flate
           path: flate-out/
 
-      - name: Check Hermes startup and alert triage
+      - name: Check Hermes startup
         if: ${{ needs.changes.outputs.hermes == 'true' }}
         working-directory: pull
         run: |

@@ -1,33 +1,30 @@
 <figure class="schematic transit-map" aria-labelledby="obs-map-caption">
   <figcaption class="schematic-caption">
-    <strong id="obs-map-caption">From alert rule to incident brief</strong>
+    <strong id="obs-map-caption">From alert rule to notification</strong>
     <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a route</button>
   </figcaption>
   <fieldset class="metro-routes" hidden>
     <legend>Choose a route</legend>
-    <label class="metro-teal"><input type="radio" name="obs-route" value="metrics" data-tracks="obs-metric-track" data-branches="obs-push-track obs-triage-track" data-station="obs-targets" checked> Metric alerts</label>
-    <label class="metro-amber"><input type="radio" name="obs-route" value="logs" data-tracks="obs-log-track" data-branches="obs-push-track obs-triage-track" data-station="obs-fluent"> Log alerts</label>
+    <label class="metro-teal"><input type="radio" name="obs-route" value="metrics" data-tracks="obs-metric-track" data-branches="obs-push-track" data-station="obs-targets" checked> Metric alerts</label>
+    <label class="metro-amber"><input type="radio" name="obs-route" value="logs" data-tracks="obs-log-track" data-branches="obs-push-track" data-station="obs-fluent"> Log alerts</label>
     <label class="metro-blue"><input type="radio" name="obs-route" value="push" data-tracks="obs-push-track" data-station="obs-push"> Pushover</label>
-    <label class="metro-lilac"><input type="radio" name="obs-route" value="triage" data-tracks="obs-triage-track" data-station="obs-receiver"> Hermes brief</label>
   </fieldset>
   <div class="metro-layout">
-    <svg class="metro-map" viewBox="0 0 390 232" role="group" aria-labelledby="obs-map-title" aria-describedby="obs-map-desc">
-      <title id="obs-map-title">Metric alerts, log alerts, and Hermes triage</title>
-      <desc id="obs-map-desc">Prometheus and VMAlert send alerts to Alertmanager. Its default receiver sends a firing alert to both Pushover and Hermes. On the lower line, Hermes opens a webhook session, checks the evidence, and sends a brief to Signal.</desc>
+    <svg class="metro-map" viewBox="0 0 390 150" role="group" aria-labelledby="obs-map-title" aria-describedby="obs-map-desc">
+      <title id="obs-map-title">Metric alerts and log alerts</title>
+      <desc id="obs-map-desc">Prometheus and VMAlert send alerts to Alertmanager. Its default receiver sends firing and resolved alerts to Pushover.</desc>
       <text class="metro-area" x="12" y="17" aria-hidden="true">Alert sources</text>
-      <text class="metro-area" x="12" y="167" aria-hidden="true">Hermes triage</text>
       <defs>
         <path id="obs-metric-track" d="M22 57 H190 Q195 57 199 61 L215 77 Q219 81 225 81 H246"/>
         <path id="obs-log-track" d="M22 116 H203 Q208 116 212 112 L239 85 Q243 81 246 81"/>
         <path id="obs-push-track" d="M246 81 Q250 81 254 77 L281 50 Q285 46 291 46 H350"/>
-        <path id="obs-triage-track" d="M246 81 H335 Q340 81 344 85 L365 106 Q369 110 369 115 V157 Q369 162 365 166 L340 191 Q336 195 331 195 H36"/>
       </defs>
       <g class="metro-rails" aria-hidden="true">
         <use class="metro-teal" href="#obs-metric-track"/><use class="metro-amber" href="#obs-log-track"/>
-        <use class="metro-blue" href="#obs-push-track"/><use class="metro-lilac" href="#obs-triage-track"/>
+        <use class="metro-blue" href="#obs-push-track"/>
       </g>
       <g class="metro-directions" aria-hidden="true">
-        <path d="M72 55 l2 2 -2 2 M60 114 l2 2 -2 2 M143 114 l2 2 -2 2 M311 44 l2 2 -2 2 M278 79 l2 2 -2 2 M367 139 l2 2 2 -2 M234 193 l-2 2 2 2 M95 193 l-2 2 2 2"/>
+        <path d="M72 55 l2 2 -2 2 M60 114 l2 2 -2 2 M143 114 l2 2 -2 2 M311 44 l2 2 -2 2 M278 79 l2 2 -2 2"/>
       </g>
       <a href="#obs-targets" class="metro-station metro-teal" data-routes="metrics" transform="translate(22 57)">
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-10" y="-12" text-anchor="start">Targets</text>
@@ -50,18 +47,6 @@
       <a href="#obs-push" class="metro-station metro-blue" data-routes="push metrics logs" transform="translate(350 46)">
         <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-8" width="10" height="16" rx="2"/><path class="metro-rack" d="M-1 5 h2"/><text y="-16">Pushover</text>
       </a>
-      <a href="#obs-receiver" class="metro-station metro-lilac" data-routes="triage metrics logs" transform="translate(318 81)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-12">Hermes</text>
-      </a>
-      <a href="#obs-session" class="metro-station metro-lilac" data-routes="triage metrics logs" transform="translate(297 195)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Webhook session</text>
-      </a>
-      <a href="#obs-evidence" class="metro-station metro-lilac" data-routes="triage metrics logs" transform="translate(166 195)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Evidence</text>
-      </a>
-      <a href="#obs-signal" class="metro-station metro-lilac" data-routes="triage metrics logs" transform="translate(36 195)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-7" y="-5" width="14" height="10" rx="3"/><path class="metro-rack" d="M-4 -1 h8 M-4 2 h5"/><text y="23">Signal</text>
-      </a>
     </svg>
     <div class="metro-guide">
       <button type="button" class="metro-guide-toggle" aria-controls="obs-map-caption-notes" aria-expanded="false" hidden>Station details</button>
@@ -69,14 +54,10 @@
         <div id="obs-targets"><dt>Metric targets</dt><dd>Exporters expose metrics such as container restart counts and the last reason for a restart.</dd></div>
         <div id="obs-prometheus"><dt>Prometheus</dt><dd>Prometheus evaluates metric rules such as <code>OomKilled</code>, which detects restarts after out-of-memory kills.</dd></div>
         <div id="obs-fluent"><dt>Fluent Bit</dt><dd>Fluent Bit adds Kubernetes labels to container logs and sends them to VictoriaLogs.</dd></div>
-        <div id="obs-vlogs"><dt>VictoriaLogs</dt><dd>Hermes can find logs by namespace, pod, app, and output stream.</dd></div>
+        <div id="obs-vlogs"><dt>VictoriaLogs</dt><dd>VictoriaLogs stores the logs with their namespace, pod, app, and output stream.</dd></div>
         <div id="obs-vmalert"><dt>VMAlert</dt><dd>VMAlert checks selected <code>VMRule</code> queries against VictoriaLogs and forwards firing log alerts to Alertmanager. For example, <code>PlexDatabaseBusy</code> fires when Plex logs a database retry.</dd></div>
-        <div id="obs-hub"><dt>Alertmanager</dt><dd>The default receiver notifies Pushover and forwards firing alert groups to Hermes.</dd></div>
+        <div id="obs-hub"><dt>Alertmanager</dt><dd>The default receiver notifies Pushover.</dd></div>
         <div id="obs-push"><dt>Pushover</dt><dd>Pushover sends the alert status, description, and labels to the phone when an alert fires or resolves.</dd></div>
-        <div id="obs-receiver"><dt>Hermes receiver</dt><dd>The receiver forwards firing warning, error, and critical alerts to a private Hermes webhook.</dd></div>
-        <div id="obs-session"><dt>Hermes webhook session</dt><dd>Hermes opens a webhook session for each new alert. The session keeps a copy of the Signal brief.</dd></div>
-        <div id="obs-evidence"><dt>Incident evidence</dt><dd>Hermes compares logs from the incident with the current alert and workload state.</dd></div>
-        <div id="obs-signal"><dt>Signal brief</dt><dd>Hermes sends the incident brief to Signal. A reply such as <code>Investigate AM-1234abcd</code> requests a read-only investigation of that incident.</dd></div>
       </dl>
     </div>
   </div>

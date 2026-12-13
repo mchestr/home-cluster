@@ -34,10 +34,8 @@ spec:
           - name: alertname
             value: LogPipelineWatchdog
             matchType: =
-      - receiver: hermes-arr
-        groupBy: [alertname, cluster, app]
-        groupWait: 90s
-        repeatInterval: 10m
+      # The queue alerts stay visible in Alertmanager without paging Pushover.
+      - receiver: blackhole
         matchers:
           - name: alertname
             value: SonarrQueueNotEmpty|RadarrQueueNotEmpty
@@ -86,16 +84,7 @@ spec:
             name: alertmanager-secret
             key: LOGS_HEARTBEAT_URL
           sendResolved: false
-    - name: hermes-arr
-      webhookConfigs:
-        - url: http://hermes-alerts.ai.svc.cluster.local:9088/alerts
-          sendResolved: false
-          timeout: 20s
     - name: pushover
-      webhookConfigs:
-        - url: http://hermes-alerts.ai.svc.cluster.local:9088/alerts
-          sendResolved: false
-          timeout: 20s
       pushoverConfigs:
         - html: true
           message: |-

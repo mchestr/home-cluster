@@ -6,7 +6,6 @@ DATA=/opt/data
 BIN=$DATA/.local/bin
 REPO=$DATA/home-cluster
 REPO_URL=https://github.com/mchestr/home-cluster.git
-TRIAGE_SKILL=$DATA/skills/operations/alertmanager-triage
 repo_revision=
 export PATH="$BIN:$PATH"
 . /scripts/tools.env
@@ -14,12 +13,8 @@ export PATH="$BIN:$PATH"
 install -D -m 600 /scripts/kubeconfig.yaml "$DATA/home/.kube/config"
 # Hermes never overwrites SOUL.md, so Git owns it from here.
 install -D -m 644 /scripts/SOUL.md "$DATA/SOUL.md"
-install -D -m 644 /scripts/alertmanager-triage.md "$TRIAGE_SKILL/SKILL.md"
-install -D -m 644 -t "$TRIAGE_SKILL/references" /scripts/flux.md /scripts/workload.md
-if [[ ! -s "$TRIAGE_SKILL/references/troubleshooting.md" ]]; then
-  install -D -m 644 /scripts/troubleshooting.md "$TRIAGE_SKILL/references/troubleshooting.md"
-fi
-install -D -m 644 /scripts/arr-queue-repair.md "$DATA/skills/operations/arr-queue-repair/SKILL.md"
+# Alertmanager no longer sends alerts to Hermes. Remove the skills it installed.
+rm -rf -- "$DATA/skills/operations/alertmanager-triage" "$DATA/skills/operations/arr-queue-repair"
 
 # git push through GITHUB_TOKEN. The credential is read at use, not written here.
 cat > "$DATA/home/.gitconfig" <<GITCONFIG
@@ -75,12 +70,6 @@ sync_repo() {
 
 sync_repo
 
-if [[ -n "$repo_revision" ]] && git --no-replace-objects -C "$REPO" show \
-  "$repo_revision:docs/src/notes/troubleshooting.md" > /tmp/alertmanager-troubleshooting.md; then
-  install -D -m 644 /tmp/alertmanager-troubleshooting.md \
-    "$TRIAGE_SKILL/references/troubleshooting.md"
-fi
-
 # Publish the fetched skills separately from the writable checkout.
 repo_skills_root=/repo-skills
 repo_skills=$repo_skills_root/.agents/skills
@@ -126,30 +115,14 @@ fi
 if [ ! -s "$DATA/config.yaml" ]; then
   printf '{}\n' > "$DATA/config.yaml"
 fi
-# The local webhook routes and the receiver share a private key across restarts.
-install -d -m 700 "$DATA/alertmanager-webhook" "$DATA/alertmanager-inbox" "$DATA/alertmanager-followups" "$DATA/arr-repair" "$DATA/scripts"
-if ! "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" /scripts/export_webhook_receipts.py; then
-  echo "hermes: webhook receipt export unavailable, continuing with native admission" >&2
-fi
-keyfile=$DATA/alertmanager-webhook/key
-if [[ ! -s $keyfile ]]; then
-  (umask 077; "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" -c 'import secrets; print(secrets.token_hex(32))' > "$keyfile.tmp")
-  mv -f "$keyfile.tmp" "$keyfile"
-fi
 sed "s/\${KUBERNETES_MCP_SERVER_VERSION}/$KUBERNETES_MCP_SERVER_VERSION/" \
   /scripts/config-managed.yaml > /tmp/config-managed.yaml
 REPO_SKILLS="$repo_skills" REGISTER_REPO_SKILLS="$register_repo_skills" yq eval -i '
   load("/tmp/config-managed.yaml") as $managed |
   (. * ($managed | del(.command_allowlist))) |
-  .platforms.webhook.extra.routes.alertmanager = $managed.platforms.webhook.extra.routes.alertmanager |
-  .platforms.webhook.extra.routes."alertmanager-signal" = $managed.platforms.webhook.extra.routes."alertmanager-signal" |
-  .platforms.webhook.extra.routes."arr-queue" = $managed.platforms.webhook.extra.routes."arr-queue" |
-  (load_str("/opt/data/alertmanager-webhook/key") | trim) as $key |
-  .platforms.webhook.extra.routes.alertmanager.secret = $key |
-  .platforms.webhook.extra.routes."alertmanager-signal".secret = $key |
-  .platforms.webhook.extra.routes."arr-queue".secret = $key |
-  .mcp_servers."alert-evidence" = $managed.mcp_servers."alert-evidence" |
-  .mcp_servers."flux-alerts" = $managed.mcp_servers."flux-alerts" |
+  del(.platforms.webhook) |
+  del(.mcp_servers."alert-evidence") |
+  del(.mcp_servers."flux-alerts") |
   .model = $managed.model |
   .dashboard.oauth = $managed.dashboard.oauth |
   del(.dashboard.basic_auth) |
@@ -185,3 +158,14 @@ for key, value in load_env().items():
         except Exception:
             print(f"hermes: could not remove retired WhatsApp setting {key}", file=sys.stderr)
 PY
+
+# Remove the Arr repair Cron jobs that queue alerts created. Their script is gone.
+PYTHONPATH=/opt/hermes HERMES_HOME="$DATA" "${HERMES_PYTHON:-/opt/hermes/.venv/bin/python}" - <<'PY' ||
+from cron.jobs import _jobs_lock, list_jobs, remove_job
+
+with _jobs_lock():
+    for job in list_jobs(include_disabled=True):
+        if job.get("script") == "arr-repair.py":
+            remove_job(job["id"])
+PY
+  echo "hermes: could not remove the retired Arr repair jobs" >&2

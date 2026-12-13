@@ -1,6 +1,6 @@
 # AI Operations
 
-I use Claude Code from my phone to investigate alerts, propose fixes, and verify recovery. Hermes sends incident briefs to Signal when alerts fire. [Alert route map](observability.md#obs-map-caption)
+I use Claude Code from my phone to investigate alerts, propose fixes, and verify recovery. [Alert route map](observability.md#obs-map-caption)
 
 {{#include ../../theme/ai-map.html}}
 
@@ -46,51 +46,17 @@ Claude starts an investigation at the [knowledge base index](https://github.com/
 
 The Claude Code pod holds privileged cluster credentials, so the [runtime setup runbook](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/claude-code#readme) explains where permission rules apply and how I check them. For review timeouts, see [retrying a Kritika review](upgrade-procedures.md#retry-a-kritika-review).
 
-## Hermes alert triage
+## Hermes
+
+<span id="hermes-alert-triage"></span>
 
 Open the Hermes Webapp and sign in with Authelia. After the switch from the legacy dashboard, reload any open tab and sign in again. The internal gateway and the `hermes-dashboard` OpenID Connect client both require two-factor authentication for the `admin` group. The Webapp uses the public client with PKCE and returns to `https://hermes.chestr.dev/auth/callback`. [Hermes Webapp](https://hermes.chestr.dev)
 
 To restore Basic sign-in for the Webapp, restore the `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` and `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD` mappings in the Hermes ExternalSecret and verify both keys sync to `hermes-secret`. Remove the managed `dashboard.oauth` settings and clear that key from `/opt/data/config.yaml` while Hermes is stopped. Keep `webapp.public_url` and `dashboard.trusted_proxies` for the internal proxy. Restart Hermes and verify that the Webapp offers password sign-in.
 
-Alertmanager sends firing alerts to the private Hermes receiver. Cilium permits only Alertmanager to reach the receiver. The receiver forwards each new warning, error, or critical alert to the Hermes webhook on the same pod. Hermes saves the alert in a chat session before the receiver acknowledges delivery. The alert fingerprint and start time identify repeat notifications. A later firing starts a new session.
-
-Hermes uses the Alertmanager triage skill and read-only tools to check the alert, incident logs, and workload state. The model uses the existing ChatGPT sign-in. When the only next step is to wait, Hermes waits up to two minutes and checks the workload again. Hermes records recoveries and alerts that still need time in the webhook session.
-
-Hermes schedules up to three follow-ups at five-minute intervals for unresolved alerts. The schedule expires after 30 minutes. Verified recovery ends the schedule. A new occurrence replaces older follow-ups for the same alert.
-
-Hermes queues one Signal brief per alert occurrence when the operator needs to act. Hermes retries for up to 30 minutes and stops when the Signal adapter reports a successful send. The operator's device can receive the brief later. If a send could have succeeded before a retry, Hermes marks the brief as a possible duplicate. The Signal conversation keeps the brief so replies have context. Git-managed fixes require approval and a pull request.
-
 Hermes grants selected MCP reads through Git. Removing a Git grant takes effect at the next startup. Remove any separate operator grant for the same tool from `command_allowlist` in `/opt/data/config.yaml`. Generic Kubernetes resource reads require approval because they can return Secret values.
 
-The incident ID starts with `AM-` and the first eight characters of the webhook delivery ID. In **Chats**, search for those eight characters to find the webhook investigation. Older investigations appear as Cron sessions. **Capabilities → Skills** lists repository skills from a read-only copy of the verified `origin/main` revision. [Hermes Webapp](https://hermes.chestr.dev)
-
-If a brief is missing, check the Alertmanager notification status, the Hermes receiver logs, and the webhook session. If Hermes lost its Signal destination, use `/sethome` in the intended Signal conversation. An accepted alert can still have a Signal delivery error.
-
-To stop new investigations, remove the Hermes webhooks from the `pushover` and `hermes-arr` receivers through Git.
-
-## Sonarr and Radarr import triage
-
-An existing Sonarr or Radarr queue alert starts a Hermes Cron repair job for that alert. The Arr queue repair skill describes its approved actions. Each minute, the job checks up to 100 completed queue records for that app. The job checks the exact download and the active alert before it makes a repair. Alertmanager silences and inhibition pause repairs.
-
-The job checks pending repairs before it pauses after the alert clears. If a repair remains unconfirmed, Hermes keeps the brief pending until Signal delivery succeeds. [Sonarr import service](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3119/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L143-L221) · [Radarr import service](https://github.com/Radarr/Radarr/blob/v7.1.0.10948/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L122-L190)
-
-| Import evidence | Hermes response |
-|---|---|
-| Archive or active unpacking | Wait up to 60 minutes. Request a normal import check if the extracted video matches the queued movie or episode and the app accepts it. |
-| Missing or empty download path | Wait up to 30 minutes. Request a normal import check after the app finds an eligible video for the queued movie or episode. |
-| File lock | Give the process ten minutes to release the file. Ask for a decision if the lock persists. |
-| Sonarr episode title missing or TBA | Wait for the normal metadata update if the UTC air time gives a valid deadline. Sonarr's title check expires after 48 hours. |
-| Sample only | Compare the complete download inventory with Manual Import. Blocklist and request a replacement only when the evidence and search checks pass. |
-| Quality, duplicate, title, or episode mismatch | State the app's reason and ask which file, profile, or library item to check. |
-| Storage, permissions, missing library root, invalid path mapping, or unreadable media | Name the failed check and request a scoped decision. |
-
-Unpackerr extracts completed torrent downloads and cleans up the extracted copy after import. A sample beside an archive can appear in Sonarr or Radarr before the full video. Hermes uses recent history for the same download ID to verify recovery. [Unpackerr import flow](https://unpackerr.zip/docs/introduction/) · [Sonarr title check](https://github.com/Sonarr/Sonarr/blob/v5.0.0.3041/src/NzbDrone.Core/MediaFiles/EpisodeImport/Specifications/EpisodeTitleSpecification.cs)
-
-The queue alerts fire after the queue stays nonempty for 60 minutes. Alertmanager sends those alerts to the existing Hermes Signal route. The brief includes active review cases from the Hermes Cron repair job. Sonarr and Radarr send download, upgrade, and test information to Pushover.
-
-1. Silence the app's queue alert in Alertmanager to pause Arr repairs.
-2. Remove the webhook from the `hermes-arr` receiver through Git to stop new repair jobs and queue briefs.
-3. Keep the `hermes-arr` route in place to prevent delivery through the default receiver.
+**Capabilities → Skills** lists repository skills from a read-only copy of the verified `origin/main` revision. [Hermes Webapp](https://hermes.chestr.dev)
 
 ## Signal for Hermes
 
@@ -153,7 +119,7 @@ Use Signal for text conversations. The daemon skips attachment downloads to prot
 | Service | Role |
 | --- | --- |
 | [Claude Code Remote Control](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/claude-code) | Runs the operational agent in the `ai` namespace. It can connect to Kubernetes, Flux Operator, memini, and Home Assistant over MCP. |
-| [Hermes](#hermes-alert-triage) | Investigates firing alerts and import failures, then sends incident briefs to Signal. |
+| [Hermes](#hermes) | Runs a chat agent that I reach through Signal and the Hermes Webapp. |
 | [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) | Reviews GitHub pull requests and posts findings for the changed code. |
 | [memini](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/memini) | Stores persistent agent memory in the cluster. It calls the OpenAI API for embeddings and language-model processing. |
 | [Knowledge base](https://github.com/mchestr/knowledgebase) | Keeps incident notes and reusable procedures in Git for agents and humans to consult. |

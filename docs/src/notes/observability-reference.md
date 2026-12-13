@@ -14,11 +14,9 @@ Apps keep their log alert rules in `vmrule.yaml`. VMAlert selects rules with the
 
 ## Alert routing
 
-Alertmanager normally groups alerts by alert name, cluster and job. The default receiver sends firing and resolved notifications to Pushover. It sends firing groups to the internal Hermes webhook.
+Alertmanager normally groups alerts by alert name, cluster and job. The default receiver sends firing and resolved notifications to Pushover.
 
-The `hermes-arr` receiver groups Sonarr and Radarr queue alerts by alert name, cluster and app. It sends firing groups to Hermes. Watchdog alerts have separate heartbeat receivers. [Active alerts](https://alertmanager.chestr.dev) · [Alertmanager configuration](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/observability/kube-prometheus-stack/app/alertmanagerconfig.yaml)
-
-Each general warning, error or critical alert opens a webhook session when it first fires. Hermes uses its Alertmanager triage skill and read-only Flux Operator tools. The Signal brief has an incident ID with the prefix `AM-` and eight hexadecimal characters. Search for those eight characters in **Chats** to find the investigation. [Hermes Webapp](https://hermes.chestr.dev) · [Signal delivery checks](ai-operations.md#hermes-alert-triage)
+Sonarr and Radarr queue alerts go to the `blackhole` receiver. They stay visible in Alertmanager without a notification. Watchdog alerts have separate heartbeat receivers. [Active alerts](https://alertmanager.chestr.dev) · [Alertmanager configuration](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/observability/kube-prometheus-stack/app/alertmanagerconfig.yaml)
 
 ## External checks
 
