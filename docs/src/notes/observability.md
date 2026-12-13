@@ -14,7 +14,7 @@ A container restart appears in Prometheus metrics. The container logs in Victori
 
 <span id="hermes-alert-triage"></span>
 
-Pushover tells me when an alert fires or clears. Sonarr and Radarr queue alerts appear in Alertmanager and do not send a Pushover notification. [Active alerts](https://alertmanager.chestr.dev)
+Pushover tells me when an alert fires or clears. [Active alerts](https://alertmanager.chestr.dev)
 
 ## Off-cluster monitoring
 
