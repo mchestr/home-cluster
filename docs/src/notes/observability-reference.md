@@ -16,7 +16,7 @@ Apps keep their log alert rules in `vmrule.yaml`. VMAlert selects rules with the
 
 Alertmanager normally groups alerts by alert name, cluster and job. The default receiver sends firing and resolved notifications to Pushover.
 
-Sonarr and Radarr queue alerts go to the `blackhole` receiver. They stay visible in Alertmanager without a notification. Watchdog alerts have separate heartbeat receivers. [Active alerts](https://alertmanager.chestr.dev) · [Alertmanager configuration](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/observability/kube-prometheus-stack/app/alertmanagerconfig.yaml)
+Sonarr and Radarr queue alerts and the Tuppr Talos upgrade alert use the default receiver. Watchdog alerts have separate heartbeat receivers. [Active alerts](https://alertmanager.chestr.dev) · [Alertmanager configuration](https://github.com/mchestr/home-cluster/blob/main/kubernetes/apps/observability/kube-prometheus-stack/app/alertmanagerconfig.yaml)
 
 ## External checks
 

@@ -14,11 +14,6 @@ spec:
           - name: alertname
             value: InfoInhibitor
             matchType: =
-      - receiver: blackhole
-        matchers:
-          - name: alertname
-            value: TupprTalosUpgradeRecentlyCompleted
-            matchType: =
       - receiver: heartbeat
         groupWait: 0s
         repeatInterval: 2m30s
@@ -34,12 +29,6 @@ spec:
           - name: alertname
             value: LogPipelineWatchdog
             matchType: =
-      # The queue alerts stay visible in Alertmanager without paging Pushover.
-      - receiver: blackhole
-        matchers:
-          - name: alertname
-            value: SonarrQueueNotEmpty|RadarrQueueNotEmpty
-            matchType: '=~'
     groupBy:
       - alertname
       - cluster
