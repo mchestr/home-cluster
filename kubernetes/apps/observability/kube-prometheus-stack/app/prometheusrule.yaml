@@ -17,6 +17,6 @@ spec:
             }[15m])) < 900
           annotations:
             summary: Tuppr finished a Talos rollout
-            description: Tuppr finished upgrading Talos on every node in the last 15 minutes. Etcd leader change warnings stay inhibited until this alert clears.
+            description: Tuppr marked the Talos rollout complete in the last 15 minutes. Etcd leader change warnings stay inhibited until this alert clears.
           labels:
             severity: none
