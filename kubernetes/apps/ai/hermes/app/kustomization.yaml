@@ -3,7 +3,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 configMapGenerator:
   - files:
-      - ./bootstrap/export_webhook_receipts.py
       - ./bootstrap/bootstrap.sh
       - ./bootstrap/install-tools.sh
       - ./bootstrap/merge_approval_grants.py
@@ -11,28 +10,7 @@ configMapGenerator:
       - ./config/SOUL.md
       - ./config/config-managed.yaml
       - ./config/kubeconfig.yaml
-      # Bootstrap copies these files from /scripts into the Hermes skills directory.
-      - alertmanager-triage.md=./skills/alertmanager-triage/SKILL.md
-      - arr-queue-repair.md=./skills/arr-queue-repair/SKILL.md
-      - ./skills/alertmanager-triage/references/flux.md
-      - ./skills/alertmanager-triage/references/troubleshooting.md
-      - ./skills/alertmanager-triage/references/workload.md
     name: hermes-scripts
-  - files:
-      - ./src/alertmanager-receiver.py
-      - ./src/alert_webhook.py
-      - ./src/alert_evidence_mcp.py
-      - ./src/alertmanager_evidence.py
-      - ./src/alertmanager_followups.py
-      - ./src/alertmanager_investigation.py
-      - ./src/alertmanager_ceph.py
-      - ./src/alertmanager_logs.py
-      - ./src/alertmanager_metrics.py
-      - ./src/arr_alert_evidence.py
-      - ./src/arr-repair.py
-      - ./src/arr_diagnostics.py
-      - ./src/arr_queue_discovery.py
-    name: hermes-alert-triage
 generatorOptions:
   # Shell scripts and ${VAR} text: no postBuild substitution.
   annotations:

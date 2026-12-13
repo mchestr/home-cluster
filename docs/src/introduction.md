@@ -1,7 +1,7 @@
 <section class="landing-hero" aria-labelledby="introduction">
   <div class="hero-copy">
     <h1 id="introduction">My home Kubernetes cluster</h1>
-    <p>Flux deploys my apps to Talos. A Thunderbolt ring carries Ceph storage traffic. Hermes investigates alerts and sends the results to Signal.</p>
+    <p>Flux deploys my apps to Talos. A Thunderbolt ring carries Ceph storage traffic.</p>
     <div class="hero-actions">
       <a class="primary-action" href="#overview">Explore the architecture <span aria-hidden="true">→</span></a>
       <a class="text-action" href="#runbooks">Find a runbook <span aria-hidden="true">→</span></a>

@@ -21,7 +21,7 @@
 | Flux reads the app configuration from Git and puts it into use. | [Application deployment](application-deployment.md) |
 | Envoy sends requests to apps. Authelia controls access to the internal gateway. | [Network architecture](networking.md) |
 | Ceph copies app data across three nodes. VolSync sends backups off site. | [Storage](storage.md) |
-| Prometheus checks metrics. Hermes investigates alerts and sends its findings to Signal. | [Observability](observability.md) |
+| Prometheus checks metrics. Pushover sends alert notifications to my phone. | [Observability](observability.md) |
 
 ## Outside the cluster
 

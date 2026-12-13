@@ -43,8 +43,8 @@ Apps that migrate data use `RetryOnFailure` so Flux can retry the upgrade. [Helm
 
 In-cluster repository work runs on Claude Code with my claude.ai account, not ChatGPT. I tried Codex for a while and moved back to Claude Code.
 
-Hermes uses a ChatGPT sign-in for alert triage. Kritika uses a ChatGPT provider for pull request reviews.
-Memini calls the OpenAI API with a separate key from External Secrets. [Claude Code setup](ai-operations.md#claude-code-and-my-claudeai-account) · [Hermes triage](ai-operations.md#hermes-alert-triage) · [Kritika setup](ai-operations.md#kritika)
+Hermes uses a ChatGPT sign-in for its chat agent. Kritika uses a ChatGPT provider for pull request reviews.
+Memini calls the OpenAI API with a separate key from External Secrets. [Claude Code setup](ai-operations.md#claude-code-and-my-claudeai-account) · [Hermes setup](ai-operations.md#hermes) · [Kritika setup](ai-operations.md#kritika)
 
 ## What belongs in a repository skill or in the knowledge base?
 
