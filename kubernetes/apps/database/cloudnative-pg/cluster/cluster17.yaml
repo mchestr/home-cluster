@@ -7,7 +7,7 @@ metadata:
 spec:
   instances: 3
   # A -system- image, because only those ship the barman that spec.backup.barmanObjectStore runs.
-  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-system-trixie@sha256:2c450a191ca6ca0bf199b048dc17510aa22428560e1efe419bad040cc1105ad5
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-system-trixie@sha256:77d53da7ca4eb23b05f287b7976f3228e7e1b8fbbfe6767ba21cc16e9fe79c7d
   primaryUpdateStrategy: unsupervised
   primaryUpdateMethod: switchover
   storage:
