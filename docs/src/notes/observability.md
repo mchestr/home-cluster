@@ -12,8 +12,6 @@ A container restart appears in Prometheus metrics. The container logs in Victori
 
 ## Alert notifications
 
-<span id="hermes-alert-triage"></span>
-
 Pushover tells me when an alert fires or clears. [Active alerts](https://alertmanager.chestr.dev)
 
 ## Off-cluster monitoring

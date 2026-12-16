@@ -20,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       kubernetes: ${{ steps.changed-files.outputs.kubernetes_any_changed }}
-      hermes: ${{ steps.changed-files.outputs.hermes_any_changed }}
       cluster: ${{ steps.changed-files.outputs.cluster_any_changed }}
       workflows: ${{ steps.changed-files.outputs.workflows_any_changed }}
     steps:
@@ -36,8 +35,6 @@ jobs:
           files_yaml: |
             kubernetes:
               - kubernetes/**
-            hermes:
-              - kubernetes/apps/ai/hermes/**
             cluster:
               - .github/workflows/ci.yaml
               - bootstrap/**
@@ -117,22 +114,6 @@ jobs:
         with:
           name: flate
           path: flate-out/
-
-      - name: Check Hermes startup
-        if: ${{ needs.changes.outputs.hermes == 'true' }}
-        working-directory: pull
-        run: |
-          app=kubernetes/apps/ai/hermes
-          yq_version=$(sed -nE 's/^YQ_VERSION=(v[0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "$app/app/bootstrap/tools.env")
-          test -n "$yq_version"
-          bin=$(mktemp -d)
-          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 \
-            --output "$bin/yq" "https://github.com/mikefarah/yq/releases/download/$yq_version/yq_linux_amd64"
-          chmod 0755 "$bin/yq"
-          venv=$(mktemp -d)
-          python3 -m venv "$venv"
-          "$venv/bin/python" -m pip install --no-deps 'ruamel.yaml==0.18.16'
-          PATH="$bin:$PATH" "$venv/bin/python" -B -m unittest discover -s "$app/tests"
 
   flux-diff:
     name: Flux Diff
