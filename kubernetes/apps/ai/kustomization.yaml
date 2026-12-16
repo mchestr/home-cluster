@@ -7,5 +7,3 @@ components:
 resources:
   - ./memini/ks.yaml
   - ./claude-code/ks.yaml
-  - ./hermes/ks.yaml
-  - ./signal-cli/ks.yaml
