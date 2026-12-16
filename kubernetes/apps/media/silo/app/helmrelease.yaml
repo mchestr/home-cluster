@@ -53,7 +53,7 @@ spec:
           app:
             image:
               repository: ghcr.io/silo-server/silo-server
-              tag: build-3431@sha256:c8619b853ef2918984a59851ea2277aa94b2b88710ec554dd244f918bbc423e7
+              tag: build-3536@sha256:a7c39fc52c7554de932016bb43670b6456b149fb86e32b2b7eb17777e96d7177
             env:
               PUID: "1000"
               PGID: "1000"
