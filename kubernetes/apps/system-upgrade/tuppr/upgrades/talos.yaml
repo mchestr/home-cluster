@@ -47,13 +47,36 @@ spec:
         image: docker.io/alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
         serviceAccountName: tuppr-silence-check
         activeDeadlineSeconds: 120
+        # Tuppr starts hook pods without a service account token, so mount one for kubectl.
+        volumes:
+          - name: api-token
+            projected:
+              sources:
+                - serviceAccountToken:
+                    path: token
+                    expirationSeconds: 3600
+                - configMap:
+                    name: kube-root-ca.crt
+                    items:
+                      - key: ca.crt
+                        path: ca.crt
+        volumeMounts:
+          - name: api-token
+            mountPath: /var/run/secrets/tuppr-hook
+            readOnly: true
         command: ["/bin/sh", "-ec"]
         args:
           - |
+            token_dir=/var/run/secrets/tuppr-hook
+            kube() {
+              kubectl --server=https://kubernetes.default.svc \
+                --certificate-authority="$token_dir/ca.crt" \
+                --token="$(cat "$token_dir/token")" "$@"
+            }
             upgrade_path=/apis/tuppr.home-operations.com/v1alpha1/talosupgrades/talos
             silences_url=http://alertmanager-operated.observability.svc.cluster.local:9093/api/v2/silences
             for attempt in $(seq 1 18); do
-              if upgrade=$(kubectl --request-timeout=4s get --raw "$upgrade_path") &&
+              if upgrade=$(kube --request-timeout=4s get --raw "$upgrade_path") &&
                 ids=$(printf '%s' "$upgrade" | jq -ce '
                   (.status.alertSilenceIDs // []) as $ids |
                   select(.status.phase == "PreHook" and (.status.observedGeneration == .metadata.generation)) |
