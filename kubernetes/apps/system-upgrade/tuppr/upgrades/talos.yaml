@@ -47,7 +47,7 @@ spec:
         image: docker.io/alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
         serviceAccountName: tuppr-silence-check
         activeDeadlineSeconds: 120
-        # Tuppr starts hook pods without a service account token, so mount one for kubectl.
+        # Supply hook credentials explicitly instead of relying on in-cluster discovery.
         volumes:
           - name: api-token
             projected:
@@ -67,11 +67,27 @@ spec:
         command: ["/bin/sh", "-ec"]
         args:
           - |
-            token_dir=/var/run/secrets/tuppr-hook
+            # The kubeconfig reads the token from its file, so the token never appears in argv.
             kube() {
-              kubectl --server=https://kubernetes.default.svc \
-                --certificate-authority="$token_dir/ca.crt" \
-                --token="$(cat "$token_dir/token")" "$@"
+              kubectl --kubeconfig=/dev/stdin "$@" <<'KUBECONFIG'
+            apiVersion: v1
+            kind: Config
+            clusters:
+              - name: in-cluster
+                cluster:
+                  server: https://kubernetes.default.svc
+                  certificate-authority: /var/run/secrets/tuppr-hook/ca.crt
+            users:
+              - name: tuppr-silence-check
+                user:
+                  tokenFile: /var/run/secrets/tuppr-hook/token
+            contexts:
+              - name: in-cluster
+                context:
+                  cluster: in-cluster
+                  user: tuppr-silence-check
+            current-context: in-cluster
+            KUBECONFIG
             }
             upgrade_path=/apis/tuppr.home-operations.com/v1alpha1/talosupgrades/talos
             silences_url=http://alertmanager-operated.observability.svc.cluster.local:9093/api/v2/silences
