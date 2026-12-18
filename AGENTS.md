@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents (Claude Code, Codex, etc.) working in this repository. `CLAUDE.md` imports this file, so keep all agent guidance here.
+Guidance for AI coding agents working in this repository. `CLAUDE.md` imports this file, so keep all agent guidance here.
 
 ## Overview
 

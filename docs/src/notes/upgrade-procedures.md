@@ -74,9 +74,7 @@ Renovate major updates and Grafana dashboard revisions can automerge. The packag
 
 Kritika publishes `Kritika / Review` on the current commit. For in-repo Renovate PRs, a completed review must score at least 4/5 to pass. Kritika can carry a score forward for an unchanged patch. It can also report success for skipped reviews, including reviews capped by account limits. [Kritika status behavior](https://github.com/home-operations/kritika/blob/main/docs/src/content/docs/reviews.md#the-commit-status)
 
-### Roll out the Kritika gate
-
-Once Kritika is publishing statuses for this repository, require `Kritika / Review` alongside `CI Success` in the main branch ruleset. Apply the rule before removing the Codex wait job so Renovate remains gated during the transition. An open PR missing the new status can request a fresh review of its current commit. [Main CI Success ruleset](https://github.com/mchestr/home-cluster/rules/28702630)
+The main branch ruleset requires `Kritika / Review` alongside `CI Success`. [Main CI Success ruleset](https://github.com/mchestr/home-cluster/rules/28702630)
 
 ### Retry a Kritika review
 

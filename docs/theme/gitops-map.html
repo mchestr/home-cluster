@@ -1,76 +1,47 @@
-<figure class="schematic transit-map" aria-labelledby="gitops-diagram">
-  <figcaption class="schematic-caption">
-    <strong id="gitops-diagram">From commit to cluster</strong>
-    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a change</button>
-  </figcaption>
-  <fieldset class="metro-routes" hidden>
-    <legend>Choose a route</legend>
-    <label class="metro-teal"><input type="radio" name="gitops-route" value="app" data-tracks="gitops-app-track gitops-shared-track" data-station="gitops-app-pr" checked> App change</label>
-    <label class="metro-amber"><input type="radio" name="gitops-route" value="update" data-tracks="gitops-update-track gitops-shared-track" data-station="gitops-renovate"> Renovate update</label>
-  </fieldset>
+<figure class="schematic transit-map" aria-labelledby="gitops-caption">
+  <figcaption class="schematic-caption"><strong id="gitops-caption">From commit to cluster</strong></figcaption>
   <div class="metro-layout">
-    <svg class="metro-map" viewBox="0 0 360 246" role="group" aria-labelledby="gitops-map-title" aria-describedby="gitops-map-desc">
-      <title id="gitops-map-title">GitOps route map</title>
-      <desc id="gitops-map-desc">Two pull request routes meet at main. Follow the shared line clockwise through Flux to the running pods. Select a station for details.</desc>
-      <text class="metro-area" x="10" y="18" aria-hidden="true">GitHub</text>
-      <text class="metro-area" x="10" y="169" aria-hidden="true">Cluster reconciliation</text>
-      <defs>
-        <path id="gitops-app-track" d="M20 56 H130 Q134 56 137 59 L164 86 Q167 89 172 89 H200"/>
-        <path id="gitops-update-track" d="M20 126 H129 Q134 126 137 123 L167 93 Q171 89 176 89 H200"/>
-        <path id="gitops-shared-track" d="M200 89 H302 Q307 89 310 92 L335 117 Q338 120 338 125 V158 Q338 163 335 166 L305 196 Q302 199 297 199 H42"/>
-      </defs>
+    <svg class="metro-map" viewBox="0 0 360 236" role="group" aria-labelledby="gitops-title" aria-describedby="gitops-desc">
+      <title id="gitops-title">GitOps route map</title>
+      <desc id="gitops-desc">App changes and Renovate updates pass the same checks before they merge to main. Flux then applies main through Kustomizations and Helm releases to the running pods. Select a station for details.</desc>
+      <text class="metro-area" x="10" y="14" aria-hidden="true">GitHub</text>
+      <text class="metro-area" x="10" y="172" aria-hidden="true">Cluster</text>
       <g class="metro-rails" aria-hidden="true">
-        <use class="metro-teal" href="#gitops-app-track"/>
-        <use class="metro-amber" href="#gitops-update-track"/>
-        <use class="metro-lilac" href="#gitops-shared-track"/>
+        <path class="metro-teal" d="M24 50 H84 Q92 50 97.7 55.7 L128 86"/>
+        <path class="metro-amber" d="M24 122 H84 Q92 122 97.7 116.3 L128 86"/>
+        <path class="metro-lilac" d="M128 86 H296 Q304 86 309.7 91.7 L330.3 112.3 Q336 118 336 126 V158 Q336 166 330.3 171.7 L309.7 192.3 Q304 198 296 198 H40"/>
       </g>
-      <g class="metro-directions" aria-hidden="true">
-        <path d="M67 54 l2 2 -2 2 M67 124 l2 2 -2 2 M238 87 l2 2 -2 2 M336 143 l2 2 2 -2 M204 197 l-2 2 2 2 M91 197 l-2 2 2 2"/>
-      </g>
-      <a href="#gitops-app-pr" class="metro-station metro-teal" data-routes="app" transform="translate(20 56)">
-        <circle class="metro-target" r="18"/>
-        <rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-9" y="-12" text-anchor="start">App PR</text>
+      <path class="metro-directions" aria-hidden="true" d="M57 48 l2 2 -2 2 M57 120 l2 2 -2 2 M209 196 l-2 2 2 2"/>
+      <a class="metro-station metro-teal" href="#gitops-app-pr" transform="translate(24 50)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-6" y="-14" text-anchor="start">App PR</text>
       </a>
-      <a href="#gitops-checks" class="metro-station metro-teal" data-routes="app" transform="translate(112 56)">
-        <circle class="metro-target" r="18"/>
-        <circle class="metro-stop" r="4"/><text y="-12">CI checks</text>
+      <a class="metro-station metro-amber" href="#gitops-renovate" transform="translate(24 122)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-6" y="23" text-anchor="start">Renovate</text>
       </a>
-      <a href="#gitops-renovate" class="metro-station metro-amber" data-routes="update" transform="translate(20 126)">
-        <circle class="metro-target" r="18"/>
-        <rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-9" y="-12" text-anchor="start">Renovate</text>
+      <a class="metro-station metro-lilac" href="#gitops-checks" transform="translate(150 86)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">Checks</text>
       </a>
-      <a href="#gitops-review" class="metro-station metro-amber" data-routes="update" transform="translate(112 126)">
-        <circle class="metro-target" r="18"/>
-        <circle class="metro-stop" r="4"/><text y="22">Review + CI</text>
+      <a class="metro-station metro-lilac" href="#gitops-main" transform="translate(216 86)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-17">main</text>
       </a>
-      <a href="#gitops-main" class="metro-station" transform="translate(200 89)">
-        <circle class="metro-target" r="18"/>
-        <circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="25">main</text>
+      <a class="metro-station metro-lilac" href="#gitops-source" transform="translate(282 86)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-14">Git source</text>
       </a>
-      <a href="#gitops-source" class="metro-station" transform="translate(281 89)">
-        <circle class="metro-target" r="18"/>
-        <circle class="metro-stop" r="4"/><text y="-12">Git source</text>
+      <a class="metro-station metro-lilac" href="#gitops-kustomization" transform="translate(264 198)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">Kustomization</text>
       </a>
-      <a href="#gitops-kustomization" class="metro-station" transform="translate(258 199)">
-        <circle class="metro-target" r="18"/>
-        <circle class="metro-stop" r="4"/><text y="23">Kustomization</text>
+      <a class="metro-station metro-lilac" href="#gitops-helm" transform="translate(152 198)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">HelmRelease</text>
       </a>
-      <a href="#gitops-helm" class="metro-station" transform="translate(144 199)">
-        <circle class="metro-target" r="18"/>
-        <circle class="metro-stop" r="4"/><text y="23">HelmRelease</text>
-      </a>
-      <a href="#gitops-pods" class="metro-station" transform="translate(42 199)">
-        <circle class="metro-target" r="18"/>
-        <rect class="metro-stop" x="-7" y="-7" width="14" height="14" rx="3"/><path class="metro-rack" d="M-4 -3 h8 M-4 0 h8 M-4 3 h8"/><text y="23">App pods</text>
+      <a class="metro-station metro-lilac" href="#gitops-pods" transform="translate(40 198)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-7" y="-7" width="14" height="14" rx="3"/><path class="metro-rack" d="M-4 -3 h8 M-4 0 h8 M-4 3 h8"/><text y="25">App pods</text>
       </a>
     </svg>
     <div class="metro-guide">
-      <button type="button" class="metro-guide-toggle" aria-controls="gitops-diagram-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="gitops-diagram-notes" class="metro-guide-stops">
+      <dl class="metro-guide-stops">
         <div id="gitops-app-pr"><dt>App pull request</dt><dd>An app pull request changes the manifests under <code>kubernetes/apps/</code>.</dd></div>
-        <div id="gitops-checks"><dt>Manifest checks</dt><dd>Flate renders the manifests, and Flux Diff shows the proposed cluster changes.</dd></div>
         <div id="gitops-renovate"><dt>Renovate update</dt><dd>Renovate opens a pull request to update a chart or container image.</dd></div>
-        <div id="gitops-review"><dt>Review and CI</dt><dd>Hosted Codex reviews the change. Kritika and CI check whether the Renovate pull request can merge.</dd></div>
+        <div id="gitops-checks"><dt>Checks</dt><dd>CI renders the manifests with Flate and posts a Flux Diff. Kritika reviews the change. A Renovate update also needs a Kritika score of 4/5 to merge.</dd></div>
         <div id="gitops-main"><dt>Merge to main</dt><dd>A merge updates the desired state that Flux reads from <code>main</code>.</dd></div>
         <div id="gitops-source"><dt>Git source</dt><dd>The source controller fetches <code>main</code> and publishes its revision for Flux.</dd></div>
         <div id="gitops-kustomization"><dt>App Kustomization</dt><dd>Flux applies the app’s resources after its dependencies become ready.</dd></div>

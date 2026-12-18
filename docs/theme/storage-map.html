@@ -1,56 +1,36 @@
 <figure class="schematic transit-map" aria-labelledby="storage-caption">
-  <figcaption class="schematic-caption">
-    <strong id="storage-caption">Where a volume lives</strong>
-    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace route</button>
-  </figcaption>
-  <fieldset class="metro-routes" hidden>
-    <legend>Choose a route</legend>
-    <label class="metro-teal"><input type="radio" name="storage-route" value="disk" data-tracks="storage-line-claim storage-line-primary" data-station="storage-app" checked> Primary storage</label>
-    <label class="metro-amber"><input type="radio" name="storage-route" value="backup" data-tracks="storage-line-claim storage-line-copy" data-station="storage-claim"> Backup</label>
-  </fieldset>
+  <figcaption class="schematic-caption"><strong id="storage-caption">Where a volume lives</strong></figcaption>
   <div class="metro-layout">
-    <svg class="metro-map" viewBox="0 0 360 182" role="group" aria-labelledby="storage-title" aria-describedby="storage-desc">
+    <svg class="metro-map" viewBox="0 0 360 152" role="group" aria-labelledby="storage-title" aria-describedby="storage-desc">
       <title id="storage-title">Where a volume lives</title>
-      <desc id="storage-desc">A workload uses a claim backed by ceph-block. Rook-Ceph stores the data on NVMe disks. VolSync takes a volume snapshot. Restic backs up its data to R2.</desc>
-      <defs>
-        <path id="storage-line-claim" d="M22 86 H139"/>
-        <path id="storage-line-primary" d="M139 86 L175 50 H335"/>
-        <path id="storage-line-copy" d="M139 86 L181 128 H335"/>
-      </defs>
+      <desc id="storage-desc">A workload uses a claim backed by ceph-block. Rook-Ceph stores the data on NVMe disks. VolSync takes a volume snapshot. Restic backs up its data to R2. Select a station for details.</desc>
       <g class="metro-rails" aria-hidden="true">
-        <use class="metro-lilac" href="#storage-line-claim"/>
-        <use class="metro-teal" href="#storage-line-primary"/>
-        <use class="metro-amber" href="#storage-line-copy"/>
+        <path class="metro-teal" d="M120 86 H142 Q150 86 155.7 80.3 L180.3 55.7 Q186 50 194 50 H336"/>
+        <path class="metro-amber" d="M120 86 H142 Q150 86 155.7 91.7 L180.3 116.3 Q186 122 194 122 H336"/>
+        <path class="metro-lilac" d="M24 86 H150"/>
       </g>
-      <path class="metro-directions" aria-hidden="true" d="M63 84 l2 2 -2 2 M273 48 l2 2 -2 2 M273 126 l2 2 -2 2"/>
-      <a class="metro-station metro-lilac" href="#storage-app" transform="translate(22 86)">
-        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
-        <text x="-7" y="-16" text-anchor="start">App</text>
+      <path class="metro-directions" aria-hidden="true" d="M271 48 l2 2 -2 2 M271 120 l2 2 -2 2 M75 84 l2 2 -2 2"/>
+      <a class="metro-station metro-lilac" href="#storage-app" transform="translate(24 86)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-6" y="-14" text-anchor="start">App</text>
       </a>
-      <a class="metro-station metro-lilac" href="#storage-claim" transform="translate(139 86)">
-        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/>
-        <text y="24">PVC</text>
+      <a class="metro-station metro-lilac" href="#storage-claim" transform="translate(120 86)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-17">PVC</text>
       </a>
-      <a class="metro-station metro-teal" href="#storage-block" data-routes="disk" transform="translate(218 50)">
-        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
-        <text y="-15">ceph-block</text>
+      <a class="metro-station metro-teal" href="#storage-block" transform="translate(216 50)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-14">ceph-block</text>
       </a>
-      <a class="metro-station metro-teal" href="#storage-disks" data-routes="disk" transform="translate(335 50)">
-        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
-        <text x="7" y="-16" text-anchor="end">NVMe</text>
+      <a class="metro-station metro-teal" href="#storage-disks" transform="translate(336 50)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="6" y="23" text-anchor="end">NVMe disks</text>
       </a>
-      <a class="metro-station metro-amber" href="#storage-sync" data-routes="backup" transform="translate(217 128)">
-        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/>
-        <text y="24">VolSync</text>
+      <a class="metro-station metro-amber" href="#storage-sync" transform="translate(216 122)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">VolSync</text>
       </a>
-      <a class="metro-station metro-amber" href="#storage-r2" data-routes="backup" transform="translate(335 128)">
-        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/>
-        <text y="24">R2</text>
+      <a class="metro-station metro-amber" href="#storage-r2" transform="translate(336 122)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="6" y="-14" text-anchor="end">R2</text>
       </a>
     </svg>
     <div class="metro-guide">
-      <button type="button" class="metro-guide-toggle" aria-controls="storage-caption-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="storage-caption-notes" class="metro-guide-stops">
+      <dl class="metro-guide-stops">
         <div id="storage-app"><dt>Application workload</dt><dd>The workload mounts its persistent volume claim.</dd></div>
         <div id="storage-claim"><dt>Persistent volume claim</dt><dd>The claim binds the workload to a volume that VolSync can back up.</dd></div>
         <div id="storage-block"><dt>Ceph block volume</dt><dd>The ceph-block storage class supplies a Rook-Ceph block volume.</dd></div>
