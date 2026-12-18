@@ -1,56 +1,39 @@
 <figure class="schematic transit-map" aria-labelledby="obs-map-caption">
-  <figcaption class="schematic-caption">
-    <strong id="obs-map-caption">From alert rule to notification</strong>
-    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a route</button>
-  </figcaption>
-  <fieldset class="metro-routes" hidden>
-    <legend>Choose a route</legend>
-    <label class="metro-teal"><input type="radio" name="obs-route" value="metrics" data-tracks="obs-metric-track" data-branches="obs-push-track" data-station="obs-targets" checked> Metric alerts</label>
-    <label class="metro-amber"><input type="radio" name="obs-route" value="logs" data-tracks="obs-log-track" data-branches="obs-push-track" data-station="obs-fluent"> Log alerts</label>
-    <label class="metro-blue"><input type="radio" name="obs-route" value="push" data-tracks="obs-push-track" data-station="obs-push"> Pushover</label>
-  </fieldset>
+  <figcaption class="schematic-caption"><strong id="obs-map-caption">From alert rule to notification</strong></figcaption>
   <div class="metro-layout">
-    <svg class="metro-map" viewBox="0 0 390 150" role="group" aria-labelledby="obs-map-title" aria-describedby="obs-map-desc">
-      <title id="obs-map-title">Metric alerts and log alerts</title>
-      <desc id="obs-map-desc">Prometheus and VMAlert send alerts to Alertmanager. Its default receiver sends firing and resolved alerts to Pushover.</desc>
-      <text class="metro-area" x="12" y="17" aria-hidden="true">Alert sources</text>
-      <defs>
-        <path id="obs-metric-track" d="M22 57 H190 Q195 57 199 61 L215 77 Q219 81 225 81 H246"/>
-        <path id="obs-log-track" d="M22 116 H203 Q208 116 212 112 L239 85 Q243 81 246 81"/>
-        <path id="obs-push-track" d="M246 81 Q250 81 254 77 L281 50 Q285 46 291 46 H350"/>
-      </defs>
+    <svg class="metro-map" viewBox="0 0 360 158" role="group" aria-labelledby="obs-map-title" aria-describedby="obs-map-desc">
+      <title id="obs-map-title">From alert rule to notification</title>
+      <desc id="obs-map-desc">Prometheus and VMAlert send alerts to Alertmanager. Its default receiver sends firing and resolved alerts to Pushover. Select a station for details.</desc>
       <g class="metro-rails" aria-hidden="true">
-        <use class="metro-teal" href="#obs-metric-track"/><use class="metro-amber" href="#obs-log-track"/>
-        <use class="metro-blue" href="#obs-push-track"/>
+        <path class="metro-teal" d="M24 50 H188 Q196 50 201.7 55.7 L232 86"/>
+        <path class="metro-amber" d="M24 122 H188 Q196 122 201.7 116.3 L232 86"/>
+        <path class="metro-blue" d="M232 86 H336"/>
       </g>
-      <g class="metro-directions" aria-hidden="true">
-        <path d="M72 55 l2 2 -2 2 M60 114 l2 2 -2 2 M143 114 l2 2 -2 2 M311 44 l2 2 -2 2"/>
-      </g>
-      <a href="#obs-targets" class="metro-station metro-teal" data-routes="metrics" transform="translate(22 57)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-10" y="-12" text-anchor="start">Targets</text>
+      <path class="metro-directions" aria-hidden="true" d="M79 48 l2 2 -2 2 M74 120 l2 2 -2 2 M283 84 l2 2 -2 2"/>
+      <a class="metro-station metro-teal" href="#obs-targets" transform="translate(24 50)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-6" y="-14" text-anchor="start">Targets</text>
       </a>
-      <a href="#obs-prometheus" class="metro-station metro-teal" data-routes="metrics" transform="translate(131 57)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-12">Prometheus</text>
+      <a class="metro-station metro-teal" href="#obs-prometheus" transform="translate(128 50)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-14">Prometheus</text>
       </a>
-      <a href="#obs-fluent" class="metro-station metro-amber" data-routes="logs" transform="translate(22 116)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-10" y="22" text-anchor="start">Fluent Bit</text>
+      <a class="metro-station metro-amber" href="#obs-fluent" transform="translate(24 122)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-6" y="23" text-anchor="start">Fluent Bit</text>
       </a>
-      <a href="#obs-vlogs" class="metro-station metro-amber" data-routes="logs" transform="translate(98 116)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-13">VictoriaLogs</text>
+      <a class="metro-station metro-amber" href="#obs-vlogs" transform="translate(118 122)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-14">VictoriaLogs</text>
       </a>
-      <a href="#obs-vmalert" class="metro-station metro-amber" data-routes="logs" transform="translate(181 116)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="22">VMAlert</text>
+      <a class="metro-station metro-amber" href="#obs-vmalert" transform="translate(184 122)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">VMAlert</text>
       </a>
-      <a href="#obs-hub" class="metro-station" transform="translate(246 81)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text x="-11" y="27" text-anchor="start">Alertmanager</text>
+      <a class="metro-station metro-blue" href="#obs-hub" transform="translate(232 86)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text x="-8" y="29" text-anchor="start">Alertmanager</text>
       </a>
-      <a href="#obs-push" class="metro-station metro-blue" data-routes="push metrics logs" transform="translate(350 46)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-8" width="10" height="16" rx="2"/><path class="metro-rack" d="M-1 5 h2"/><text y="-16">Pushover</text>
+      <a class="metro-station metro-blue" href="#obs-push" transform="translate(336 86)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-8" width="10" height="16" rx="2"/><path class="metro-rack" d="M-1 5 h2"/><text x="6" y="-17" text-anchor="end">Pushover</text>
       </a>
     </svg>
     <div class="metro-guide">
-      <button type="button" class="metro-guide-toggle" aria-controls="obs-map-caption-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="obs-map-caption-notes" class="metro-guide-stops">
+      <dl class="metro-guide-stops">
         <div id="obs-targets"><dt>Metric targets</dt><dd>Exporters expose metrics such as container restart counts and the last reason for a restart.</dd></div>
         <div id="obs-prometheus"><dt>Prometheus</dt><dd>Prometheus evaluates metric rules such as <code>OomKilled</code>, which detects restarts after out-of-memory kills.</dd></div>
         <div id="obs-fluent"><dt>Fluent Bit</dt><dd>Fluent Bit adds Kubernetes labels to container logs and sends them to VictoriaLogs.</dd></div>

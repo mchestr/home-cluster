@@ -80,14 +80,14 @@ I use AI for most day-to-day work on this cluster, including troubleshooting, de
 - [Claude Code Remote Control](kubernetes/apps/ai/claude-code/README.md) runs in a pod inside the cluster. I sign in with my claude.ai account and drive it from claude.ai/code or the Claude app to investigate alerts, prepare fixes, and verify recovery.
 - [Repository skills](.agents/skills/) give Claude repeatable procedures for deployment, Renovate review, Home Assistant, Ceph recovery, and VolSync restores.
 - The [knowledge base](https://github.com/mchestr/knowledgebase) gives Claude past incidents and procedures to consult. We use its `kb-ingest` skill to record new fixes and what confirmed recovery.
-- [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) reports advisory findings on pull requests, and live operations have [separate approval rules](.claude/settings.json).
 - [memini](kubernetes/apps/ai/memini/) stores persistent agent memory and calls the OpenAI API for embeddings and language-model processing.
-- Kritika publishes the `Kritika / Review` merge check and applies a confidence threshold to Renovate pull requests. [Retry a Kritika review](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review)
+- [Kritika](kubernetes/apps/kritika-system/kritika/) runs in the cluster, reviews pull requests, publishes the `Kritika / Review` merge check and applies a confidence threshold to Renovate pull requests. [Retry a Kritika review](docs/src/notes/upgrade-procedures.md#retry-a-kritika-review)
+- Live cluster operations have [separate approval rules](.claude/settings.json).
 
 ### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.gif" alt="🤖" width="16" height="16"> Automation
 
 - GitHub Actions runs Flate on cluster changes and Renovate pull requests. CI posts rendered Kubernetes changes and pre-pulls new images. [CI workflow](.github/workflows/ci.yaml)
-- Hosted Codex review checks pull requests using the cluster rules in [AGENTS.md](AGENTS.md#code-review-rules).
+- Kritika reviews pull requests with the rules in [.kritika.yaml](.kritika.yaml). The `renovate-review` skill uses the [Code Review Rules](AGENTS.md#code-review-rules) when Claude reviews an update.
 - [Renovate](https://github.com/renovatebot/renovate) keeps the application charts and container images up-to-date
 
 ### <img src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f32a_fe0f/512.gif" alt="🌪" width="16" height="16"> Cloud Dependencies

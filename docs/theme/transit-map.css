@@ -37,23 +37,6 @@
     letter-spacing: -0.025em;
 }
 
-.schematic-play {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.7rem;
-    min-block-size: 4rem;
-    padding: 0.45rem 1.05rem;
-    border: 1px solid var(--schematic-line);
-    border-radius: 3px;
-    font: 650 1.3rem/1.3 var(--display-font);
-    color: var(--schematic-signal);
-    background: var(--schematic-face);
-    cursor: pointer;
-}
-
-.schematic-play i { font-size: 0.85em; }
-.schematic-play:hover { border-color: var(--schematic-signal); }
-
 .content .schematic :not(pre) > code {
     background: var(--schematic-bg);
     color: var(--schematic-fg);
@@ -72,7 +55,6 @@
     --lilac-rail: #dfd6ff;
     --blue-rail: #a2ceff;
     --ink-map: #101d29;
-    --train-fill: #fff9d9;
     --schematic-signal: var(--teal-rail);
 }
 
@@ -88,7 +70,6 @@
         --amber-rail: #8f4209;
         --lilac-rail: #614789;
         --blue-rail: #24588b;
-        --train-fill: #483514;
     }
 }
 
@@ -105,53 +86,10 @@
         --amber-rail: #ffb37e;
         --lilac-rail: #dfd6ff;
         --blue-rail: #a2ceff;
-        --train-fill: #fff9d9;
-    }
+        }
 }
 
-.transit-map:has(.metro-amber input:checked) { --schematic-signal: var(--amber-rail); }
-.transit-map:has(.metro-lilac input:checked) { --schematic-signal: var(--lilac-rail); }
-.transit-map:has(.metro-blue input:checked) { --schematic-signal: var(--blue-rail); }
 
-.metro-routes {
-    min-inline-size: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.8rem;
-    margin: 1.3rem 0;
-    padding: 0;
-    border: 0;
-}
-
-.metro-routes legend {
-    color: var(--schematic-muted);
-    font: 600 1.1rem/1.6 var(--mono-font);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.metro-routes legend { padding: 0; }
-.metro-routes[hidden], .schematic-play[hidden] { display: none; }
-
-.metro-routes label {
-    display: inline-flex;
-    gap: 0.65rem;
-    align-items: center;
-    min-block-size: 3.6rem;
-    color: var(--schematic-fg);
-    font: 600 1.45rem/1.4 var(--display-font);
-    cursor: pointer;
-}
-
-.metro-routes input {
-    width: 1.65rem;
-    height: 1.65rem;
-    margin: 0;
-    accent-color: var(--rail);
-    color-scheme: inherit;
-}
-
-.metro-layout {
     border: 1px solid var(--schematic-line);
     border-radius: 4px;
     background-color: var(--ink-map);
@@ -177,12 +115,6 @@
     letter-spacing: 1.1px;
 }
 
-.network-legend {
-    font-size: 9px;
-    letter-spacing: 0.4px;
-    text-transform: none;
-}
-
 .metro-rails {
     fill: none;
     stroke-width: 4.5;
@@ -194,16 +126,7 @@
 .metro-amber { --rail: var(--amber-rail); }
 .metro-lilac { --rail: var(--lilac-rail); }
 .metro-blue { --rail: var(--blue-rail); }
-.metro-rails use { stroke: var(--rail); }
-.metro-rails use[data-inactive] { opacity: 0.78; }
-
-.metro-wake {
-    fill: none;
-    stroke: var(--train-fill);
-    stroke-width: 2.4;
-    stroke-linecap: round;
-    pointer-events: none;
-}
+.metro-rails path { stroke: var(--rail); }
 
 .metro-target { fill: transparent; }
 
@@ -259,9 +182,6 @@
 .metro-station:is([aria-current], :hover, :focus-visible) .metro-transfer { fill: var(--ink-map); }
 .metro-station:is([aria-current], :hover, :focus-visible) .metro-rack { stroke: var(--ink-map); }
 
-.metro-train { pointer-events: none; }
-.metro-train rect { fill: var(--train-fill); stroke: var(--ink-map); stroke-width: 1.8; }
-.metro-train path { stroke: var(--ink-map); stroke-width: 1.5; }
 .metro-guide {
     padding: 0.7rem 1.4rem;
     border-block-start: 1px solid var(--schematic-line);
@@ -269,27 +189,16 @@
     color: var(--schematic-fg);
 }
 
-.metro-guide-toggle {
-    border: 0;
-    background: transparent;
-    padding: 0.3rem 0;
-    color: var(--schematic-fg);
-    font: 600 1.4rem/1.5 var(--display-font);
-    cursor: pointer;
-}
-
-.metro-guide-toggle::before { content: "▸" / ""; margin-inline-end: 0.4em; }
-.metro-guide-toggle[aria-expanded="true"]::before { content: "▾" / ""; }
-
 .metro-guide-stops { margin: 0.4rem 0 0.8rem; }
+.content .metro-guide-hint { margin: 0.4rem 0; color: var(--schematic-muted); }
+.metro-guide-hint[hidden] { display: none; }
 .metro-guide-stops div + div { margin-block-start: 0.8rem; }
 @media screen {
     /* Without the script, a station link reveals its note through the URL fragment. */
-    .transit-map:not([data-route]) .metro-guide:not(:has(:target)) { display: none; }
+    .transit-map:not([data-ready]) .metro-guide:not(:has(:target)) { display: none; }
 
-    .transit-map:not([data-route]) .metro-guide-stops > div:not(:target),
-    .transit-map[data-route] .metro-guide-stops > div:not([data-selected]),
-    .metro-guide-toggle[aria-expanded="false"]:not([hidden]) + .metro-guide-stops { display: none; }
+    .transit-map:not([data-ready]) .metro-guide-stops > div:not(:target),
+    .transit-map[data-ready] .metro-guide-stops > div:not([data-selected]) { display: none; }
 }
 .metro-guide-stops dt { font-weight: 700; }
 .metro-guide-stops dd { margin: 0; color: var(--schematic-muted); }
@@ -299,8 +208,6 @@
 @container schematic (max-width: 36rem) {
     .metro-station text { font-size: 15px; }
     .metro-area { font-size: 11px; }
-    .network-map .metro-station text { font-size: 16px; }
-    .network-legend { font-size: 12px; }
 }
 
 @media screen and (max-width: 28rem) {
@@ -308,20 +215,6 @@
         margin-inline: -1rem;
         padding-inline: 0.8rem;
     }
-
-    .network-map .metro-routes {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0 0.7rem;
-    }
-
-    .network-map .metro-routes[hidden] { display: none; }
-    .network-map .metro-routes label { font-size: 1.35rem; }
-    .network-map .metro-routes input { flex-shrink: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .schematic-play { display: none; }
 }
 
 @media print {
@@ -341,7 +234,15 @@
     .metro-layout { display: block; background: none; }
     .metro-map { max-height: 65mm; }
     .network-map .metro-map { max-height: 160mm; break-inside: avoid; }
-    .schematic-play, .metro-routes, .metro-train, .metro-wake, .metro-guide-toggle { display: none; }
+    .metro-guide-hint { display: none; }
     .metro-guide-stops > div { break-inside: avoid; }
-    .transit-map .metro-rails use { opacity: 1; }
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }

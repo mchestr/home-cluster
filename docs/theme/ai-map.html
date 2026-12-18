@@ -1,96 +1,72 @@
-<figure class="schematic transit-map" aria-labelledby="remote-diagram">
-  <figcaption class="schematic-caption">
-    <strong id="remote-diagram">Claude operations and pull request reviews</strong>
-    <button type="button" class="schematic-play" data-trace hidden><i class="fa fa-play" aria-hidden="true"></i> Trace a request</button>
-  </figcaption>
-  <fieldset class="metro-routes" hidden>
-    <legend>Choose a route</legend>
-    <label class="metro-teal"><input type="radio" name="ai-route" value="ops" data-tracks="ai-phone-track ai-ops-track" data-station="ai-phone" checked> Phone ops</label>
-    <label class="metro-amber"><input type="radio" name="ai-route" value="memory" data-tracks="ai-phone-track ai-memory-track" data-station="ai-memini"> Agent memory</label>
-    <label class="metro-lilac"><input type="radio" name="ai-route" value="review" data-tracks="ai-github-track ai-review-track" data-station="ai-hosted"> Codex review</label>
-    <label class="metro-blue"><input type="radio" name="ai-route" value="kritika" data-tracks="ai-github-track ai-kritika-track" data-station="ai-kritika"> Kritika review</label>
-  </fieldset>
+<figure class="schematic transit-map" aria-labelledby="ai-map-caption">
+  <figcaption class="schematic-caption"><strong id="ai-map-caption">Claude operations and pull request reviews</strong></figcaption>
   <div class="metro-layout">
-    <svg class="metro-map" viewBox="0 0 360 298" role="group" aria-labelledby="ai-map-title" aria-describedby="ai-map-desc">
+    <svg class="metro-map" viewBox="0 0 360 300" role="group" aria-labelledby="ai-map-title" aria-describedby="ai-map-desc">
       <title id="ai-map-title">AI operations and pull request reviews</title>
-      <desc id="ai-map-desc">Phone sessions reach the Claude pod. One branch investigates the cluster and records a fix. Another uses memini for agent memory. GitHub pull requests have separate branches for hosted Codex and Kritika. Select a station for details.</desc>
-      <text class="metro-area" x="10" y="15" aria-hidden="true">Remote operations</text>
-      <text class="metro-area" x="10" y="176" aria-hidden="true">Pull request review</text>
-      <defs>
-        <path id="ai-phone-track" d="M21 54 H110"/>
-        <path id="ai-ops-track" d="M110 54 H317 Q322 54 326 58 L340 72 Q344 76 344 81 V88 Q344 93 340 97 L324 113 Q320 117 315 117 H192"/>
-        <path id="ai-memory-track" d="M110 54 V69 Q110 74 114 78 L127 91 Q131 95 127 99 L113 113 Q109 117 104 117 H21"/>
-        <path id="ai-github-track" d="M21 234 H92"/>
-        <path id="ai-review-track" d="M92 234 H104 Q108 234 111 231 L134 208 Q137 205 142 205 H308"/>
-        <path id="ai-kritika-track" d="M92 234 H104 Q108 234 111 237 L134 260 Q137 263 142 263 H308"/>
-      </defs>
+      <desc id="ai-map-desc">Phone sessions reach the Claude pod, which investigates the cluster, verifies a fix and records it. The pod keeps agent memory in memini. Pull requests pass CI and a Kritika review before the merge gate. Select a station for details.</desc>
+      <text class="metro-area" x="10" y="14" aria-hidden="true">Remote operations</text>
+      <text class="metro-area" x="10" y="182" aria-hidden="true">Pull request review</text>
       <g class="metro-rails" aria-hidden="true">
-        <use class="metro-teal" href="#ai-phone-track"/><use class="metro-teal" href="#ai-ops-track"/>
-        <use class="metro-amber" href="#ai-memory-track"/>
-        <use class="metro-lilac" href="#ai-github-track"/><use class="metro-lilac" href="#ai-review-track"/>
-        <use class="metro-blue" href="#ai-kritika-track"/>
+        <path class="metro-teal" d="M24 60 H304 Q312 60 317.7 65.7 L330.3 78.3 Q336 84 336 92 V100 Q336 108 330.3 113.7 L317.7 126.3 Q312 132 304 132 H200"/>
+        <path class="metro-amber" d="M120 60 V154"/>
+        <path class="metro-blue" d="M104 236 H120 Q128 236 133.7 230.3 L154.3 209.7 Q160 204 168 204 H224 Q232 204 237.7 209.7 L264 236"/>
+        <path class="metro-lilac" d="M104 236 H120 Q128 236 133.7 241.7 L154.3 262.3 Q160 268 168 268 H224 Q232 268 237.7 262.3 L264 236"/>
+        <path class="metro-lilac" d="M24 236 H128"/>
+        <path class="metro-lilac" d="M264 236 H336"/>
       </g>
-      <g class="metro-directions" aria-hidden="true">
-        <path d="M65 52 l2 2 -2 2 M165 52 l2 2 -2 2 M244 115 l-2 2 2 2 M63 115 l-2 2 2 2 M64 232 l2 2 -2 2 M239 203 l2 2 -2 2 M239 261 l2 2 -2 2"/>
-      </g>
-      <a href="#ai-phone" class="metro-station metro-teal" data-routes="ops memory" transform="translate(21 54)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-8" width="10" height="16" rx="2"/><path class="metro-rack" d="M-1 5 h2"/><text x="-10" y="-15" text-anchor="start">Phone</text>
+      <path class="metro-directions" aria-hidden="true" d="M75 58 l2 2 -2 2 M299 234 l2 2 -2 2"/>
+      <a class="metro-station metro-teal" href="#ai-phone" transform="translate(24 60)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-8" width="10" height="16" rx="2"/><path class="metro-rack" d="M-1 5 h2"/><text x="-6" y="-17" text-anchor="start">Phone</text>
       </a>
-      <a href="#ai-pod" class="metro-station metro-teal" data-routes="ops memory" transform="translate(110 54)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-15">Claude pod</text>
+      <a class="metro-station metro-teal" href="#ai-pod" transform="translate(120 60)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="8"/><circle class="metro-transfer" r="3"/><text y="-17">Claude pod</text>
       </a>
-      <a href="#ai-skills" class="metro-station metro-teal" data-routes="ops" transform="translate(213 54)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-15">Skills + wiki</text>
+      <a class="metro-station metro-teal" href="#ai-skills" transform="translate(196 60)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">Skills + wiki</text>
       </a>
-      <a href="#ai-tools" class="metro-station metro-teal" data-routes="ops" transform="translate(309 54)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="-15">Cluster tools</text>
+      <a class="metro-station metro-teal" href="#ai-tools" transform="translate(280 60)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-14">Cluster tools</text>
       </a>
-      <a href="#ai-verify" class="metro-station metro-teal" data-routes="ops" transform="translate(285 117)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Verify</text>
+      <a class="metro-station metro-teal" href="#ai-verify" transform="translate(280 132)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">Verify</text>
       </a>
-      <a href="#ai-record" class="metro-station metro-teal" data-routes="ops" transform="translate(192 117)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">Incident note</text>
+      <a class="metro-station metro-teal" href="#ai-record" transform="translate(200 132)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">Incident note</text>
       </a>
-      <a href="#ai-memini" class="metro-station metro-amber" data-routes="memory" transform="translate(96 117)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">memini</text>
+      <a class="metro-station metro-amber" href="#ai-memini" transform="translate(120 104)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text x="-13" y="4" text-anchor="end">memini</text>
       </a>
-      <a href="#ai-api" class="metro-station metro-amber" data-routes="memory" transform="translate(21 117)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-10" y="-12" text-anchor="start">OpenAI API</text>
+      <a class="metro-station metro-amber" href="#ai-api" transform="translate(120 154)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-13" y="4" text-anchor="end">OpenAI API</text>
       </a>
-      <a href="#ai-pr" class="metro-station metro-lilac" data-routes="review kritika" transform="translate(21 234)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-10" y="-13" text-anchor="start">GitHub PR</text>
+      <a class="metro-station metro-lilac" href="#ai-pr" transform="translate(24 236)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="-6" y="-14" text-anchor="start">GitHub PR</text>
       </a>
-      <a href="#ai-hosted" class="metro-station metro-lilac" data-routes="review" transform="translate(179 205)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Hosted Codex</text>
+      <a class="metro-station metro-blue" href="#ai-ci" transform="translate(196 204)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="-14">CI checks</text>
       </a>
-      <a href="#ai-findings" class="metro-station metro-lilac" data-routes="review" transform="translate(308 205)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">Findings</text>
+      <a class="metro-station metro-lilac" href="#ai-kritika" transform="translate(196 268)">
+        <circle class="metro-target" r="17"/><circle class="metro-stop" r="4.5"/><text y="23">Kritika</text>
       </a>
-      <a href="#ai-kritika" class="metro-station metro-blue" data-routes="kritika" transform="translate(179 263)">
-        <circle class="metro-target" r="18"/><circle class="metro-stop" r="4"/><text y="23">Kritika</text>
-      </a>
-      <a href="#ai-confidence" class="metro-station metro-blue" data-routes="kritika" transform="translate(308 263)">
-        <circle class="metro-target" r="18"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text y="23">CI gate</text>
+      <a class="metro-station metro-lilac" href="#ai-gate" transform="translate(336 236)">
+        <circle class="metro-target" r="17"/><rect class="metro-stop" x="-5" y="-5" width="10" height="10" rx="2"/><text x="6" y="-14" text-anchor="end">Merge gate</text>
       </a>
     </svg>
     <div class="metro-guide">
-      <button type="button" class="metro-guide-toggle" aria-controls="remote-diagram-notes" aria-expanded="false" hidden>Station details</button>
-      <dl id="remote-diagram-notes" class="metro-guide-stops">
+      <dl class="metro-guide-stops">
         <div id="ai-phone"><dt>Claude on my phone</dt><dd>I send alerts to the home-cluster Remote Control session and answer approval requests on my phone.</dd></div>
         <div id="ai-pod"><dt>Remote Claude pod</dt><dd>Claude Code uses my claude.ai sign-in to work in a cluster checkout of this repository.</dd></div>
         <div id="ai-skills"><dt>Skills and incident history</dt><dd>Claude checks wiki incident records and follows repository skills for repeatable tasks.</dd></div>
         <div id="ai-tools"><dt>Inspect the cluster</dt><dd>Claude reads Kubernetes events and Flux conditions to compare the cluster with Git.</dd></div>
         <div id="ai-verify"><dt>Fix and verify</dt><dd>After a fix, Claude checks the affected workload and the original alert.</dd></div>
-        <div id="ai-record"><dt>Record what worked</dt><dd>The wiki records the symptoms, fix, and recovery evidence for the next incident.</dd></div>
+        <div id="ai-record"><dt>Record what worked</dt><dd>Claude records the symptoms, fix and recovery evidence in the knowledge base for the next incident.</dd></div>
         <div id="ai-memini"><dt>Persistent agent memory</dt><dd>Memini stores agent memory across sessions in SQLite on a persistent volume.</dd></div>
         <div id="ai-api"><dt>OpenAI API</dt><dd>Memini uses its own OpenAI API key for embeddings and language model requests.</dd></div>
-        <div id="ai-pr"><dt>GitHub pull request</dt><dd>Pull requests reach hosted Codex on GitHub and Kritika through its GitHub App.</dd></div>
-        <div id="ai-hosted"><dt>Hosted Codex review</dt><dd>Hosted Codex checks pull requests against the repository’s review rules.</dd></div>
-        <div id="ai-findings"><dt>Advisory findings</dt><dd>Hosted Codex posts its findings on the pull request for the owner to review.</dd></div>
-        <div id="ai-kritika"><dt>Kritika reviewer</dt><dd>Kritika reviews this repository’s pull requests in the <code>kritika-system</code> namespace.</dd></div>
-        <div id="ai-confidence"><dt>Renovate review gate</dt><dd>GitHub requires CI and a Kritika confidence score of 4/5 for in-repository Renovate updates.</dd></div>
+        <div id="ai-pr"><dt>GitHub pull request</dt><dd>Every pull request runs CI. Kritika reviews it through its GitHub App.</dd></div>
+        <div id="ai-ci"><dt>CI checks</dt><dd>Flate renders the Kustomizations and Helm releases. Flux Diff posts the rendered changes on the pull request.</dd></div>
+        <div id="ai-kritika"><dt>Kritika reviewer</dt><dd>Kritika runs in the <code>kritika-system</code> namespace. It posts a summary and inline findings, using the rules in <code>.kritika.yaml</code>.</dd></div>
+        <div id="ai-gate"><dt>Merge gate</dt><dd>GitHub requires <code>CI Success</code> and <code>Kritika / Review</code>. A Renovate update also needs a Kritika score of 4/5.</dd></div>
       </dl>
     </div>
   </div>
-  <p class="schematic-note"><a href="#claude-code-and-my-claudeai-account">Set up the Claude pod</a> · <a href="#repository-skills">Browse the skills</a> · <a href="#review-and-approval-gates">Read the review and approval gates</a></p>
 </figure>

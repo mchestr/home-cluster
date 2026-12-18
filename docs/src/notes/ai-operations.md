@@ -39,7 +39,7 @@ Claude starts an investigation at the [knowledge base index](https://github.com/
 
 | Gate | What happens |
 | --- | --- |
-| Hosted Codex review | Codex reviews PRs against the repo's [Code Review Rules](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md#code-review-rules). The rules ask for cluster-specific findings supported by upstream notes, config, or CI evidence. |
+| Kritika review | Kritika reviews PRs with the rules in [`.kritika.yaml`](https://github.com/mchestr/home-cluster/blob/main/.kritika.yaml) and posts a summary and inline findings. When Claude reviews an update, the `renovate-review` skill follows the repo's [Code Review Rules](https://github.com/mchestr/home-cluster/blob/main/AGENTS.md#code-review-rules). |
 | Renovate review confidence | Kritika publishes `Kritika / Review` on the current commit. Its native confidence gate applies a 4/5 threshold to in-repo Renovate PRs. GitHub enforces the status alongside `CI Success`. |
 | Render and merge checks | Flate renders the manifests and Helm releases. Flux Diff shows what would change in the cluster. [Renovate's package rules](https://github.com/mchestr/home-cluster/blob/main/.renovaterc.json5) decide which updates can automerge after CI and which need a manual merge. |
 | Live cluster approvals | Sessions run in auto mode. Argument-free reads and the listed MCP tools run without approval, Secret, kubeconfig and endpoint-override commands still ask, and the auto-mode classifier approves or blocks everything else. [Project permission rules](https://github.com/mchestr/home-cluster/blob/main/.claude/settings.json) |
@@ -51,11 +51,9 @@ The Claude Code pod holds privileged cluster credentials, so the [runtime setup 
 | Service | Role |
 | --- | --- |
 | [Claude Code Remote Control](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/claude-code) | Runs the operational agent in the `ai` namespace. It can connect to Kubernetes, Flux Operator, memini, and Home Assistant over MCP. |
-| [Hosted Codex review](https://help.openai.com/en/articles/20001552-review-pull-requests-with-codex) | Reviews GitHub pull requests and posts findings for the changed code. |
+| [Kritika](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/kritika-system/kritika) | Reviews GitHub pull requests and publishes the `Kritika / Review` merge check. |
 | [memini](https://github.com/mchestr/home-cluster/tree/main/kubernetes/apps/ai/memini) | Stores persistent agent memory in the cluster. It calls the OpenAI API for embeddings and language-model processing. |
 | [Knowledge base](https://github.com/mchestr/knowledgebase) | Keeps incident notes and reusable procedures in Git for agents and humans to consult. |
-
-<span id="kritika-planned"></span>
 
 ## Kritika
 
