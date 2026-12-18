@@ -11,7 +11,7 @@ TALOS_DIR = "{{config_root}}/talos"
 
 [tools]
 # Keep in step with kubernetes/apps/ai/claude-code/app/resources/tools.env.
-kubectl = "1.37.4"
+kubectl = "1.38.0"
 flux2 = "2.10.2"
 flux-operator-mcp = "0.65.0"
 talosctl = "1.14.8"
