@@ -30,6 +30,9 @@ spec:
                 sabnzbd.media.svc.cluster,
                 sabnzbd.media.svc.cluster.local,
                 sabnzbd.chestr.dev
+              # Envoy sends X-Forwarded-For. Trust it only from pods, because the gateway pod IP changes.
+              SABNZBD__VERIFY_XFF_HEADER: 1
+              SABNZBD__XFF_TRUSTED_HOSTS: 10.244.0.0/16
             envFrom:
               - secretRef:
                   name: sabnzbd-secret
