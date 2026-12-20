@@ -136,7 +136,7 @@ go2rtc:
       - urls:
           - stun:stun.cloudflare.com:3478
   streams:
-    # Living room camera turned off, see the cameras section.
+    # Living room camera turned off, see cameras.living_room.
 #     living_room_hd:
 #       - ffmpeg:http://192.168.200.25/flv?port=1935&app=bcs&stream=channel0_main.bcs&user={FRIGATE_LIVING_ROOM_CAMERA_USERNAME}&password={FRIGATE_LIVING_ROOM_CAMERA_PASSWORD}#video=copy#audio=copy#audio=opus
 #     living_room_sd:
@@ -148,37 +148,41 @@ go2rtc:
     doorbell_package:
       - rtspx://10.0.40.1:7441/D9DfIKJZfH6Dz9Oh
 cameras:
-  # Living room camera turned off. Uncomment this block and its go2rtc streams to turn it back on.
-#   living_room:
-#     lpr:
-#       enabled: false
-#     ffmpeg:
-#       output_args:
-#         record: preset-record-generic-audio-aac
-#       inputs:
-#         - path: rtsp://127.0.0.1:8554/living_room_hd?video=copy&audio=aac
-#           input_args: preset-rtsp-restream-low-latency
-#           roles:
-#             - record
-#             - audio
-#         - path: rtsp://127.0.0.1:8554/living_room_sd?video=copy&audio=aac
-#           input_args: preset-rtsp-restream-low-latency
-#           roles:
-#             - detect
-#     motion:
-#       mask:
-#         mask1:
-#           coordinates: "0.727,0,0.73,0.074,0.248,0.077,0.248,0"
-#     live:
-#       streams:
-#         Main: living_room_hd
-#         Sub: living_room_sd
-#     # Enable PTZ support
-#     onvif:
-#       host: 192.168.200.25
-#       port: 8000
-#       user: "{FRIGATE_LIVING_ROOM_CAMERA_USERNAME}"
-#       password: "{FRIGATE_LIVING_ROOM_CAMERA_PASSWORD}"
+  # Living room camera turned off. It stays in this list with enabled: false, so Frigate
+  # keeps its recordings for the normal retention. A camera missing from this list loses
+  # recordings older than the 7-day motion retention at the next cleanup.
+  living_room:
+    enabled: false
+    lpr:
+      enabled: false
+    ffmpeg:
+      output_args:
+        record: preset-record-generic-audio-aac
+      inputs:
+        - path: rtsp://127.0.0.1:8554/living_room_hd?video=copy&audio=aac
+          input_args: preset-rtsp-restream-low-latency
+          roles:
+            - record
+            - audio
+        - path: rtsp://127.0.0.1:8554/living_room_sd?video=copy&audio=aac
+          input_args: preset-rtsp-restream-low-latency
+          roles:
+            - detect
+    motion:
+      mask:
+        mask1:
+          coordinates: "0.727,0,0.73,0.074,0.248,0.077,0.248,0"
+    # Frigate requires live streams to exist in go2rtc. Uncomment this and the go2rtc streams to turn the camera back on.
+    # live:
+    #   streams:
+    #     Main: living_room_hd
+    #     Sub: living_room_sd
+    # Enable PTZ support
+    onvif:
+      host: 192.168.200.25
+      port: 8000
+      user: "{FRIGATE_LIVING_ROOM_CAMERA_USERNAME}"
+      password: "{FRIGATE_LIVING_ROOM_CAMERA_PASSWORD}"
 
   doorbell:
     detect:
