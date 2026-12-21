@@ -14,5 +14,5 @@ data:
   REDIS_DBINDEX: "0"
   IMMICH_WEB_URL: http://immich-web.default.svc.cluster.local:3000
   IMMICH_SERVER_URL: http://immich.default.svc.cluster.local:3001
-  IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning.default.svc.cluster.local:3003
+  IMMICH_CONFIG_MACHINE_LEARNING_URLS: '["http://immich-machine-learning.default.svc.cluster.local:3003"]'
   UPLOAD_LOCATION: /usr/src/app/upload
