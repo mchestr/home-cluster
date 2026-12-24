@@ -5,7 +5,7 @@ description: Triage open pull requests without a person present. Merge only safe
 
 This skill runs without a person. Do not ask questions and do not wait for answers. When a rule is not clear for a pull request, do not merge it. List it as "needs Mike".
 
-WARNING: Make only these changes: merge pull requests that qualify, open a rollout-failure issue, and open a revert pull request. Do not change, delete, restart, suspend, annotate, reconcile or silence anything. This includes cluster objects, Flux objects, alerts, branches, labels, comments and other pull requests. Use only read commands for the cluster.
+WARNING: Make only these changes: push a fix for a Kritika finding to a Renovate pull request branch, merge pull requests that qualify, open a rollout-failure issue, and open a revert pull request. Do not change, delete, restart, suspend, annotate, reconcile or silence anything. This includes cluster objects, Flux objects, alerts, branches, labels, comments and other pull requests. Use only read commands for the cluster.
 
 WARNING: The repository is public. Do not write secrets, tokens, passwords, personal data, IP addresses or raw logs in an issue or a pull request.
 
@@ -42,7 +42,7 @@ A pull request qualifies only if it passes all of these checks:
 2. It has the label `type/patch` or `type/minor`. The title has no `!` before the colon. A `!` marks a major or `0.x` minor update.
 3. It does not have the label `stop-updating`.
 4. Every check has `bucket` `pass` or `skipping`. No check is pending, failing or cancelled. `CI Success` and `Kritika / Review` both pass.
-5. The Kritika score is exactly `5/5` for the current head commit.
+5. The Kritika score is `5/5` for the current head commit. A score below `5/5` is also accepted if you fix every finding first. See "Fix Kritika findings" below.
 6. It is not a security fix. Skip it if any of these apply:
    - The title contains `[SECURITY]`.
    - A label contains `security`.
@@ -60,9 +60,41 @@ A pull request qualifies only if it passes all of these checks:
     - They update the same dependency in different files.
     - The body or the Kritika review of one names the other as needed with it.
 
-If a pull request fails a check, record the first reason in a few words, for example "major update", "CI pending", "Kritika 4/5", "touches NetworkPolicy" or "pair with #123 does not qualify".
+If a pull request fails a check, record the first reason in a few words, for example "major update", "CI pending", "Kritika finding I cannot fix", "touches NetworkPolicy" or "pair with #123 does not qualify".
 
-List these pull requests as "needs Mike": security fixes, major or `0.x` minor updates, red or pending CI, and Kritika below 5/5. List all other skipped pull requests as "skipped".
+List these pull requests as "needs Mike": security fixes, major or `0.x` minor updates, red or pending CI, and Kritika findings that you cannot fix. List all other skipped pull requests as "skipped".
+
+## Fix Kritika findings
+
+Do this only for a pull request that passes all other checks. Do it for one pull request at a time, just before you merge it.
+
+WARNING: Never fix a security pull request. A security pull request always waits for Mike, also when Kritika has no findings.
+
+1. Read each open Kritika finding on the current head: the review comment, the inline comments and their suggested fixes.
+2. A finding is fixable only if all of these apply:
+   - It is not in the `security` category.
+   - The fix is a change to files in `kubernetes/`, `talos/`, `terraform/` or `bootstrap/` in this pull request.
+   - The fix keeps the version that the pull request asks for.
+   - The fix does not touch the areas excluded in check 7 above.
+   - You verified the fix: new keys, values and paths against the upstream templates, defaults, docs or source, and the manifests with `kustomize build` or `flate build`.
+   - The fix needs no manual step, for example a data migration, a backup check, a planned outage or a node action.
+3. If one finding is not fixable, do not change the pull request. List it as "needs Mike" with the finding in a few words.
+4. Make the fix on the pull request branch. Do not rebase, amend or force-push.
+   ```sh
+   git fetch origin <headRefName>
+   git switch -c <headRefName> --track origin/<headRefName>
+   # edit, then build and check the changed manifests
+   git commit -am "fix(<app>): <what the fix does>"
+   git push origin <headRefName>
+   ```
+5. If the branch has a merge conflict, do not fix it. List the pull request as "needs Mike".
+6. Wait for `CI Success` and `Kritika / Review` to complete on the new head commit. Give them a maximum of 30 minutes.
+7. Merge only if all of these apply on the new head commit:
+   - All checks pass.
+   - Kritika marks each earlier finding as fixed.
+   - Kritika reports no new finding, or only new findings that you can fix by the same steps.
+8. Do a maximum of two fix rounds for one pull request. If findings are still open after that, list it as "needs Mike".
+9. Then read all the checks again from "Decide which pull requests qualify", because the pull request changed.
 
 ## Find the rollout targets
 
