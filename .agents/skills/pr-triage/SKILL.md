@@ -125,11 +125,11 @@ For a pair, read both pull requests again first. Both must still qualify, have t
    ```sh
    gh repo view --json squashMergeAllowed,rebaseMergeAllowed
    ```
-2. Read the pull request again with `gh pr view <number> --json headRefOid,mergeable,state,labels`. Do not merge it if any of these apply:
+2. Read the pull request again with `gh pr view <number> --json number,title,body,author,isDraft,labels,headRefOid,mergeable,state`, and read its checks again with `gh pr checks <number>`. Do not merge it if any of these apply:
    - The head commit changed since the checks.
    - `mergeable` is not `MERGEABLE`.
    - It now fails one of checks 1 to 8 above, for example a new `security` or `stop-updating` label, or a changed title or body.
-3. For each affected pod, record the pod UID and the restart count of each container, including init containers.
+3. For each affected pod, record the pod UID and the restart count of each container, including init containers. Also record the firing and pending alerts that match the app, from the commands in step 8 and 9 of "Watch the rollout".
 4. Merge with squash if it is allowed. If not, use rebase.
    ```sh
    # If squash is allowed:
@@ -175,7 +175,7 @@ The deadline is 15 minutes after `mergedAt`. Give each command no more than the 
    kubectl -n observability exec sts/prometheus-kube-prometheus-stack -c prometheus -- \
      promtool query instant http://localhost:9090 'ALERTS{alertstate="pending"}'
    ```
-10. Find firing or pending alerts that started after `mergedAt` and match the app. Use the namespace, pod, job, container, deployment or app labels. A matching alert is a failure. Ignore `Watchdog`, `InfoInhibitor` and `LogPipelineWatchdog`.
+10. Find firing or pending alerts that match the app and were not in the list that you recorded before the merge. For Alertmanager alerts, you can also use a start time after `mergedAt`. Use the namespace, pod, job, container, deployment or app labels. A matching alert is a failure. Ignore `Watchdog`, `InfoInhibitor` and `LogPipelineWatchdog`.
 
 The rollout is healthy when all checks pass, no matching alert is firing or pending, and the 5-minute watch ends before the deadline. Then merge the next pull request.
 
