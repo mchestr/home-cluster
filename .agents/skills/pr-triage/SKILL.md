@@ -42,7 +42,7 @@ A pull request qualifies only if it passes all of these checks:
 2. It has the label `type/patch` or `type/minor`. The title has no `!` before the colon. A `!` marks a major or `0.x` minor update.
 3. It does not have the label `stop-updating`.
 4. Every check has `bucket` `pass` or `skipping`. No check is pending, failing or cancelled. `CI Success` and `Kritika / Review` both pass.
-5. The Kritika score is `5/5` for the current head commit. A score below `5/5` is also accepted if you fix every finding first. See "Fix Kritika findings" below.
+5. The Kritika score is `5/5` for the current head commit. A score below `5/5` does not qualify, but you can try to fix its findings first. See "Fix Kritika findings" below.
 6. It is not a security fix. Skip it if any of these apply:
    - The title contains `[SECURITY]`.
    - A label contains `security`.
@@ -79,20 +79,27 @@ WARNING: Never fix a security pull request. A security pull request always waits
    - You verified the fix: new keys, values and paths against the upstream templates, defaults, docs or source, and the manifests with `kustomize build` or `flate build`.
    - The fix needs no manual step, for example a data migration, a backup check, a planned outage or a node action.
 3. If one finding is not fixable, do not change the pull request. List it as "needs Mike" with the finding in a few words.
-4. Make the fix on the pull request branch. Do not rebase, amend or force-push.
+4. Make the fix in a new, clean worktree at the verified head commit. Do not rebase, amend or force-push.
    ```sh
    git fetch origin <headRefName>
-   git switch -c <headRefName> --track origin/<headRefName>
+   git worktree add /tmp/pr-triage-<number> <headRefOid>
+   cd /tmp/pr-triage-<number>
    # edit, then build and check the changed manifests
-   git commit -am "fix(<app>): <what the fix does>"
-   git push origin <headRefName>
+   git add <changed-files>
+   git diff --cached
+   git commit -m "fix(<app>): <what the fix does>"
+   git push origin HEAD:<headRefName>
+   cd - && git worktree remove /tmp/pr-triage-<number>
    ```
+   Add only the files of the fix. Check the full staged diff before the commit. If it holds another change, do not commit, and list the pull request as "needs Mike".
 5. If the branch has a merge conflict, do not fix it. List the pull request as "needs Mike".
 6. Wait for `CI Success` and `Kritika / Review` to complete on the new head commit. Give them a maximum of 30 minutes.
 7. Merge only if all of these apply on the new head commit:
    - All checks pass.
-   - Kritika marks each earlier finding as fixed.
-   - Kritika reports no new finding, or only new findings that you can fix by the same steps.
+   - The Kritika score is `5/5`.
+   - Kritika marks each earlier finding as fixed and reports no open finding.
+
+   If Kritika reports new findings or a score below `5/5`, start the next fix round.
 8. Do a maximum of two fix rounds for one pull request. If findings are still open after that, list it as "needs Mike".
 9. Then read all the checks again from "Decide which pull requests qualify", because the pull request changed.
 
