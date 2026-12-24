@@ -16,7 +16,7 @@ WARNING: The repository is public. Do not write secrets, tokens, passwords, pers
    gh issue list --state open --limit 1000 --json number,title,url \
      --jq '.[] | select(.title | startswith("pr-triage: rollout failed for"))'
    ```
-2. If the command fails, do not merge anything in this run.
+2. If the command fails, or there are 1000 or more open issues, the list can be incomplete. Do not merge anything in this run. Check the count with `gh issue list --state open --limit 1000 --json number --jq length`.
 3. If an issue matches, do not merge anything in this run. Do the triage below and report each blocking issue in the summary.
 
 ## Collect the open pull requests
@@ -128,7 +128,7 @@ For a pair, read both pull requests again first. Both must still qualify, have t
 2. Read the pull request again with `gh pr view <number> --json headRefOid,mergeable,state,labels`. Do not merge it if any of these apply:
    - The head commit changed since the checks.
    - `mergeable` is not `MERGEABLE`.
-   - It now has the label `stop-updating`.
+   - It now fails one of checks 1 to 8 above, for example a new `security` or `stop-updating` label, or a changed title or body.
 3. For each affected pod, record the pod UID and the restart count of each container, including init containers.
 4. Merge with squash if it is allowed. If not, use rebase.
    ```sh
@@ -170,9 +170,14 @@ The deadline is 15 minutes after `mergedAt`. Give each command no more than the 
    kubectl -n observability exec sts/alertmanager-kube-prometheus-stack -c alertmanager -- \
      amtool alert query --alertmanager.url=http://localhost:9093 -o extended
    ```
-9. Find alerts that started after `mergedAt` and match the app. Use the namespace, pod, job, container, deployment or app labels. A matching alert is a failure. Ignore `Watchdog`, `InfoInhibitor` and `LogPipelineWatchdog`.
+9. Also read the pending alerts from Prometheus. Some rules wait longer than 5 minutes before they fire, and a pending alert shows the problem earlier.
+   ```sh
+   kubectl -n observability exec sts/prometheus-kube-prometheus-stack -c prometheus -- \
+     promtool query instant http://localhost:9090 'ALERTS{alertstate="pending"}'
+   ```
+10. Find firing or pending alerts that started after `mergedAt` and match the app. Use the namespace, pod, job, container, deployment or app labels. A matching alert is a failure. Ignore `Watchdog`, `InfoInhibitor` and `LogPipelineWatchdog`.
 
-The rollout is healthy when all checks pass and the 5-minute watch ends before the deadline. Then merge the next pull request.
+The rollout is healthy when all checks pass, no matching alert is firing or pending, and the 5-minute watch ends before the deadline. Then merge the next pull request.
 
 ## Handle a failed rollout
 
