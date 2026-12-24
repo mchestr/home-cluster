@@ -5,136 +5,171 @@ description: Triage open pull requests without a person present. Merge only safe
 
 This skill runs without a person. Do not ask questions and do not wait for answers. When a rule is not clear for a pull request, do not merge it. List it as "needs Mike".
 
-WARNING: Make only these changes: merge pull requests that qualify, open a rollout-failure issue, and open a revert pull request. Do not change, delete, restart, suspend, annotate or silence anything. This includes cluster objects, Flux objects, alerts, branches, labels, comments and other pull requests.
+WARNING: Make only these changes: merge pull requests that qualify, open a rollout-failure issue, and open a revert pull request. Do not change, delete, restart, suspend, annotate, reconcile or silence anything. This includes cluster objects, Flux objects, alerts, branches, labels, comments and other pull requests. Use only read commands for the cluster.
+
+WARNING: The repository is public. Do not write secrets, tokens, passwords, personal data, IP addresses or raw logs in an issue or a pull request.
 
 ## Check for a blocking issue
 
-1. List open blocking issues.
+1. List all open issues, then match the title prefix yourself. Do not use GitHub search, because a new issue can be missing from the search index.
    ```sh
-   gh issue list --state open --search 'in:title "pr-triage: rollout failed for"' --json number,title,url
+   gh issue list --state open --limit 1000 --json number,title,url \
+     --jq '.[] | select(.title | startswith("pr-triage: rollout failed for"))'
    ```
-2. If the list is not empty, do not merge anything in this run. Do the triage below and report each blocking issue in the summary.
+2. If the command fails, do not merge anything in this run.
+3. If an issue matches, do not merge anything in this run. Do the triage below and report each blocking issue in the summary.
 
 ## Collect the open pull requests
 
-1. List the open pull requests.
+1. List all open pull requests.
    ```sh
-   gh pr list --state open --limit 100 --json number,title,author,labels,isDraft,headRefOid,mergeable,files
+   gh pr list --state open --limit 1000 --json number,title,author,labels,isDraft,headRefOid,mergeable,body
    ```
-2. For each pull request, read the checks.
+2. If the command fails, or it returns 1000 pull requests, the list can be incomplete. Do not merge anything in this run.
+3. For each pull request, read the checks.
    ```sh
    gh pr checks <number> --json name,state,bucket,description
    ```
-3. Read the Kritika score from the `description` of the `Kritika / Review` check, for example `kritika: confidence 5/5, no findings`.
-4. Read the changed files with `gh pr diff <number> --name-only`, and the change with `gh pr diff <number>`.
-5. Read the Kritika review comment and the Flux Diff comment with `gh pr view <number> --comments`.
+4. Read the Kritika score from the `description` of the `Kritika / Review` check, for example `kritika: confidence 5/5, no findings`.
+5. Read the changed files with `gh pr diff <number> --name-only`, and the change with `gh pr diff <number>`.
+6. Read the Kritika review comment and the Flux Diff comment with `gh pr view <number> --comments`.
 
 ## Decide which pull requests qualify
 
 A pull request qualifies only if it passes all of these checks:
 
-1. The author is the Renovate app (`pongobot[bot]`) and the pull request is not a draft.
+1. The pull request is not a draft. Its `author` has `is_bot: true` and `login: app/pongobot`, the Renovate app.
 2. It has the label `type/patch` or `type/minor`. The title has no `!` before the colon. A `!` marks a major or `0.x` minor update.
-3. Every check has `bucket` `pass` or `skipping`. No check is pending, failing or cancelled. `CI Success` and `Kritika / Review` both pass.
-4. The Kritika score is exactly `5/5` for the current head commit.
-5. It is not a security fix. Skip it if any of these apply:
+3. It does not have the label `stop-updating`.
+4. Every check has `bucket` `pass` or `skipping`. No check is pending, failing or cancelled. `CI Success` and `Kritika / Review` both pass.
+5. The Kritika score is exactly `5/5` for the current head commit.
+6. It is not a security fix. Skip it if any of these apply:
    - The title contains `[SECURITY]`.
    - A label contains `security`.
    - The body mentions a CVE or GHSA.
    - Kritika reports a finding in the `security` category.
-6. It does not touch secrets, credentials, authentication, RBAC, NetworkPolicy or ingress. Skip it if any of these apply:
+7. It does not touch secrets, credentials, authentication, RBAC, NetworkPolicy or ingress. Skip it if any of these apply:
    - A changed path is under `kubernetes/apps/external-secrets/`, `kubernetes/apps/cert-manager/`, `kubernetes/apps/networking/`, `kubernetes/apps/default/authelia/`, `kubernetes/apps/default/lldap/`, `kubernetes/components/common/` or `terraform/`.
    - A changed file name contains `secret`, `networkpolicy`, `securitypolicy`, `rbac`, `role`, `httproute` or `gateway`.
    - The diff or the Flux Diff comment adds, removes or changes one of these kinds: `Secret`, `ExternalSecret`, `ClusterSecretStore`, `ServiceAccount`, `Role`, `ClusterRole`, `RoleBinding`, `ClusterRoleBinding`, `NetworkPolicy`, `CiliumNetworkPolicy`, `SecurityPolicy`, `HTTPRoute`, `Gateway`.
    - The diff changes a value for a route, a secret reference, a password, a token, OIDC or TLS.
-7. It does not upgrade nodes. Skip any change to `kubernetes/apps/system-upgrade/tuppr/upgrades/`, which holds the Talos and Kubernetes versions. Its rollout takes hours and reboots nodes.
-8. It is not part of a pair, or both pull requests of the pair qualify. Two open pull requests are a pair if any of these apply:
-   - They change the same file or the same app directory, `kubernetes/apps/<namespace>/<app>/`.
-   - They update the same dependency in different files.
-   - The body or the Kritika review of one names the other as needed with it.
+8. It does not upgrade nodes. Skip any change to `kubernetes/apps/system-upgrade/tuppr/upgrades/`, which holds the Talos and Kubernetes versions. Its rollout takes hours and reboots nodes.
+9. Its rollout targets are known. See "Find the rollout targets" below. If a change is under `kubernetes/` and you cannot find its targets, skip it.
+10. It is not part of a pair, or both pull requests of the pair qualify. Two open pull requests are a pair if any of these apply:
+    - They change the same file or the same app directory, `kubernetes/apps/<namespace>/<app>/`.
+    - They update the same dependency in different files.
+    - The body or the Kritika review of one names the other as needed with it.
 
 If a pull request fails a check, record the first reason in a few words, for example "major update", "CI pending", "Kritika 4/5", "touches NetworkPolicy" or "pair with #123 does not qualify".
 
 List these pull requests as "needs Mike": security fixes, major or `0.x` minor updates, red or pending CI, and Kritika below 5/5. List all other skipped pull requests as "skipped".
 
+## Find the rollout targets
+
+Do this before the merge.
+
+1. If no changed path is under `kubernetes/`, the merge has no rollout. Examples are `.mise.toml`, `.github/`, `talos/` and `bootstrap/`.
+2. Each changed path under `kubernetes/` must be in an app directory, `kubernetes/apps/<namespace>/<app>/`. A change under `kubernetes/flux/` or `kubernetes/components/` affects many apps. Skip that pull request.
+3. Read the Flux Kustomization names and namespaces from `ks.yaml` in the app directory.
+4. Read the HelmRelease names from the `helmrelease.yaml` files in the app directory.
+5. Find the workloads from the inventory of each Kustomization and from the Flux Diff comment. Find their pods with the label `app.kubernetes.io/name=<app>` or `app.kubernetes.io/instance=<app>`.
+6. Record the expected change on each workload, for example the new image tag.
+7. If the target list is empty, skip the pull request. An empty list is not evidence of a healthy rollout.
+
 ## Merge one pull request
 
-Merge the qualifying pull requests one at a time, lowest number first. Merge a pair back to back, then watch both as one rollout.
+Merge the qualifying pull requests one at a time, lowest number first.
 
-1. Read the merge methods that the repository allows.
+For a pair, read both pull requests again first. Both must still qualify, have the same head commit and be `MERGEABLE`. Then merge them back to back and watch both as one rollout. If the second merge fails, treat it as a failed rollout of the first pull request.
+
+1. Read the merge methods that the repository allows. If the command fails or neither method is allowed, do not merge.
    ```sh
-   gh api repos/{owner}/{repo} --jq '{squash: .allow_squash_merge, rebase: .allow_rebase_merge}'
+   gh repo view --json squashMergeAllowed,rebaseMergeAllowed
    ```
-2. Read the pull request again with `gh pr view <number> --json headRefOid,mergeable,state`. Stop for this pull request if the head commit changed since the checks, or `mergeable` is not `MERGEABLE`.
-3. Record the time and the current restart count of each pod of the affected apps. The section below shows how to find them.
-4. Merge with squash. If the repository does not allow squash, use rebase.
+2. Read the pull request again with `gh pr view <number> --json headRefOid,mergeable,state,labels`. Do not merge it if any of these apply:
+   - The head commit changed since the checks.
+   - `mergeable` is not `MERGEABLE`.
+   - It now has the label `stop-updating`.
+3. For each affected pod, record the pod UID and the restart count of each container, including init containers.
+4. Merge with squash if it is allowed. If not, use rebase.
    ```sh
+   # If squash is allowed:
    gh pr merge <number> --squash --match-head-commit <headRefOid>
+   # Else, if rebase is allowed:
+   gh pr merge <number> --rebase --match-head-commit <headRefOid>
    ```
 5. Do not use `--admin` or `--auto`.
+6. Read the merge time and the merge commit with `gh pr view <number> --json mergedAt,mergeCommit`.
 
 ## Watch the rollout
 
-Find what the merge affects:
+If the merge has no rollout, record "merged, no rollout" and go to the next pull request.
 
-1. For each changed path under `kubernetes/apps/<namespace>/<app>/`, read `ks.yaml` for the Flux Kustomization names and namespaces.
-2. Read `app/helmrelease.yaml` for the HelmRelease names.
-3. Find the pods with the label `app.kubernetes.io/name=<app>` or `app.kubernetes.io/instance=<app>` in that namespace.
-4. If no changed path is under `kubernetes/`, no rollout occurs. Record "merged, no rollout" and go to the next pull request.
+The deadline is 15 minutes after `mergedAt`. Give each command no more than the time that remains. Do not run `flux reconcile`: Flux finds the new commit itself within a few minutes.
 
-Watch for a maximum of 15 minutes after the merge:
-
-1. Get the new revision.
+1. Poll the GitRepository until its revision is the merge commit or a later commit.
    ```sh
-   flux reconcile source git flux-system -n flux-system
+   flux get source git flux-system -n flux-system
    ```
-2. Reconcile each affected Kustomization.
+2. Poll each affected Kustomization until it is `Ready` and its applied revision is that commit or later.
    ```sh
-   flux reconcile ks <name> -n <namespace>
+   flux get ks <name> -n <namespace>
    ```
-3. Wait until each affected Kustomization and HelmRelease is `Ready` on the merge commit. Check with `flux get ks <name> -n <namespace>` and `flux get hr <name> -n <namespace>`.
+3. Poll each affected HelmRelease until it is `Ready`, and its `status.observedGeneration` equals `metadata.generation`. A HelmRelease shows a chart version, not a Git commit.
+   ```sh
+   kubectl -n <namespace> get hr <name> -o jsonpath='{.metadata.generation} {.status.observedGeneration} {.status.conditions[?(@.type=="Ready")].status}'
+   ```
 4. Wait until each Deployment, StatefulSet or DaemonSet has all replicas updated and ready.
    ```sh
-   kubectl -n <namespace> rollout status <kind>/<name> --timeout=600s
+   kubectl -n <namespace> rollout status <kind>/<name> --timeout=<seconds-remaining>s
    ```
-5. Check that each affected pod is `Running` and `Ready`, with no `CrashLoopBackOff`, `ImagePullBackOff` or `Error`.
-6. Compare restart counts with the counts that you recorded before the merge. A new restart is a failure.
-7. Get the active alerts from Alertmanager.
+5. Check that each workload has the expected change, for example the new image tag.
+6. Check that each affected pod is `Running` and `Ready`, with no `CrashLoopBackOff`, `ImagePullBackOff` or `Error`.
+7. Compare restart counts by pod UID and container, including init containers. For a pod UID that was not there before the merge, the baseline is zero. An increase is a failure.
+8. After all pods are Ready, keep watching for 5 minutes, or until the deadline if that is sooner. Alert rules need time to fire. Repeat steps 6 and 7 and read the active alerts each minute.
    ```sh
    kubectl -n observability exec sts/alertmanager-kube-prometheus-stack -c alertmanager -- \
      amtool alert query --alertmanager.url=http://localhost:9093 -o extended
    ```
-8. Find alerts that started after the merge and match the app. Use the namespace, pod, job, container, deployment or app labels. A matching alert is a failure. Ignore `Watchdog`, `InfoInhibitor` and `LogPipelineWatchdog`.
+9. Find alerts that started after `mergedAt` and match the app. Use the namespace, pod, job, container, deployment or app labels. A matching alert is a failure. Ignore `Watchdog`, `InfoInhibitor` and `LogPipelineWatchdog`.
 
-The rollout is healthy when all of these pass before 15 minutes. Then merge the next pull request.
+The rollout is healthy when all checks pass and the 5-minute watch ends before the deadline. Then merge the next pull request.
 
 ## Handle a failed rollout
 
-A rollout fails if a check above fails, or if the checks do not all pass within 15 minutes.
+A rollout fails if a check above fails, or if the checks do not all pass before the deadline.
 
 1. Do not merge more pull requests in this run.
 2. Collect the evidence:
    - Flux conditions from `flux get`.
    - Pod status and events, from the read-only pod and event tools or `kubectl get events`.
-   - The last error lines of the pod logs.
+   - The error lines of the pod logs.
    - The matching alerts.
-3. Open an issue titled `pr-triage: rollout failed for #<number>`. Write these in the body:
-   - What broke, with the evidence.
+3. Write a public-safe summary of the evidence. Describe the errors in your own words. Do not paste raw logs. Remove credentials, tokens, personal data, IP addresses and private configuration from each quoted line.
+4. Open an issue titled `pr-triage: rollout failed for #<number>`. Write these in the body:
+   - What broke, with the summary.
    - When it broke.
    - The merge commit.
    - A suggested fix.
    ```sh
    gh issue create --title "pr-triage: rollout failed for #<number>" --body-file <file>
    ```
-4. If a revert is the suggested fix, open a draft revert pull request. Link it in the issue.
-   ```sh
-   git switch -c revert/pr-<number> origin/main
-   git revert --no-edit <merge-commit>
-   git push -u origin revert/pr-<number>
-   gh pr create --draft --title "revert: #<number> <title>" --body "Reverts #<number>. See #<issue>."
-   ```
-5. Do not merge the revert pull request.
-6. Do not repair anything in the cluster.
+5. If a revert is the suggested fix, open a draft revert pull request and link it in the issue. A rebase merge can land more than one commit, so revert every landed commit.
+   1. Get the latest `main`.
+      ```sh
+      git fetch origin main
+      ```
+   2. Get the number of commits in the pull request with `gh pr view <number> --json commits --jq '.commits | length'`.
+   3. Find that many landed commits on `origin/main`, ending at the merge commit. Their subjects must match the pull request commits. If you cannot find the full set, do not open a revert pull request. Describe the revert in the issue.
+   4. Make the revert branch.
+      ```sh
+      git switch -c revert/pr-<number> origin/main
+      git revert --no-edit <oldest-landed-commit>^..<merge-commit>
+      git push -u origin revert/pr-<number>
+      gh pr create --draft --title "revert: #<number> <title>" --body "Reverts #<number>. See #<issue>."
+      ```
+6. Do not merge the revert pull request.
+7. Do not repair anything in the cluster.
 
 ## Report the result
 
@@ -144,6 +179,6 @@ End each run with a short summary in this order:
 2. **Rollout failed:** the number and the issue link.
 3. **Needs Mike:** the number, the title and a few words why.
 4. **Skipped:** the number and a few words why.
-5. **Blocked:** the open blocking issues, if any.
+5. **Blocked:** the open blocking issues, or the reason the issue or pull request list was not complete.
 
 If no pull request was merged and nothing changed since the last run, write one line, for example: `pr-triage: nothing to merge, 3 PRs need Mike.`
