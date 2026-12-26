@@ -126,10 +126,11 @@ For a pair, read both pull requests again first. Both must still qualify, have t
    gh repo view --json squashMergeAllowed,rebaseMergeAllowed
    ```
 2. Read the pull request again with `gh pr view <number> --json number,title,body,author,isDraft,labels,headRefOid,mergeable,state`, and read its checks again with `gh pr checks <number>`. Do not merge it if any of these apply:
+   - The command fails, or the pull request is no longer `OPEN`.
    - The head commit changed since the checks.
    - `mergeable` is not `MERGEABLE`.
    - It now fails one of checks 1 to 8 above, for example a new `security` or `stop-updating` label, or a changed title or body.
-3. For each affected pod, record the pod UID and the restart count of each container, including init containers. Also record the firing and pending alerts that match the app, from the commands in step 8 and 9 of "Watch the rollout".
+3. For each affected pod, record the pod UID and the restart count of each container, including init containers. Also record the alerts that match the app and are already active, from the commands in step 8 and 9 of "Watch the rollout". Report them in the summary.
 4. Merge with squash if it is allowed. If not, use rebase.
    ```sh
    # If squash is allowed:
@@ -170,12 +171,12 @@ The deadline is 15 minutes after `mergedAt`. Give each command no more than the 
    kubectl -n observability exec sts/alertmanager-kube-prometheus-stack -c alertmanager -- \
      amtool alert query --alertmanager.url=http://localhost:9093 -o extended
    ```
-9. Also read the pending alerts from Prometheus. Some rules wait longer than 5 minutes before they fire, and a pending alert shows the problem earlier.
+9. Also read the pending and firing alerts from Prometheus. Some rules wait longer than 5 minutes before they fire, and a pending alert shows the problem earlier. The value of each `ALERTS_FOR_STATE` series is the Unix time when that alert became active.
    ```sh
    kubectl -n observability exec sts/prometheus-kube-prometheus-stack -c prometheus -- \
-     promtool query instant http://localhost:9090 'ALERTS{alertstate="pending"}'
+     promtool query instant http://localhost:9090 'ALERTS_FOR_STATE'
    ```
-10. Find firing or pending alerts that match the app and were not in the list that you recorded before the merge. For Alertmanager alerts, you can also use a start time after `mergedAt`. Use the namespace, pod, job, container, deployment or app labels. A matching alert is a failure. Ignore `Watchdog`, `InfoInhibitor` and `LogPipelineWatchdog`.
+10. Find alerts that match the app and became active after `mergedAt`. For Prometheus, compare the `ALERTS_FOR_STATE` value with `mergedAt`. For Alertmanager, compare the start time. This also finds an alert that was active before the merge, cleared, and became active again. Use the namespace, pod, job, container, deployment or app labels. A matching alert is a failure. Ignore `Watchdog`, `InfoInhibitor` and `LogPipelineWatchdog`.
 
 The rollout is healthy when all checks pass, no matching alert is firing or pending, and the 5-minute watch ends before the deadline. Then merge the next pull request.
 
