@@ -129,6 +129,7 @@ Merge the qualifying pull requests one at a time, lowest number first. Never mer
    - The head commit changed since the checks.
    - `mergeable` is not `MERGEABLE`.
    - It now fails one of checks 1 to 9 or check 11 above, for example a new `security` or `stop-updating` label, or a changed title or body.
+   - It is now part of a pair. List all open pull requests again with the command in "Collect the open pull requests", and apply check 11 to the new list. If that list fails or can be incomplete, do not merge.
 3. For each affected pod, record the pod UID and the restart count of each container, including init containers. Also record the alerts that match the app and are already active, from the commands in step 8 and 9 of "Watch the rollout". Report them in the summary.
 4. Merge with squash if it is allowed. If not, use rebase.
    ```sh
