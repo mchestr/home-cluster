@@ -41,28 +41,29 @@ A pull request qualifies only if it passes all of these checks:
 1. The pull request is not a draft. Its `author` has `is_bot: true` and `login: app/pongobot`, the Renovate app.
 2. It has the label `type/patch` or `type/minor`. The title has no `!` before the colon. A `!` marks a major or `0.x` minor update.
 3. It does not have the label `stop-updating`.
-4. Every check has `bucket` `pass` or `skipping`. No check is pending, failing or cancelled. `CI Success` and `Kritika / Review` both pass.
-5. The Kritika score is `5/5` for the current head commit. A score below `5/5` does not qualify, but you can try to fix its findings first. See "Fix Kritika findings" below.
-6. It is not a security fix. Skip it if any of these apply:
+4. Renovate's configuration allows an automerge for it. Skip it if its body contains `**Automerge**: Disabled by config`. That line comes from the manual-merge rules in `.renovaterc.json5`, for example for Cilium, CoreDNS, PostgreSQL images and Silo, and it also applies to their patch and minor updates. In a grouped pull request, one held package is enough to skip it. If the body has no automerge line, skip it too.
+5. Every check has `bucket` `pass` or `skipping`. No check is pending, failing or cancelled. `CI Success` and `Kritika / Review` both pass.
+6. The Kritika score is `5/5` for the current head commit. A score below `5/5` does not qualify, but you can try to fix its findings first. See "Fix Kritika findings" below.
+7. It is not a security fix. Skip it if any of these apply:
    - The title contains `[SECURITY]`.
    - A label contains `security`.
    - The body mentions a CVE or GHSA.
    - Kritika reports a finding in the `security` category.
-7. It does not touch secrets, credentials, authentication, RBAC, NetworkPolicy or ingress. Skip it if any of these apply:
+8. It does not touch secrets, credentials, authentication, RBAC, NetworkPolicy or ingress. Skip it if any of these apply:
    - A changed path is under `kubernetes/apps/external-secrets/`, `kubernetes/apps/cert-manager/`, `kubernetes/apps/networking/`, `kubernetes/apps/default/authelia/`, `kubernetes/apps/default/lldap/`, `kubernetes/components/common/` or `terraform/`.
    - A changed file name contains `secret`, `networkpolicy`, `securitypolicy`, `rbac`, `role`, `httproute` or `gateway`.
    - The diff or the Flux Diff comment adds, removes or changes one of these kinds: `Secret`, `ExternalSecret`, `ClusterSecretStore`, `ServiceAccount`, `Role`, `ClusterRole`, `RoleBinding`, `ClusterRoleBinding`, `NetworkPolicy`, `CiliumNetworkPolicy`, `SecurityPolicy`, `HTTPRoute`, `Gateway`.
    - The diff changes a value for a route, a secret reference, a password, a token, OIDC or TLS.
-8. It does not upgrade nodes. Skip any change to `kubernetes/apps/system-upgrade/tuppr/upgrades/`, which holds the Talos and Kubernetes versions. Its rollout takes hours and reboots nodes.
-9. Its rollout targets are known. See "Find the rollout targets" below. If a change is under `kubernetes/` and you cannot find its targets, skip it.
-10. It is not part of a pair, or both pull requests of the pair qualify. Two open pull requests are a pair if any of these apply:
+9. It does not upgrade nodes. Skip any change to `kubernetes/apps/system-upgrade/tuppr/upgrades/`, which holds the Talos and Kubernetes versions. Its rollout takes hours and reboots nodes.
+10. Its rollout targets are known. See "Find the rollout targets" below. If a change is under `kubernetes/` and you cannot find its targets, skip it.
+11. It is not part of a pair. Two open pull requests are a pair if any of these apply:
     - They change the same file or the same app directory, `kubernetes/apps/<namespace>/<app>/`.
     - They update the same dependency in different files.
     - The body or the Kritika review of one names the other as needed with it.
 
-If a pull request fails a check, record the first reason in a few words, for example "major update", "CI pending", "Kritika finding I cannot fix", "touches NetworkPolicy" or "pair with #123 does not qualify".
+If a pull request fails a check, record the first reason in a few words, for example "major update", "CI pending", "Kritika finding I cannot fix", "touches NetworkPolicy", "held by Renovate for manual merge" or "pair with #123".
 
-List these pull requests as "needs Mike": security fixes, major or `0.x` minor updates, red or pending CI, and Kritika findings that you cannot fix. List all other skipped pull requests as "skipped".
+List these pull requests as "needs Mike": security fixes, major or `0.x` minor updates, packages that Renovate holds for a manual merge, both pull requests of each pair, red or pending CI, and Kritika findings that you cannot fix. List all other skipped pull requests as "skipped".
 
 ## Fix Kritika findings
 
@@ -75,7 +76,7 @@ WARNING: Never fix a security pull request. A security pull request always waits
    - It is not in the `security` category.
    - The fix is a change to files in `kubernetes/`, `talos/`, `terraform/` or `bootstrap/` in this pull request.
    - The fix keeps the version that the pull request asks for.
-   - The fix does not touch the areas excluded in check 7 above.
+   - The fix does not touch the areas excluded in check 8 above.
    - You verified the fix: new keys, values and paths against the upstream templates, defaults, docs or source, and the manifests with `kustomize build` or `flate build`.
    - The fix needs no manual step, for example a data migration, a backup check, a planned outage or a node action.
 3. If one finding is not fixable, do not change the pull request. List it as "needs Mike" with the finding in a few words.
@@ -117,9 +118,7 @@ Do this before the merge.
 
 ## Merge one pull request
 
-Merge the qualifying pull requests one at a time, lowest number first.
-
-For a pair, read both pull requests again first. Both must still qualify, have the same head commit and be `MERGEABLE`. Then merge them back to back and watch both as one rollout. If the second merge fails, treat it as a failed rollout of the first pull request.
+Merge the qualifying pull requests one at a time, lowest number first. Never merge a pull request that is part of a pair: Flux can apply the first merge alone before the second one lands.
 
 1. Read the merge methods that the repository allows. If the command fails or neither method is allowed, do not merge.
    ```sh
@@ -129,7 +128,7 @@ For a pair, read both pull requests again first. Both must still qualify, have t
    - The command fails, or the pull request is no longer `OPEN`.
    - The head commit changed since the checks.
    - `mergeable` is not `MERGEABLE`.
-   - It now fails one of checks 1 to 8 above, for example a new `security` or `stop-updating` label, or a changed title or body.
+   - It now fails one of checks 1 to 9 or check 11 above, for example a new `security` or `stop-updating` label, or a changed title or body.
 3. For each affected pod, record the pod UID and the restart count of each container, including init containers. Also record the alerts that match the app and are already active, from the commands in step 8 and 9 of "Watch the rollout". Report them in the summary.
 4. Merge with squash if it is allowed. If not, use rebase.
    ```sh
