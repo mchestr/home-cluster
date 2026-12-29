@@ -22,7 +22,7 @@ spec:
           app:
             image:
               repository: ghcr.io/cross-seed/cross-seed
-              tag: 6.13.10@sha256:9485158e070d710118140c5b043b2e9f1217b6e97d5b6455febcef912d54a967
+              tag: 6.13.11@sha256:d09a4e032a667e2f9d25042dff03c360a6a3b29da7d47c2d94167781e13b670a
             env:
               CROSS_SEED_PORT: &port 2468
               TZ: America/Vancouver
