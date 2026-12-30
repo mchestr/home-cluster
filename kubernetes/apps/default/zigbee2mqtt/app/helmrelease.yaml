@@ -64,7 +64,7 @@ spec:
                       - -e
                       - >-
                         const d=require("fs").readFileSync("/data/database.db","utf8").trim().split("\n")
-                        .map(JSON.parse).filter(x=>x.type==="Router"||x.type==="EndDevice").map(x=>x.lastSeen||0);
+                        .map(JSON.parse).filter(x=>x.type==="Router"||x.type==="EndDevice"||x.type==="GreenPower").map(x=>x.lastSeen||0);
                         process.exit(d.length===0||Date.now()-Math.max(...d)<4800000?0:1)
                   initialDelaySeconds: 900
                   periodSeconds: 300
