@@ -15,6 +15,7 @@ kubectl = "1.38.0"
 flux2 = "2.10.2"
 flux-operator-mcp = "0.65.0"
 talosctl = "1.15.0"
+# Exception: the talosctl client pin is independent. The Claude Code pin in tools.env tracks the Talos OS target.
 task = "3.55.0"
 gh = "2.108.0"
 helm = "4.3.3"
