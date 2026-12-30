@@ -48,6 +48,26 @@ spec:
             envFrom:
               - secretRef:
                   name: zigbee2mqtt-secret
+            probes:
+              # The coordinator socket can stay open while the radio stops passing traffic.
+              # zigbee2mqtt does not detect this. Restart it when no device was seen for 30 minutes.
+              # database.db holds each device's lastSeen and is written every 5 minutes.
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - node
+                      - -e
+                      - >-
+                        const d=require("fs").readFileSync("/data/database.db","utf8").trim().split("\n")
+                        .map(JSON.parse).filter(x=>x.type!=="Coordinator").map(x=>x.lastSeen||0);
+                        process.exit(Date.now()-Math.max(...d)<1800000?0:1)
+                  initialDelaySeconds: 900
+                  periodSeconds: 300
+                  timeoutSeconds: 10
+                  failureThreshold: 3
 
     service:
       app:
