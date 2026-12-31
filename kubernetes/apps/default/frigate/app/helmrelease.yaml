@@ -35,7 +35,7 @@ spec:
           app:
             image:
               repository: ghcr.io/blakeblackshear/frigate
-              tag: "0.18.4"
+              tag: "0.19.0-beta1"
             env:
               TZ: America/Vancouver
             envFrom:
