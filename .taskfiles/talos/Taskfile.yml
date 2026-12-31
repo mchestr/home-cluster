@@ -139,23 +139,28 @@ tasks:
         echo "Extracting machine CA from 1Password..."
         MACHINE_CA_CRT=$(op read "op://${ONEPASSWORD_VAULT}/talos/MACHINE_CA_CRT" | tr -d '\n')
         MACHINE_CA_KEY=$(op read "op://${ONEPASSWORD_VAULT}/talos/MACHINE_CA_KEY" | tr -d '\n')
+        # talosctl 1.15 removed `gen key/csr/crt`. Put the machine CA into a throwaway
+        # secrets bundle: `gen config` signs a new os:admin client cert (valid 1 year) with it.
+        # Only the talosconfig is kept, so the other generated secrets are never used.
+        echo "Generating new admin certificate signed by the machine CA..."
+        talosctl gen secrets --output-file "$TMPDIR/secrets.yaml"
+        MACHINE_CA_CRT="$MACHINE_CA_CRT" MACHINE_CA_KEY="$MACHINE_CA_KEY" \
+          yq --inplace '.certs.os.crt = strenv(MACHINE_CA_CRT) | .certs.os.key = strenv(MACHINE_CA_KEY)' "$TMPDIR/secrets.yaml"
+        talosctl gen config k8s https://10.0.40.2:6443 --with-secrets "$TMPDIR/secrets.yaml" \
+          --output-types talosconfig --output "$TMPDIR/talosconfig"
+        talosctl --talosconfig "$TMPDIR/talosconfig" config endpoint 10.0.40.2
+        echo "Checking the certificate chain..."
         printf '%s' "$MACHINE_CA_CRT" | base64 -d > "$TMPDIR/ca.crt"
-        printf '%s' "$MACHINE_CA_KEY" | base64 -d > "$TMPDIR/ca.key"
-        echo "Generating new admin key, CSR, and certificate..."
-        cd "$TMPDIR"
-        talosctl gen key --name admin
-        talosctl gen csr --key admin.key --ip 127.0.0.1
-        talosctl gen crt --ca ca --csr admin.csr --name admin --hours 70080
-        echo "Assembling new talosconfig..."
-        ADMIN_CRT=$(base64 < admin.crt | tr -d '\n')
-        ADMIN_KEY=$(base64 < admin.key | tr -d '\n')
-        printf 'context: k8s\ncontexts:\n  k8s:\n    endpoints:\n      - 10.0.40.2\n    ca: %s\n    crt: %s\n    key: %s\n' \
-          "$MACHINE_CA_CRT" "$ADMIN_CRT" "$ADMIN_KEY" > "$TALOSCONFIG"
+        yq '.contexts.k8s.crt' "$TMPDIR/talosconfig" | base64 -d > "$TMPDIR/admin.crt"
+        openssl verify -CAfile "$TMPDIR/ca.crt" "$TMPDIR/admin.crt"
+        openssl x509 -in "$TMPDIR/admin.crt" -noout -subject -enddate
+        install -m 600 "$TMPDIR/talosconfig" "$TALOSCONFIG"
         echo "Verifying new talosconfig..."
         talosctl config info
+        talosctl --nodes 10.0.40.2 version --short
         echo "Regenerating kubeconfig..."
         RANDOM_CONTROLLER=$(talosctl config info --output json | jq --raw-output '.endpoints[]' | shuf -n 1)
         talosctl kubeconfig --nodes "$RANDOM_CONTROLLER" --force "$ROOT_DIR"
     preconditions:
       - op user get --me
-      - which op talosctl base64 jq
+      - which op talosctl base64 jq yq openssl
