@@ -32,7 +32,7 @@ spec:
         defaultContainerOptions:
           image:
             repository: ghcr.io/siderolabs/talosctl
-            tag: v1.14.8@sha256:b57594815969e7dcd4e3bf59b4da39a23902217fdcc6f0cc1924dac17482883f
+            tag: v1.14.9@sha256:e7059c6a91efeaa29613dc45ce1a0fa48573e74c2fecd4dbfb74606d2af289d9
           env:
             # talosctl needs a home folder to resolve its config paths, even with
             # TALOSCONFIG set. It writes nothing there.
