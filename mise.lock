@@ -26,26 +26,26 @@ url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/93
 provenance = "cosign"
 
 [[tools.flux-operator-mcp]]
-version = "0.65.0"
+version = "0.66.0"
 backend = "aqua:controlplaneio-fluxcd/flux-operator/flux-operator-mcp"
-specifiers = ["0.65.0"]
+specifiers = ["0.66.0"]
 
 [tools.flux-operator-mcp."platforms.linux-x64"]
-checksum = "sha256:ca8162e3481f00c7245cd9b50e82c251e08bcca7af1f99de249237b126861ce0"
-url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.65.0/flux-operator-mcp_0.65.0_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/860863176"
+checksum = "sha256:0858a3b47d1ba8790c0142e661b78c3f0e823b5d2a404d899b614c6693e96322"
+url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.66.0/flux-operator-mcp_0.66.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/971612670"
 provenance = "github-attestations"
 
 [tools.flux-operator-mcp."platforms.macos-arm64"]
-checksum = "sha256:c888f5eaa412e380261139b2be428d0ec8a7cc3c3dafa2db2181b70c2fba7800"
-url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.65.0/flux-operator-mcp_0.65.0_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/860863142"
+checksum = "sha256:1d5f0569bc70258790c8342896ceeefc0312e6b31ea954d6be3aca8a1db5528a"
+url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.66.0/flux-operator-mcp_0.66.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/971612673"
 provenance = "github-attestations"
 
 [tools.flux-operator-mcp."platforms.macos-x64"]
-checksum = "sha256:fc428430f5ada051ad4c447d8e5f72653c83c36cbb81e9cdf2ae15c2f724b77b"
-url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.65.0/flux-operator-mcp_0.65.0_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/860863145"
+checksum = "sha256:562100c477b668630605e94e200cd609f54e9a67c609259b1c380bf6cfe61f96"
+url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.66.0/flux-operator-mcp_0.66.0_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/971612835"
 provenance = "github-attestations"
 
 [[tools.flux2]]
